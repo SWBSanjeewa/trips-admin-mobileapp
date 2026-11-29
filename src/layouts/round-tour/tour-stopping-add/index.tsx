@@ -46,7 +46,7 @@ const BusAdd = ({ navigation }): React.ReactElement => {
 	const [index, setIndex] = useState(0);
 
 	const waitingTime = [
-			{key: "0 mins", value: "No waiting"},
+			{key: "0 mins", value: "0 mins"},
 			{key: "1 mins", value: "1 mins"},
 			{key: "2 mins", value: "2 mins"},
 			{key: "5 mins", value: "5 mins"},
@@ -167,8 +167,8 @@ const BusAdd = ({ navigation }): React.ReactElement => {
 			if(route.params){
 				if(route.params.id == "stopping"){
 					appStore.stopping.setPlace(route.params.place);
-					appStore.stopping.setLatitude(route.params.latitude);
-					appStore.stopping.setLongitude(route.params.longitude);
+					appStore.stopping.setLatitude(Number(route.params.latitude));
+					appStore.stopping.setLongitude(Number(route.params.longitude));
 					console.log(route.params.place+">>"+route.params.latitude+","+route.params.longitude);
 					//setPlace(route.params.place);
 					//setLatitude(route.params.latitude);
@@ -249,7 +249,7 @@ const BusAdd = ({ navigation }): React.ReactElement => {
 		if(value.length != 0){
 			setTitleErrorMessage("");
 		}
-		appStore.tour.setTitle(value);
+		appStore.stopping.setTitle(value);
 	};
 
 	const onSetStartLocationPress = (): void => {
@@ -323,7 +323,7 @@ const BusAdd = ({ navigation }): React.ReactElement => {
 					<Text style={styles.label}>Title</Text>
 				</View>
 				<View style={titleCustomStyle}>
-					<TextInput style={styles.captionText} placeholder="Breakfast, Lunch, Safari" onChangeText={onTitleChange} value={appStore.tour.title} onFocus={() => setTitleFocus(true)} onBlur={() => setTitleFocus(false)} />
+					<TextInput style={styles.captionText} placeholder="Breakfast, Lunch, Safari" onChangeText={onTitleChange} value={appStore.stopping.title} onFocus={() => setTitleFocus(true)} onBlur={() => setTitleFocus(false)} />
 				</View>	
 				{titleErrorMessage!="" && (
 					<Text style={styles.errorLabel}>{titleErrorMessage}</Text>	

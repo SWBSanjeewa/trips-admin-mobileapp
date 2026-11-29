@@ -17,12 +17,16 @@ const Booking = types.model({
 })
 );
 
-const Schedule = types.model({
-  id: types.optional(types.string, ""), 
+const TourSchedule = types.model({
+  id: types.optional(types.string, ""),
+  tourId: types.optional(types.string, ""),
+  vehicleSeatLayoutId: types.optional(types.string, ""), 
   remarks: types.optional(types.string, ""),  
-  status: types.optional(types.string, ""),   // BOOKING, CONFIRMING, TRAVELLING, CANCELLED
-  tourStartDate: types.optional(types.string, ""),
-  tourStartTime: types.optional(types.string, ""),
+  status: types.optional(types.string, ""),   // BOOKING, CONFIRMING, ONGOING, CANCELLED
+  noOfDays: types.optional(types.string, "1"),
+  startDate: types.optional(types.string, ""),
+  startTime: types.optional(types.string, ""),
+  tags: types.array(types.string),
   confirmationStartTime: types.optional(types.string, ""), 
   confirmationEndTime: types.optional(types.string, ""),  
   vehicleId: types.optional(types.string, ""),  
@@ -30,13 +34,17 @@ const Schedule = types.model({
   bookings: types.array(Booking),
   transportServiceId: types.optional(types.string, ""),
   transportServiceName: types.optional(types.string, ""),
-  transportServiceThemeColor: types.optional(types.string, "#142169"),
+  transportServiceThemeColor: types.optional(types.string, "#142169")
 })
 .actions((self) => ({
   reset() {
       console.log("self::"+self);
       self.id = "";
-      self.tourStartDate = "";
+      self.vehicleSeatLayoutId = "";
+      self.noOfDays = ""; 
+      self.remarks = "";
+      self.startDate = "";
+      self.tags = String[0];
   },
   setTransportServiceId(transportServiceId) {
       self.transportServiceId = transportServiceId;
@@ -47,10 +55,34 @@ const Schedule = types.model({
   setTransportServiceThemeColor(transportServiceThemeColor) {
     self.transportServiceThemeColor = transportServiceThemeColor;
   },
+  setTourId(tourId) {
+    self.tourId = tourId;
+  },
   setVehicleId(vehicleId) {
     self.vehicleId = vehicleId;
   },
+  setStartTime(startTime) {
+    self.startTime = startTime;
+  },
+  setStartDate(startDate) {
+    self.startDate = startDate;
+  },
+  setNoOfDays(noOfDays) {
+    self.noOfDays = noOfDays;
+  },
+  setRemarks(remarks) {
+    self.remarks = remarks;
+  },
+  setTags(tags){
+    self.tags = tags;
+  }, 
+  addTag(tag){
+    self.tags.push(tag);
+  }, 
+  setVehicleSeatLayoutId(vehicleSeatLayoutId) {
+    self.vehicleSeatLayoutId = vehicleSeatLayoutId;
+  }
 })
 );
 
-export default Schedule;
+export default TourSchedule;

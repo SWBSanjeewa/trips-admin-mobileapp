@@ -23,6 +23,7 @@ import BottomSheet, { BottomSheetScrollView, BottomSheetVirtualizedList } from '
 import { SafeAreaView } from "react-native-safe-area-context";
 import { GestureHandlerRootView,ScrollView } from 'react-native-gesture-handler';
 import { VehicleLayoutSuggestions}  from "./extra/vehicle-layout-auto-suggestions";
+import VehiclePhotosAddCard from "../vehicle-seat-layout-vehicle-photos-add/extra/vehiclephotos-add-card.component";
 
 
 export default observer(React.forwardRef(({ navigation,addCallback, add },ref) => {
@@ -32,6 +33,8 @@ export default observer(React.forwardRef(({ navigation,addCallback, add },ref) =
 
 	const [vehicleSeatLayouts, setVehicleSeatLayouts] = useState([]);
 	const [loading, setLoading] = useState(true);
+
+	const [vehicleSeatLayoutIndex, setVehicleSeatLayoutIndex] = React.useState<string>("");
 
 	const [edit, setEdit] = useState(false);
 
@@ -129,7 +132,7 @@ export default observer(React.forwardRef(({ navigation,addCallback, add },ref) =
 	const [enableStoppingBottom, setEnableStoppingBottom] = React.useState(false);
 
 
-
+	const [photosErrorMessage, setPhotosErrorMessage] = React.useState<string>("");
 	
 	
 	const client = axios.create({
@@ -399,6 +402,16 @@ export default observer(React.forwardRef(({ navigation,addCallback, add },ref) =
 	if (loading) {
 		return <ActivityIndicator/>;
 	}
+
+	const onPhotosPress = (): void => {
+		console.log("photos presses");
+		setPhotosErrorMessage("");
+	};
+
+	function errorMessageHandler(value) {
+		setPhotosErrorMessage(value);
+	}
+
 	
 	return (
 		
@@ -593,6 +606,16 @@ export default observer(React.forwardRef(({ navigation,addCallback, add },ref) =
 						<TextInput key="title" placeholder="Rosa/Fuso Bus with 29 seats" onChangeText={appStore.vehcleSeatLayout.setTitle} value={appStore.vehcleSeatLayout.title} />
 					</View>
 				</View>
+
+				<Card style={{ margin: 10, borderRadius:10}} onPress={onPhotosPress}>	
+					<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
+						<Text>Photos</Text>
+						<VehiclePhotosAddCard navigation={navigation} errorMessageHandler={errorMessageHandler} update={false} vehicleSeatLayoutId={selectedVehicleSeatLayoutId} loadVehicleSeatLayouts={loadVehicleSeatLayouts} />
+					</View>
+					{photosErrorMessage!="" && (
+							<Text style={styles.errorLabel}>{photosErrorMessage}</Text>	
+					)}
+				</Card>
 
 
 				<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	

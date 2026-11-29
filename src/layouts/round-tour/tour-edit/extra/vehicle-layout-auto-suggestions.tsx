@@ -9,6 +9,8 @@ import { useStore } from "mobx-store-provider";
 
 export const VehicleLayoutSuggestions = memo((props: Omit<IAutocompleteDropdownProps, 'ref' | 'dataSet'>& {}) => {
   const [loading, setLoading] = useState(false)
+  const [selectedVehicleSeatLayoutId, setSelectedVehicleSeatLayoutId] = useState("")
+
   const [remoteDataSet, setRemoteDataSet] = useState<AutocompleteDropdownItem[] | null>(null)
   const [selectedItem, setSelectedItem] = useState<AutocompleteDropdownItem | null>(null)
   const appStore = useStore(AppStore);
@@ -66,6 +68,15 @@ export const VehicleLayoutSuggestions = memo((props: Omit<IAutocompleteDropdownP
       console.log(response.data);
       if(response.data !=null && response.data.length > 0 ) {
         setVehicleLayoutSuggestionsList(response.data);
+        const selected = response.data.find(
+            item => item.id === appStore.tour.vehicleSeatLayoutId
+          );
+
+          if (selected) {
+            dropdownControllerRef.current?.setItem(selected);
+          }
+       // setSelectedvehicleLayoutSuggestion(getSelectedVehicleLayoutSuggestion());
+       //setSelectedVehicleSeatLayoutId(appStore.tour.vehicleSeatLayoutId);
        // appStore.tour.setVehicleSeatLayoutId();
        // console.log("Name::"+response.data[0].name);
         //console.log("Id::"+response.data[0]._id);
@@ -77,7 +88,7 @@ export const VehicleLayoutSuggestions = memo((props: Omit<IAutocompleteDropdownP
       }
       } catch(err) {
       console.log(err);
-      setLoading(false);
+        setLoading(false);
       }  
     
   };
@@ -87,6 +98,7 @@ export const VehicleLayoutSuggestions = memo((props: Omit<IAutocompleteDropdownP
           
           appStore.vehicleSeatLayouts.reset();
           await loadSeatLayouts();
+          
           setLoading(false);
         }
     
@@ -94,6 +106,17 @@ export const VehicleLayoutSuggestions = memo((props: Omit<IAutocompleteDropdownP
     
       }, []);
 
+
+
+  const getSelectedVehicleLayoutSuggestion = () => {
+    console.log("getSelectedVehicleLayoutSuggestion:"+appStore.tour.vehicleSeatLayoutId);
+    vehicleLayoutSuggestionsList.forEach(vehicleLayoutSuggesion => {
+      if(appStore.tour.vehicleSeatLayoutId == vehicleLayoutSuggesion.id){
+        console.log(vehicleLayoutSuggesion);
+        return vehicleLayoutSuggesion;
+      }
+    });
+  }
 
   const getVehicleLayoutSuggestions = useCallback(async q => {
     const filterToken = q.toLowerCase()
@@ -141,10 +164,11 @@ export const VehicleLayoutSuggestions = memo((props: Omit<IAutocompleteDropdownP
   return (
     <>
       <AutocompleteDropdown
+        controller={dropdownControllerRef}
         dataSet={vehicleLayoutSuggestionsList}
         closeOnBlur={false}
         useFilter={false}
-        initialValue='1'
+        initialValue={{id: selectedVehicleSeatLayoutId}}
         onClear={onClearPress}
         clearOnFocus={false}
         textInputProps={{

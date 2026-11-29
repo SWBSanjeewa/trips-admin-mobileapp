@@ -1,6 +1,6 @@
 import { Layout, TabBar, Tab, Button, Card, Avatar, Text ,Divider, IconElement} from "@ui-kitten/components";
 import React,{useState,useEffect,useRef,forwardRef,useImperativeHandle} from "react";
-import { View, ScrollView, TouchableOpacity, Text as RNText, StyleSheet, ActivityIndicator, Alert,ListRenderItemInfo} from "react-native";
+import { View, ScrollView, TouchableOpacity, Text as RNText, StyleSheet, ActivityIndicator, Alert,ListRenderItemInfo, Dimensions} from "react-native";
 import { useRoute } from "@react-navigation/native";
 import AppStore from "../../../../store/AppStore";
 import { useStore } from "mobx-store-provider";
@@ -58,6 +58,8 @@ import { useFocusEffect } from '@react-navigation/native';
 //	React.forwardRef(({ name }, ref) => {
 export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 
+	const BASE_URL = 'https://routes.lk:7007';
+
 	const [selectedIndex, setSelectedIndex] = useState(0);
 
 	const [journeyWeekdays, setJourneyWeekdays] = React.useState([2,3,4,5,6])
@@ -88,6 +90,8 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 
 	const [imageIndex, setImageIndex] = useState(0);
 
+	const SCREEN_WIDTH = Dimensions.get('window').width;
+
 	
 
 	const onJourneyLivePressed = async () => {	
@@ -105,6 +109,8 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 			setImageIndex(0);
 		}
 	};
+
+	var fullPhotoUrls;
 
 	
 	
@@ -140,6 +146,13 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 					appStore.tour.addStoppingPlace( element.place,Number(element.latitude),Number(element.longitude))
 				});
 		    }
+
+		    if(response.data.photos != null){
+				response.data.photos.forEach(element => {
+					appStore.tour.addPhoto( BASE_URL+element)
+				});
+		    }
+
 
 			
 
@@ -211,6 +224,12 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 		refStandardConfirmation.current.close();
 	};
 
+	const onScheduleAddPress = () => {
+		appStore.tourSchedule.setNoOfDays(appStore.tour.noOfDays);
+		navigation.navigate("TourScheduleAdd", {id: ""})
+		
+	};
+
 
 	const deleteBusPress = async() => {
 		
@@ -238,6 +257,7 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 
 	useEffect(() => {
 		console.log("### effects");
+
 		const fetch = async ()=>{
 			console.log("### calling loadbuses");
 			await loadTour();
@@ -247,18 +267,25 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 	}, []);
 
 	const renderTabContent = () => {
-    const currentDay = "11";
+   
+	if(selectedIndex === 0) {
+		return (
+		<Layout style={{ flex: 1, padding: 20, alignItems: 'flex-start' }}>
+			<Button size='small' status='primary' onPress={onScheduleAddPress}>
+			Add Schedule
+			</Button>
+		</Layout>
+		);
+	}else{
+		return (
+		<Layout style={{ flex: 1, padding: 20, alignItems: 'flex-start' }}>
+			<Button size='small' status='primary'>
+			Start {selectedIndex}
+			</Button>
+		</Layout>
+		);
 
-    // Safety fallback just in case selectedIndex goes out of bounds
-    if (!currentDay) return null; 
-
-    return (
-      <Layout style={{ flex: 1, padding: 20, alignItems: 'flex-start' }}>
-        <Button size='small' status='primary'>
-          Start {selectedIndex}
-        </Button>
-      </Layout>
-    );
+	}
   };
 
 	
@@ -271,6 +298,14 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 	return (
 		<SafeAreaLayout style={{ flex: 1}} insets="bottom">
 		<ScrollView style={{ flex: 1}}>
+			<View style={{paddingHorizontal: 10, paddingVertical: 10}}> 
+						<Galeria urls={appStore.tour.photos}>
+								<Galeria.Image>
+									<Image contentFit="cover"  source={appStore.tour.photos[0]}   style={styles.itemHeader}/>
+								</Galeria.Image>	
+						</Galeria>
+						</View>
+
 		<View style={styles.item}>
 					
 			  <Layout style={{ flex: 1 }}>
@@ -282,12 +317,8 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
             onSelect={index => setSelectedIndex(index)} 
             style={styles.tabView}
           >
-            <Tab title="Day 1" style={{ width: 100 }} />
-            <Tab title="Day 2" style={{ width: 100 }} />
-            <Tab title="Day 3" style={{ width: 100 }} />
-            <Tab title="Day 4" style={{ width: 100 }} />
-            <Tab title="Day 5" style={{ width: 100 }} />
-            <Tab title="Day 6" style={{ width: 100 }} />
+            <Tab title="Upcoming" style={{ width: SCREEN_WIDTH / 2 }} />
+            <Tab title="Done" style={{ width: SCREEN_WIDTH / 2 }}  />
           </TabBar>
         </ScrollView>
       </View>
@@ -352,7 +383,8 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 const styles = StyleSheet.create({
 	
 	tabView: {
-		flex: 1
+		flex: 1,
+		width: '100%'
 	},
 	tabContainer: {
 		flex: 1,

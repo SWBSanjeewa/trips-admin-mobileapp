@@ -8,21 +8,21 @@ const Stopping = types.model({
   title: types.optional(types.string, ""),   // Lunch, Start 2nd Day, End 1st Day
   remarks: types.optional(types.string, ""),   //
   place: types.optional(types.string, ""),
-  latitude: types.optional(types.string, ""),
-  longitude: types.optional(types.string, ""),
+  latitude: types.optional(types.number, 0),
+  longitude: types.optional(types.number, 0),
   day: types.optional(types.string, "1"),
   time: types.optional(types.string, ""),
-  waitingTime: types.optional(types.string, "15 mins"),
+  waitingTime: types.optional(types.string, "0 mins"),
 })
 .actions((self) => ({
   reset() {
       console.log("self::"+self);
       self.place = "";
-      self.latitude = "";
-      self.longitude = "";
+      self.latitude = 0;
+      self.longitude = 0;
       self.time= "";
       self.day= "1";
-      self.waitingTime= "15 mins";
+      self.waitingTime= "0 mins";
       self.title= "";
       self.remarks= "";
   },

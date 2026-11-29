@@ -3,6 +3,8 @@ import { types } from "mobx-state-tree";
 import { cast } from "mobx-state-tree"
 import NewRouteVirtualBusStore, {Timetable,Schedule} from "./RouteBusStore";
 
+import TourSchedule from "./TourSchedule";
+
 
 import TourStore from "./TourStore";
 import StoppingStore from "./Stopping";
@@ -1106,7 +1108,7 @@ const Tours = types.model({
 
      if(tags != null){
 				tags.forEach((element,index)=> {
-					tour.addTag(element) 
+					//tour.addTag(element) 
 				});
 		 }
      
@@ -1225,6 +1227,9 @@ const AppStore = types.model("App", {
   tour: types.optional(TourStore, {
     title: ""
   }),
+  tourSchedule: types.optional(TourSchedule, {
+    
+  }),
   stopping: types.optional(StoppingStore, {
     title: ""
   }),
@@ -1261,6 +1266,10 @@ const AppStore = types.model("App", {
   routeBusSchedule: types.optional(Schedule, {
     fromDate: "",
     toDate: ""
+  }),
+  tourSchedule: types.optional(TourSchedule, {
+    startDate: "",
+    startTime: ""
   }),
   
 });

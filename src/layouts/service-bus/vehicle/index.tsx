@@ -203,6 +203,7 @@ const TransportService = ({ navigation }): React.ReactElement => {
 			</View>
 			
 			<View style={{paddingHorizontal: 10, paddingVertical: 10}}> 
+			<Text>{appStore.vehicle.photos[0]} </Text>
 			<Galeria urls={appStore.vehicle.photos}>
 					<Galeria.Image>
 						<Image contentFit="cover" source={appStore.vehicle.photos[0]}   style={styles.itemHeader}/>

@@ -1,7 +1,7 @@
 import { remove } from "mobx";
 import { types } from "mobx-state-tree";
 import Stopping from "./Stopping";
-import Schedule from "./Schedule";
+import TourSchedule from "./TourSchedule";
 import vehicleSeatLayoutList from "../layouts/service-bus/vehicle-seat-layout-list";
 
 /*
@@ -74,7 +74,7 @@ const TourStore = types
     countryCode: types.optional(types.string, ""),
     photos: types.array(types.string),
     tags: types.array(types.string),
-    schedules: types.array(Schedule),
+    schedules: types.array(TourSchedule),
     confirmationStartsBefore: types.optional(types.string, "7 Days"),
     confirmationFinishBefore: types.optional(types.string, "2 Days"),
     vehicleId: types.optional(types.string, ""),  
@@ -90,16 +90,17 @@ const TourStore = types
       self.title = "";
       self.stoppingsPlaces=String[0];
       self.stoppings= String[0];
-      self.schedules= Schedule[0];
+      self.schedules= TourSchedule[0];
       self.vehicleSeatLayoutId = "";
       self.vehicleSeatLayoutTitle = "";
       self.tags = String[0];
+      self.photos = String[0];
     },
     populate(tour) {
       self.id = tour.id;
       self.objectId = tour._id;
       self.title = tour.title;
-      self.photos = tour.photos;
+      //self.photos = tour.photos;
       self.tags = tour.tags;
       self.noOfDays = tour.noOfDays;
       //self.stoppingsPlaces = tour.stoppingsPlaces;
@@ -130,12 +131,6 @@ const TourStore = types
     setVehicleSeatLayoutTitle(vehicleSeatLayoutTitle) {
       self.vehicleSeatLayoutTitle = vehicleSeatLayoutTitle;
     },
-    setTags(tags){
-      self.tags = tags;
-    }, 
-    addTag(tag){
-      self.tags.push(tag);
-    }, 
     addPhoto(photo){
       self.photos.push(photo);
       console.log("No of photo:"+self.photos.length);
@@ -215,13 +210,13 @@ const TourStore = types
     },
    
 
-    addSchedule(id,remarks,tourStartDate,tourStartTime,confirmationStartTime,confirmationEndTime,vehicleId,bookings){
-      console.log("Adding schedule"+tourStartDate);
+    addSchedule(id,remarks,startDate,startTime,confirmationStartTime,confirmationEndTime,vehicleId,bookings){
+      console.log("Adding schedule"+startDate);
       self.schedules.push({
         id,
         remarks,
-        tourStartDate,
-        tourStartTime,
+        startDate,
+        startTime,
         confirmationStartTime,
         confirmationEndTime,
         vehicleId,

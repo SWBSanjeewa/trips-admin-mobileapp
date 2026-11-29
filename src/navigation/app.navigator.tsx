@@ -87,6 +87,7 @@ import { TourListScreen } from "../scenes/round-tour/tour-list.component";
 import { TourStoppingsScreen } from "../scenes/round-tour/tour-stoppings.component";
 import { TourStoppingAddScreen } from "../scenes/round-tour/tour-stopping-add.component";
 import { TourStoppingEditScreen } from "../scenes/round-tour/tour-stopping-edit.component";
+import { TourScheduleAddScreen } from "../scenes/round-tour/tour-schedule-add.component";
 import { TourSchedulesScreen } from "../scenes/round-tour/tour-schedules.component";
 import { TourScheduleScreen } from "../scenes/round-tour/tour-schedule.component";
 import { TourDetailsScreen } from "../scenes/round-tour/tour-details.component";
@@ -197,6 +198,7 @@ export const AppNavigator = (): React.ReactElement => {
 				<Stack.Screen name="TourStoppingsScreen" component={TourStoppingsScreen} />
 				<Stack.Screen name="TourStoppingAddScreen" component={TourStoppingAddScreen} />
 				<Stack.Screen name="TourStoppingEdit" component={TourStoppingEditScreen} />
+				<Stack.Screen name="TourScheduleAdd" component={TourScheduleAddScreen} />
 				<Stack.Screen name="TourSchedules" component={TourSchedulesScreen} />
 				<Stack.Screen name="TourSchedule" component={TourScheduleScreen} />
 				<Stack.Screen name="TourDetails" component={TourDetailsScreen} />

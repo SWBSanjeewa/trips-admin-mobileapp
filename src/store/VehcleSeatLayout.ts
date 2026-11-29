@@ -14,6 +14,7 @@ const VehcileSeatLayout = types.model({
   noOfFoldableSeats: types.optional(types.number, 0),
   doorSeatNumbers: types.array(types.number),
   emptySeatNumbers: types.array(types.number),
+  photos: types.array(types.string)
 
 })
 .actions((self) => ({
@@ -25,6 +26,7 @@ const VehcileSeatLayout = types.model({
     self.noOfColumnsRight=2;
     self.noOfFoldableSeats=0;
     self.hasFrontRowPassengerSeat=false;
+    self.photos= String[0];
   },
   populate(vehcleSeatLayout){
     self.id=vehcleSeatLayout?.id;
@@ -36,6 +38,19 @@ const VehcileSeatLayout = types.model({
     self.noOfFoldableSeats=Number(vehcleSeatLayout?.noOfFoldableSeats);
     self.doorSeatNumbers=vehcleSeatLayout?.doorSeatNumbers.map(Number);;
     self.emptySeatNumbers=vehcleSeatLayout?.emptySeatNumbers.map(Number);;
+  },
+  addPhoto(photo){
+      self.photos.push(photo);
+  },
+  addPhotoAfterIndex(photo,index){
+      console.log(photo);
+       self.photos.splice(index+1, 0, photo);
+  },
+  getPhoto(index){
+    return self.photos[index];
+  },
+  deletePhoto(index){
+    self.photos.remove(self.photos[index]);
   },
   setTransportServiceId(transportServiceId) {
       self.transportServiceId = transportServiceId;

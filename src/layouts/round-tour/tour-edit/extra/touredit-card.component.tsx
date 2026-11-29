@@ -561,9 +561,9 @@ const TourEditCard = React.forwardRef(({navigation},refStandard) => {
 
 
 	const updateTagsSelected = async() => {
-		appStore.tour.setTags([]);
+		appStore.tourSchedule.setTags([]);
 		selectedTagsIndex.forEach((index) => {
-			appStore.tour.addTag(tourTags[index.row].value);
+			appStore.tourSchedule.addTag(tourTags[index.row].value);
 		});
 		console.log("Tags:"+JSON.stringify(toJS(appStore.tour.tags)));
 
