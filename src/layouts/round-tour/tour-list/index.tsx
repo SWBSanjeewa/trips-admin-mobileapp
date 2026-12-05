@@ -4,6 +4,8 @@ import { TextInput, ListRenderItemInfo, StyleSheet, View , ScrollView,SafeAreaVi
 import { useRoute } from "@react-navigation/native";
 import { Tour } from "./extra/data";
 
+import { Image } from 'expo-image';
+
 import { CachedImage } from '@georstat/react-native-image-cache';
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { SafeAreaLayout } from "./../../../components/safe-area-layout.component";
@@ -38,6 +40,7 @@ import AntDesign from '@expo/vector-icons/AntDesign';
 import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 
 import { toJS } from "mobx";
+import Galeria from "@nandorojo/galeria/build/GaleriaView";
 
 
 //export default ({ navigation , search}): React.ReactElement => {
@@ -260,17 +263,24 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 		
 		//console.log(bus.title);
 		//console.log(" info.item._id"+ info.item._id+" journeyStartLatitude:"+bus.journey.stoppings[0].latitude);
-		navigation && navigation.navigate("TourDetails", { id: tour.id });
+		navigation && navigation.navigate("TourSchedules", { id: tour.id });
 	};
 
+	
+
+
 	const renderItemHeader = (info: ListRenderItemInfo<Tour>): React.ReactElement => (
+		
 		<View>
 			<View style={{  flexDirection: "row", justifyContent: "flex-end" }}>
 				<Button appearance='ghost'  size="small"  style={{ borderColor:"#142169", borderWidth: 2}} onPress={()=>onRouteTypePress(info.item.noOfDays)}>{info.item.noOfDays} Days</Button>
 			</View>
-			<CachedImage
-				resizeMode="cover"
-				style={styles.itemHeader} source={BASE_URL+info.item.photos[0]} />
+			
+			<Galeria urls={info.item.photos}>
+				<Galeria.Image>
+					<Image contentFit="cover"  source={info.item.photos[0]}   style={styles.itemHeader}/>
+				</Galeria.Image>	
+		</Galeria>
 		</View>
 	);
 
@@ -352,9 +362,9 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 			style={styles.item}
 			header={() => renderItemHeader(info)}
 			//footer={() => renderItemFooter(info)}
-			onPress={() => onItemPress(info)}
-		>
 			
+		>
+			<Card onPress={() => onItemPress(info)}>
 			<Text category="h5">{info.item.title}</Text>
 			<View style={{flexDirection: "row"}}>
 				<Text>
@@ -376,6 +386,7 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 				
 				<Button size="small" onPress={()=>onTransportServicePress(info.item)}>{info.item.schedules[0]?.tourStartDate}</Button>
 			</View>
+			</Card>
 			
 		</Card>
 	);

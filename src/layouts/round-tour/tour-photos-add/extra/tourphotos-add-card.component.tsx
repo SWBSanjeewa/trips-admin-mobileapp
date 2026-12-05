@@ -58,7 +58,7 @@ const TourPhotosAddCard = ({ navigation , errorMessageHandler, update, vehicleIn
 		
 		if(appStore.tour.photos?.length > 0){
 			console.log("appStore.tour.photos[0]::"+appStore.tour.photos[0]);
-			setImageUrl(BASE_URL+appStore.tour.photos[0]);
+			setImageUrl(appStore.tour.photos[0]);
 			setPhotoDeleteEnable(true);
 		}
 		if(appStore.tour.photos?.length > 1){
@@ -217,7 +217,7 @@ const TourPhotosAddCard = ({ navigation , errorMessageHandler, update, vehicleIn
 			console.log(response.status);
 			if(response.status == 200){
 				//appStore.vehicle.addPhoto(BASE_URL+'/transport-services/'+appStore.transportService.id+'/vehicles/'+response.data.id+'/'+name);
-				appStore.tour.addPhotoAfterIndex('/tours/'+appStore.tour.id+'/'+name,photoIndex+1);
+				appStore.tour.addPhotoAfterIndex(BASE_URL+'/tours/'+appStore.tour.id+'/'+name,photoIndex+1);
 				setImageUrl(BASE_URL+'/tours/'+appStore.tour.id+'/'+name);
 				console.log('/tours/'+appStore.tour.id+'/'+name);
 			}
@@ -308,7 +308,7 @@ const TourPhotosAddCard = ({ navigation , errorMessageHandler, update, vehicleIn
 			console.log("appStore.tour.photos.length::"+appStore.tour.photos.length);
 			if(photoIndex < appStore.tour.photos.length-1){
 				//console.log("appStore.bus.getPhoto(photoIndex+1)::"+appStore.vehicle.getPhoto(photoIndex+1));
-				setImageUrl(BASE_URL+appStore.tour.getPhoto(photoIndex+1));	
+				setImageUrl(appStore.tour.getPhoto(photoIndex+1));	
 				setPhotoIndex(photoIndex);
 				console.log("####");
 				if(photoIndex == appStore.tour.photos.length-2){
@@ -317,7 +317,7 @@ const TourPhotosAddCard = ({ navigation , errorMessageHandler, update, vehicleIn
 				}	
 			}else {
 				console.log("appStore.tour.getPhoto(photoIndex-1)::"+appStore.tour.getPhoto(photoIndex-1));
-				setImageUrl(BASE_URL+appStore.tour.getPhoto(photoIndex-1));
+				setImageUrl(appStore.tour.getPhoto(photoIndex-1));
 				setPhotoIndex(photoIndex-1);	
 			}
 			appStore.tour.deletePhoto(newPhotIndex);
@@ -331,11 +331,11 @@ const TourPhotosAddCard = ({ navigation , errorMessageHandler, update, vehicleIn
 		if(appStore.tour.photos.length > photoIndex+1 ){
 			setPhotoIndex(photoIndex+1);
 			console.log("setting imageurl to::"+appStore.tour.getPhoto(photoIndex+1));
-			setImageUrl(BASE_URL+appStore.tour.getPhoto(photoIndex+1));
+			setImageUrl(appStore.tour.getPhoto(photoIndex+1));
 		}else{
 			setPhotoIndex(0);
 			console.log("setting imageurl to::"+appStore.tour.getPhoto(0));
-			setImageUrl(BASE_URL+appStore.tour.getPhoto(0));
+			setImageUrl(appStore.tour.getPhoto(0));
 		}
 	};
 

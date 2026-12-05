@@ -1,16 +1,16 @@
+import { ImageSourcePropType } from "react-native";
 
 
-export class Passenger {
+
+export class TourSchedule {
 	constructor(
-		readonly name: string,
-		readonly mobileNumber: string
+		readonly startDate: string,
+		readonly startTime: string,
+		readonly vehicleSeatLayoutId: string
+		
 	) {}
 }
 
-export class Owner {
-	constructor(
-		readonly name: string,
-		readonly mobileNumber: string
-	) {}
 
-}
+
+

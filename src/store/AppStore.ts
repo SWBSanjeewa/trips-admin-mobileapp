@@ -10,6 +10,7 @@ import TourStore from "./TourStore";
 import StoppingStore from "./Stopping";
 import VehcleSeatLayout from "./VehcleSeatLayout";
 import vehicleSeatLayoutList from "../layouts/service-bus/vehicle-seat-layout-list";
+import tourSchedule from "../layouts/round-tour/tour-schedule";
 
 
 
@@ -1102,7 +1103,7 @@ const Tours = types.model({
 
      if(photos != null){
 				photos.forEach((element,index)=> {
-					tour.addPhoto(element) 
+					tour.addPhoto("https://routes.lk:7007/" + element) 
 				});
 		 }
 
@@ -1121,6 +1122,43 @@ const Tours = types.model({
   },
   reset(){
     self.tours = TourStore[0];
+  }
+}))
+
+
+const TourSchedules = types.model({
+  tourSchedules: types.array(TourSchedule),
+})
+.actions((self) => ({
+  
+  addTourSchedule(id,tourId,vehicleSeatLayoutId,remarks,noOfDays,startDate,startTime,tags){
+   
+    const tourSchedule =  TourSchedule.create({
+      "id":id,
+      "tourId": tourId,
+      "vehicleSeatLayoutId": vehicleSeatLayoutId,
+      "noOfDays":noOfDays,
+      "remarks": remarks,
+      "startDate": startDate,
+      "startTime":startTime
+     });
+
+     if(tags != null){
+				tags.forEach((element,index)=> {
+					 tourSchedule.addTag(element) 
+				});
+		 }
+
+    
+     
+     
+     console.log(JSON.stringify(toJS(tourSchedule)));	
+    
+    self.tourSchedules.push(tourSchedule);
+  
+  },
+  reset(){
+    self.tourSchedules = TourSchedule[0];
   }
 }))
 
@@ -1253,6 +1291,8 @@ const AppStore = types.model("App", {
   }),
 
   tours: types.optional(Tours, {
+  }),
+  tourSchedules: types.optional(TourSchedules, {
   }),
   routeBuses: types.optional(RouteBuses, {
   }),

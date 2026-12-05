@@ -1,10 +1,10 @@
-import { Layout, TabBar, Tab, Button, Card, Avatar, Text ,Divider, IconElement} from "@ui-kitten/components";
+import { Layout, TabBar, Tab, Button, Card, Avatar, Text ,List, IconElement} from "@ui-kitten/components";
 import React,{useState,useEffect,useRef,forwardRef,useImperativeHandle} from "react";
 import { View, ScrollView, TouchableOpacity, Text as RNText, StyleSheet, ActivityIndicator, Alert,ListRenderItemInfo, Dimensions} from "react-native";
 import { useRoute } from "@react-navigation/native";
 import AppStore from "../../../../store/AppStore";
 import { useStore } from "mobx-store-provider";
-import { Passenger,Owner } from "./data";
+import { TourSchedule } from "./data";
 
 import { Image } from 'expo-image';
 
@@ -181,33 +181,33 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 		
 	};
 
-	const renderItem = (info: ListRenderItemInfo<Passenger>): React.ReactElement => (
-		<Card key={"driver_"+info.index} style={styles.item}>
-			<View style={{ flexDirection: "row",  justifyContent: 'flex-start', margin: 2}}>
-					<View style={{ padding: 5}}>
-						<Avatar {...{source:"https://routes.lk:7007/users/"+info.item.mobileNumber+"/profile-photo.jpg"}} key={"profile_photo_"+info.item.mobileNumber} style={{ borderWidth: 2, borderColor: "grey"}}  ImageComponent={CachedImage} size="large"/>
-					</View>
-					<View style={{ padding: 5}}>
-						<Text>{info.item.name}</Text>
-						<Text>{info.item.mobileNumber}</Text>
-					</View>
-				</View>
-		</Card>
-	);
 
-	const renderOwnerItem = (info: ListRenderItemInfo<Owner>): React.ReactElement => (
-		<Card key={"driver_"+info.index} style={styles.item}>
-			<View style={{ flexDirection: "row",  justifyContent: 'flex-start', margin: 2}}>
-					<View style={{ padding: 5}}>
-						<Avatar {...{source:"https://routes.lk:7007/users/"+info.item.mobileNumber+"/profile-photo.jpg"}} key={"profile_photo_"+info.item.mobileNumber} style={{ borderWidth: 2, borderColor: "grey"}}  ImageComponent={CachedImage} size="large"/>
-					</View>
-					<View style={{ padding: 5}}>
-						<Text>{info.item.name}</Text>
-						<Text>{info.item.mobileNumber}</Text>
-					</View>
-				</View>
-		</Card>
-	);
+	const loadTourUpcomingSchedules = async() => {
+		console.log("loadTourUpcomingSchedules");
+		const config: AxiosRequestConfig = {
+			headers: {
+			  'Accept': 'application/json',
+			  'token': appStore.user.accessToken
+			} as RawAxiosRequestHeaders,
+		  };
+		  try {
+			console.log("params.id:"+route.params.id);
+			
+			const response: AxiosResponse = await client.get('/tourSchedules/'+route.params.id+"/list" , config);
+			
+			console.log(JSON.stringify(response.data)); 
+
+			appStore.tourSchedules.reset();	        
+			
+			
+			response.data.forEach((element) => appStore.tourSchedules.addTourSchedule(element.id,element.tourId,element.vehicleSeatLayoutId,element.remarks,element.noOfDays,element.startDate,element.startTime,element.tags));
+			console.log(">>>"+appStore.tourSchedules.tourSchedules.length);
+			console.log(JSON.stringify(toJS(appStore.tourSchedules)));
+		  } catch(err) {
+			console.log(err);
+		  }  
+		
+	};
 
 	
 	const onEditPress = () => {
@@ -261,33 +261,13 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 		const fetch = async ()=>{
 			console.log("### calling loadbuses");
 			await loadTour();
+			await loadTourUpcomingSchedules();
 			setLoading(false);
 		}
 		fetch();	
 	}, []);
 
-	const renderTabContent = () => {
-   
-	if(selectedIndex === 0) {
-		return (
-		<Layout style={{ flex: 1, padding: 20, alignItems: 'flex-start' }}>
-			<Button size='small' status='primary' onPress={onScheduleAddPress}>
-			Add Schedule
-			</Button>
-		</Layout>
-		);
-	}else{
-		return (
-		<Layout style={{ flex: 1, padding: 20, alignItems: 'flex-start' }}>
-			<Button size='small' status='primary'>
-			Start {selectedIndex}
-			</Button>
-		</Layout>
-		);
-
-	}
-  };
-
+	
 	
 	
 
@@ -306,29 +286,7 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 						</Galeria>
 						</View>
 
-		<View style={styles.item}>
-					
-			  <Layout style={{ flex: 1 }}>
-      {/* THE NAVIGATION: Scrollable TabBar */}
-      <View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <TabBar 
-            selectedIndex={selectedIndex} 
-            onSelect={index => setSelectedIndex(index)} 
-            style={styles.tabView}
-          >
-            <Tab title="Upcoming" style={{ width: SCREEN_WIDTH / 2 }} />
-            <Tab title="Done" style={{ width: SCREEN_WIDTH / 2 }}  />
-          </TabBar>
-        </ScrollView>
-      </View>
-
-      {/* THE CONTENT: Dynamically renders based on selectedIndex */}
-      <Layout style={{ flex: 1, padding: 16 }}>
-        {renderTabContent()}
-      </Layout>
-    </Layout>
-		</View>
+		
 		
 		
 		
@@ -392,8 +350,8 @@ const styles = StyleSheet.create({
 		justifyContent: 'center'
 	},
 	listContent: {
-		paddingHorizontal: 32,
-		paddingVertical: 8,
+		paddingHorizontal: 0,
+		paddingVertical: 5,
 	},
 	containerContent: {
 		flexDirection: "column",
@@ -405,7 +363,7 @@ const styles = StyleSheet.create({
 	},
 	item: {
 		marginVertical: 8,
-		margin: 5
+		margin: 0
 	},
 	itemHeader: {
 		height: 220,

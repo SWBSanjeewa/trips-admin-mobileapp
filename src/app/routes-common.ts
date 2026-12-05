@@ -31,8 +31,6 @@ export const transportAuthorityTypes = [
 export const tourTags = [
 			{key: "AC", value: "AC", themeColor: "#483248"},
 			{key: "VIP", value: "VIP", themeColor: "#00008B"},
-			{key: "Luxury Bus", value: "Luxury Bus", themeColor: "#A9A9A9"},
-			{key: "Super Luxury Bus", value: "Super Luxury Bus", themeColor: "#23a038"},
 			{key: "Foreigners Only", value: "Foreigners Only", themeColor: "#483248"},
 			{key: "Russians Only", value: "Russians Only", themeColor: "#00008B"},
 			{key: "Guide", value: "Guide", themeColor: "#A9A9A9"}]

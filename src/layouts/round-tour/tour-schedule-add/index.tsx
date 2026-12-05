@@ -16,7 +16,7 @@ import DateTimePickerModal from "react-native-modal-datetime-picker";
 
 import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
 
-import {routeTypes, getRouteColor, vehcileTypes, getVehicleColor, tourTags}  from "../../../app/routes-common";
+import {routeTypes, routeBusTypes, vehcileTypes, getVehicleColor, tourTags}  from "../../../app/routes-common";
 
 
 import { VehicleLayoutSuggestions}  from "./extra/vehicle-layout-auto-suggestions";
@@ -59,7 +59,7 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 
 	
 	const [selectedIndexBusType, setSelectedIndexBusType] = React.useState<IndexPath | IndexPath[]>(new IndexPath(0));
-	const routeType = routeTypes[selectedIndexBusType.row];
+	const routeType = routeBusTypes[selectedIndexBusType.row];
 
 
 	const [selectedStopping, setSelectedStopping] = React.useState<string>("");
@@ -73,6 +73,7 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 	const selectedDays = days[selectedDaysIndex.row];
 
 	const [remarks, setRemarks] = React.useState<string>("");
+
 
 
 	const vehicleSeatLayoutDropdownControllerRef = useRef(null);
@@ -306,6 +307,18 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 		setTagsDisplayValue(tagsDisplayValue);
 
 	};
+
+	const onBusTypeSelect = (index): void => {
+		setSelectedIndexBusType(index);
+		appStore.routeBus.setTypeOfService(routeBusTypes[index-1].name);
+	};
+
+	const renderOptionBusTypes = (routeType): React.ReactElement => (
+		<SelectItem key={routeType.name} title={evaProps => <View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
+			<Text style={{ paddingHorizontal: 5}}>{routeType.name}</Text>
+		</View>} />
+	);
+	
 	
 	
 	return (
@@ -366,6 +379,21 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 					<View style={{ margin: 10}}>
 					<VehicleLayoutSuggestions vehicleSeatLayoutDropdownControllerRef={vehicleSeatLayoutDropdownControllerRef}/>
 				</View>
+				</View>
+			</View>
+
+			<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
+				<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
+					<Text style={{ padding: 5, paddingLeft: 10}}>Service Type</Text>
+					<View style={{ margin: 10}}>
+						<Select
+							placeholder='Default'
+							value={routeType.name}
+							selectedIndex={selectedIndexBusType}
+							onSelect={(index: IndexPath) => onBusTypeSelect(index)}>
+							{routeBusTypes.map(renderOptionBusTypes)}
+						</Select>
+					</View>
 				</View>
 			</View>
 
