@@ -1,0 +1,26 @@
+import { TopNavigation } from "@ui-kitten/components";
+import React from "react";
+import { StyleSheet, Text } from "react-native";
+import { SafeAreaLayout } from "../../components/safe-area-layout.component";
+import { BackButton } from "../../components/back-button.component";
+import ContentView from "../../layouts/round-tour/tour-schedule-view";
+
+export const TourScheduleViewScreen = ({ navigation }: { navigation: any }): React.ReactElement => (
+	<SafeAreaLayout style={styles.container} insets="top">
+		<TopNavigation
+			title={props => (
+				<Text {...props} style={{ fontWeight: "500", fontSize: 18 }}>
+					Schedule Details
+				</Text>
+			)}
+			accessoryLeft={() => <BackButton onPress={navigation.goBack} />}
+		/>
+		<ContentView />
+	</SafeAreaLayout>
+);
+
+const styles = StyleSheet.create({
+	container: {
+		flex: 1,
+	},
+});

@@ -27,6 +27,10 @@ const TourSchedule = types.model({
   startDate: types.optional(types.string, ""),
   startTime: types.optional(types.string, ""),
   tags: types.array(types.string),
+  price: types.optional(types.number, 0),
+  minimumSeats: types.optional(types.number, 0),
+  maximumSeats: types.optional(types.number, 0),
+  comfortClass: types.optional(types.string, ""),   // Super Luxury, Luxury, Normal
   confirmationStartTime: types.optional(types.string, ""), 
   confirmationEndTime: types.optional(types.string, ""),  
   vehicleId: types.optional(types.string, ""),  
@@ -45,6 +49,10 @@ const TourSchedule = types.model({
       self.remarks = "";
       self.startDate = "";
       self.tags = String[0];
+      self.price = 0;
+      self.minimumSeats = 0;
+      self.maximumSeats = 0;
+      self.comfortClass = "";
   },
   setTransportServiceId(transportServiceId) {
       self.transportServiceId = transportServiceId;
@@ -81,6 +89,33 @@ const TourSchedule = types.model({
   }, 
   setVehicleSeatLayoutId(vehicleSeatLayoutId) {
     self.vehicleSeatLayoutId = vehicleSeatLayoutId;
+  },
+  setPrice(price) {
+    self.price = Number(price) || 0;
+  },
+  setMinimumSeats(minimumSeats) {
+    self.minimumSeats = Number(minimumSeats) || 0;
+  },
+  setMaximumSeats(maximumSeats) {
+    self.maximumSeats = Number(maximumSeats) || 0;
+  },
+  setComfortClass(comfortClass) {
+    self.comfortClass = comfortClass || "";
+  },
+  // Load an existing schedule into the form for editing.
+  populate(schedule) {
+    self.id = schedule.id || "";
+    self.tourId = schedule.tourId || "";
+    self.vehicleSeatLayoutId = schedule.vehicleSeatLayoutId || "";
+    self.remarks = schedule.remarks || "";
+    self.noOfDays = schedule.noOfDays || "1";
+    self.startDate = schedule.startDate || "";
+    self.startTime = schedule.startTime || "";
+    self.tags = cast((schedule.tags || []).slice());
+    self.price = Number(schedule.price) || 0;
+    self.minimumSeats = Number(schedule.minimumSeats) || 0;
+    self.maximumSeats = Number(schedule.maximumSeats) || 0;
+    self.comfortClass = schedule.comfortClass || "";
   }
 })
 );

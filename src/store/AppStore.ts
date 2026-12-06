@@ -1131,7 +1131,7 @@ const TourSchedules = types.model({
 })
 .actions((self) => ({
   
-  addTourSchedule(id,tourId,vehicleSeatLayoutId,remarks,noOfDays,startDate,startTime,tags){
+  addTourSchedule(id,tourId,vehicleSeatLayoutId,remarks,noOfDays,startDate,startTime,tags,price?,minimumSeats?,maximumSeats?,comfortClass?){
    
     const tourSchedule =  TourSchedule.create({
       "id":id,
@@ -1140,7 +1140,11 @@ const TourSchedules = types.model({
       "noOfDays":noOfDays,
       "remarks": remarks,
       "startDate": startDate,
-      "startTime":startTime
+      "startTime":startTime,
+      "price": Number(price) || 0,
+      "minimumSeats": Number(minimumSeats) || 0,
+      "maximumSeats": Number(maximumSeats) || 0,
+      "comfortClass": comfortClass || ""
      });
 
      if(tags != null){
@@ -1156,6 +1160,19 @@ const TourSchedules = types.model({
     
     self.tourSchedules.push(tourSchedule);
   
+  },
+  // Replace the listed schedule with the same id (after an edit).
+  updateTourSchedule(schedule){
+    const index = self.tourSchedules.findIndex((s) => s.id === schedule.id);
+    if(index >= 0){
+      self.tourSchedules[index] = TourSchedule.create(schedule);
+    }
+  },
+  removeTourSchedule(id){
+    const index = self.tourSchedules.findIndex((s) => s.id === id);
+    if(index >= 0){
+      self.tourSchedules.splice(index, 1);
+    }
   },
   reset(){
     self.tourSchedules = TourSchedule[0];

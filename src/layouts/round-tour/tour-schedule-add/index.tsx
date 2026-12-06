@@ -1,11 +1,12 @@
 import { Button, Card, Text, Select, IndexPath, SelectItem, Input } from "@ui-kitten/components";
 import React,{useEffect, useState, useRef} from "react";
-import { StyleSheet, View, Pressable, TextInput,ScrollView, ActivityIndicator, TouchableOpacity} from "react-native";
+import { StyleSheet, View, Pressable, TextInput,ScrollView, ActivityIndicator, TouchableOpacity, Alert, Text as RNText} from "react-native";
 import { useFocusEffect, useRoute } from '@react-navigation/native';
 import AppStore from "../../../store/AppStore";
 import { observer, inject} from "mobx-react";
 import { useStore } from "mobx-store-provider";
 import { toJS } from "mobx";
+import { getSnapshot } from "mobx-state-tree";
 import {
 	MaterialIcons as MDIcon,
 	Entypo as Entypo,
@@ -20,7 +21,10 @@ import {routeTypes, routeBusTypes, vehcileTypes, getVehicleColor, tourTags}  fro
 
 
 import { VehicleLayoutSuggestions}  from "./extra/vehicle-layout-auto-suggestions";
+import { SeatSlider } from "./extra/seat-slider";
+import { getSeatLayoutCapacity } from "../../../app/seat-layout-capacity";
 import { format } from "date-fns/format";
+import { addDays } from "date-fns/addDays";
 
 
 const TourScheduleAdd = ({ navigation }): React.ReactElement => {
@@ -34,21 +38,22 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 	const [loading, setLoading] = useState(true);
 
 	const [startDate, setStartDate] = useState();
-	const [scheduleDate, setScheduleDate] = React.useState<string>("");
+	// The form is prefilled from the store; in edit mode the schedule was loaded into it before navigating here.
+	const [scheduleDate, setScheduleDate] = React.useState<string>(appStore.tourSchedule.startDate || "");
 
-	const route = useRoute();
+	const route = useRoute<any>();
+	const editingId: string = route.params?.id || "";
+	const isEdit = !!editingId;
 
 	const client = axios.create({
 		baseURL: 'https://routes.lk:7007'
 	});
 
 	const [remarksFocus, setRemarksFocus] = React.useState<boolean>(false);
-	const remarksCustomStyle = remarksFocus ? styles.inputContainerFocus : styles.inputContainer;
 
 
 	
 	const [descriptionFocus, setDescriptionFocus] = React.useState<boolean>(false);
-	const descriptionCustomStyle = descriptionFocus ? styles.inputContainerFocus : styles.inputContainer;
 
 	const [noOfSeatsFocus, setNoOfSeatsFocus] = React.useState<boolean>(false);
 	
@@ -58,8 +63,6 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 	const vehcileType = vehcileTypes[selectedIndex.row];
 
 	
-	const [selectedIndexBusType, setSelectedIndexBusType] = React.useState<IndexPath | IndexPath[]>(new IndexPath(0));
-	const routeType = routeBusTypes[selectedIndexBusType.row];
 
 
 	const [selectedStopping, setSelectedStopping] = React.useState<string>("");
@@ -73,6 +76,47 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 	const selectedDays = days[selectedDaysIndex.row];
 
 	const [remarks, setRemarks] = React.useState<string>("");
+
+	const [submitting, setSubmitting] = React.useState<boolean>(false);
+
+	const [priceFocus, setPriceFocus] = React.useState<boolean>(false);
+	const [priceText, setPriceText] = React.useState<string>(appStore.tourSchedule.price ? String(appStore.tourSchedule.price) : "");
+
+	// Seat count of the selected vehicle seat layout; 0 until a layout is chosen.
+	const [seatCapacity, setSeatCapacity] = React.useState<number>(0);
+
+	// Edit mode: load the schedule's seat layout so the picker and seat limits are prefilled.
+	const [initialLayout, setInitialLayout] = React.useState<any>(null);
+	const [layoutReady, setLayoutReady] = React.useState<boolean>(!isEdit);
+	useEffect(() => {
+		if (!isEdit) return;
+		const layoutId = appStore.tourSchedule.vehicleSeatLayoutId;
+		if (!layoutId) { setLayoutReady(true); return; }
+		const loadLayout = async () => {
+			try {
+				const response: AxiosResponse = await client.get(`/vehicleSeatLayouts/` + layoutId, {
+					headers: { 'Accept': 'application/json', 'token': appStore.user.accessToken } as RawAxiosRequestHeaders,
+				});
+				if (response.data && response.data.id) {
+					setInitialLayout(response.data);
+					setSeatCapacity(getSeatLayoutCapacity(response.data));
+				}
+			} catch (err) {
+				console.log(err);
+			} finally {
+				setLayoutReady(true);
+			}
+		};
+		loadLayout();
+	}, []);
+
+	const formatAmount = (amount: number): string => {
+		const [whole, cents] = amount.toFixed(2).split(".");
+		return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + "." + cents;
+	};
+	const totalPrice = appStore.tourSchedule.price;
+	const minSeats = appStore.tourSchedule.minimumSeats;
+	const maxSeats = appStore.tourSchedule.maximumSeats;
 
 
 
@@ -105,6 +149,30 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 		setSelectedDaysIndex(index);
 		
 		appStore.tourSchedule.setNoOfDays(days[index-1].value);
+	};
+
+	const onPriceChange = (value: string): void => {
+		// Digits and a single decimal point only.
+		const cleaned = value.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1");
+		setPriceText(cleaned);
+		appStore.tourSchedule.setPrice(cleaned);
+	};
+
+	const onSeatCapacityChange = React.useCallback((capacity: number): void => {
+		setSeatCapacity(capacity);
+		appStore.tourSchedule.setMinimumSeats(0);
+		appStore.tourSchedule.setMaximumSeats(capacity);
+	}, []);
+
+	// Keep minimum <= maximum: moving one slider past the other pushes it along.
+	const onMinimumSeatsChange = (value: number): void => {
+		appStore.tourSchedule.setMinimumSeats(value);
+		if (value > appStore.tourSchedule.maximumSeats) appStore.tourSchedule.setMaximumSeats(value);
+	};
+
+	const onMaximumSeatsChange = (value: number): void => {
+		appStore.tourSchedule.setMaximumSeats(value);
+		if (value < appStore.tourSchedule.minimumSeats) appStore.tourSchedule.setMinimumSeats(value);
 	};
 
 	const loadTransportServices = async() => {
@@ -171,14 +239,26 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 
 	const isValidValues = (): any => {
 		
-		var inputValid =true;
-
-		if(appStore.tour.photos && appStore.tour.photos.length == 0){
-			setPhotosErrorMessage("At least one photo should be there");
-			inputValid =false;	
+		const missing: string[] = [];
+		if(!appStore.tourSchedule.startDate) missing.push("date");
+		if(!appStore.tourSchedule.startTime) missing.push("time");
+		if(!appStore.tourSchedule.vehicleSeatLayoutId) missing.push("seat layout");
+		if(missing.length > 0){
+			Alert.alert("Missing details", "Please select the " + missing.join(", ") + ".");
+			return false;
 		}
 
-		return inputValid;
+		if(appStore.tourSchedule.minimumSeats > appStore.tourSchedule.maximumSeats){
+			Alert.alert("Invalid seats", "Minimum seats cannot be more than maximum seats.");
+			return false;
+		}
+
+		if(appStore.tour.photos && appStore.tour.photos.length == 0){
+			Alert.alert("Missing photos", "Add at least one photo to the tour before scheduling it.");
+			return false;
+		}
+
+		return true;
 		
 	};
 
@@ -193,7 +273,7 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 	}
 
 	const onCreatePress = async() => {
-		appStore.tourSchedule.setTourId(appStore.tour.id);
+		if (!isEdit) appStore.tourSchedule.setTourId(appStore.tour.id);
 		console.log(JSON.stringify(toJS(appStore.tourSchedule)));	
 
 
@@ -203,19 +283,34 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 			  'token': appStore.user.accessToken
 			} as RawAxiosRequestHeaders,
 		  };
+		  setSubmitting(true);
 		  try {
 			  
 			  if(isValidValues()){
-				const response: AxiosResponse = await client.post(`/tourSchedules/create`, appStore.tourSchedule , config);
-				console.log(response.status);
-				console.log(response.data.json); 
+				if (isEdit) {
+					await client.put(`/tourSchedules/` + editingId + `/edit`, appStore.tourSchedule, config);
+					// Update the loaded list so the details screen shows the changes straight away.
+					appStore.tourSchedules.updateTourSchedule(toJS(getSnapshot(appStore.tourSchedule)));
+				} else {
+					const response: AxiosResponse = await client.post(`/tourSchedules/create`, appStore.tourSchedule , config);
+					console.log(response.status);
+				}
 				appStore.bus.reset();
-				navigation && navigation.navigate("TourSchedules", {reload: true});
+				appStore.tourSchedule.reset();
+				// Back to the schedules screen; it reloads its list when it regains focus.
+				if (navigation.canGoBack()) {
+					navigation.goBack();
+				} else {
+					navigation.navigate("TourSchedules", {id: appStore.tour.id});
+				}
 			  }
 			  
 		  } catch(err) {
 			console.log(err);
-		  }  
+			Alert.alert(isEdit ? "Could not save changes" : "Could not create schedule", "Please check your connection and try again.");
+		  } finally {
+			setSubmitting(false);
+		  }
 	}
 
 	const renderOption = (vehcileType): React.ReactElement => (
@@ -301,148 +396,325 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 		console.log("Tags:"+JSON.stringify(toJS(appStore.tour.tags)));
 
 		
-		const tagsDisplayValue = appStore.tourSchedule.tags
-			.map((tag) => tag)
-			.join(', ');
-		setTagsDisplayValue(tagsDisplayValue);
 
 	};
 
-	const onBusTypeSelect = (index): void => {
-		setSelectedIndexBusType(index);
-		appStore.routeBus.setTypeOfService(routeBusTypes[index-1].name);
+	const onComfortClassSelect = (name: string): void => {
+		appStore.tourSchedule.setComfortClass(appStore.tourSchedule.comfortClass === name ? "" : name);
+	};
+	
+	
+	
+	const scheduleTags: string[] = appStore.tourSchedule.tags.slice();
+
+	const onTagToggle = (tag: string): void => {
+		if (scheduleTags.includes(tag)) {
+			appStore.tourSchedule.setTags(scheduleTags.filter(t => t !== tag));
+		} else {
+			appStore.tourSchedule.addTag(tag);
+		}
 	};
 
-	const renderOptionBusTypes = (routeType): React.ReactElement => (
-		<SelectItem key={routeType.name} title={evaProps => <View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-			<Text style={{ paddingHorizontal: 5}}>{routeType.name}</Text>
-		</View>} />
+	const MAX_DAYS = days.length;
+	const durationDays = Math.min(Math.max(Number(appStore.tourSchedule.noOfDays) || 1, 1), MAX_DAYS);
+	const onDurationChange = (next: number): void => {
+		const value = Math.min(Math.max(next, 1), MAX_DAYS);
+		appStore.tourSchedule.setNoOfDays(String(value));
+		setSelectedDaysIndex(new IndexPath(value - 1));
+	};
+	const tripEndDate = (): string => {
+		if (!scheduleDate) return "";
+		const [y, m, d] = scheduleDate.split("-").map(Number);
+		return format(addDays(new Date(y, m - 1, d), durationDays - 1), "EEE, d MMM");
+	};
+
+	const formatDisplayDate = (value: string): string => {
+		if (!value) return "";
+		const [y, m, d] = value.split("-").map(Number);
+		return format(new Date(y, m - 1, d), "EEE, d MMM yyyy");
+	};
+
+	const formatDisplayTime = (value: string): string => {
+		if (!value) return "";
+		const [h, min] = value.split(":").map(Number);
+		const date = new Date();
+		date.setHours(h, min, 0, 0);
+		return format(date, "h:mm a");
+	};
+
+	const SectionHeader = ({ icon, title, subtitle }: { icon: any; title: string; subtitle?: string }) => (
+		<View style={styles.sectionHeader}>
+			<View style={styles.sectionIcon}>
+				<MDIcon name={icon} size={18} color={PRIMARY} />
+			</View>
+			<View style={{ flex: 1 }}>
+				<RNText style={styles.sectionTitle}>{title}</RNText>
+				{!!subtitle && <RNText style={styles.sectionSubtitle}>{subtitle}</RNText>}
+			</View>
+		</View>
 	);
-	
-	
-	
+
+	const FieldLabel = ({ children, required }: { children: string; required?: boolean }) => (
+		<RNText style={styles.fieldLabel}>
+			{children}{required && <RNText style={styles.required}> *</RNText>}
+		</RNText>
+	);
+
+	const PickerField = ({ icon, value, placeholder, onPress }: { icon: any; value: string; placeholder: string; onPress: () => void }) => (
+		<TouchableOpacity style={styles.pickerField} onPress={onPress} activeOpacity={0.7}>
+			<MDIcon name={icon} size={20} color={value ? PRIMARY : MUTED} />
+			<RNText style={[styles.pickerText, !value && styles.placeholderText]} numberOfLines={1}>
+				{value || placeholder}
+			</RNText>
+			<MDIcon name="keyboard-arrow-down" size={20} color={MUTED} />
+		</TouchableOpacity>
+	);
+
 	return (
-		
-		<ScrollView keyboardShouldPersistTaps='handled'>
-			
+		<View style={styles.screen}>
+		<ScrollView keyboardShouldPersistTaps='handled' contentContainerStyle={styles.scrollContent}>
 
-			<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-				<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-					<Text style={{ padding: 5, paddingLeft: 10}}>Date</Text>
-					<View style={{backgroundColor: "#F1F1F1"}}>
-						<Pressable onPress={() => onAddPress()}>
-						<View pointerEvents="none">
-							
-							<Input placeholder="Start Date..." value={scheduleDate}/>
+			<View style={styles.card}>
+				<SectionHeader icon="event" title="Departure" subtitle="When does this tour start?" />
+
+				<View style={styles.row}>
+					<View style={[styles.field, styles.rowItem]}>
+						<FieldLabel required>Date</FieldLabel>
+						<PickerField icon="calendar-today" value={formatDisplayDate(scheduleDate)} placeholder="Select date" onPress={onAddPress} />
+					</View>
+					<View style={[styles.field, styles.rowItem]}>
+						<FieldLabel required>Time</FieldLabel>
+						<PickerField icon="schedule" value={formatDisplayTime(appStore.tourSchedule.startTime)} placeholder="Select time" onPress={() => setStartTimePickerVisibility(true)} />
+					</View>
+				</View>
+
+				<View style={[styles.field, styles.lastField]}>
+					<FieldLabel>Duration</FieldLabel>
+					<View style={styles.durationCard}>
+						<TouchableOpacity
+							style={[styles.stepButton, durationDays <= 1 && styles.stepButtonDisabled]}
+							onPress={() => onDurationChange(durationDays - 1)}
+							disabled={durationDays <= 1}
+							activeOpacity={0.7}
+							accessibilityRole="button"
+							accessibilityLabel="Decrease duration">
+							<MDIcon name="remove" size={22} color={durationDays <= 1 ? "#C7CBD4" : PRIMARY} />
+						</TouchableOpacity>
+
+						<View style={styles.durationValueWrap} accessible accessibilityLabel={`${durationDays} ${durationDays === 1 ? "day" : "days"}`}>
+							<RNText style={styles.durationValue}>{durationDays}</RNText>
+							<RNText style={styles.durationUnit}>{durationDays === 1 ? "day" : "days"}</RNText>
 						</View>
-					</Pressable>
-					
-					</View>
-					
-				</View>
-			</View>
 
-			<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-				<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-					<Text style={{ padding: 5, paddingLeft: 10}}>Time</Text>
-					<View style={{backgroundColor: "#F1F1F1"}}>
-						<Pressable onPress={() => setStartTimePickerVisibility(true)}>
-						<View pointerEvents="none">
-							
-							<Input placeholder="Start Time..." value={appStore.tourSchedule.startTime}/>
+						<TouchableOpacity
+							style={[styles.stepButton, durationDays >= MAX_DAYS && styles.stepButtonDisabled]}
+							onPress={() => onDurationChange(durationDays + 1)}
+							disabled={durationDays >= MAX_DAYS}
+							activeOpacity={0.7}
+							accessibilityRole="button"
+							accessibilityLabel="Increase duration">
+							<MDIcon name="add" size={22} color={durationDays >= MAX_DAYS ? "#C7CBD4" : PRIMARY} />
+						</TouchableOpacity>
+					</View>
+
+					<View style={styles.tripSummary}>
+						<View style={styles.tripPoint}>
+							<RNText style={styles.tripPointLabel}>Starts</RNText>
+							<RNText style={styles.tripPointValue}>{scheduleDate ? formatDisplayDate(scheduleDate).replace(/ \d{4}$/, "") : "—"}</RNText>
 						</View>
-					</Pressable>
-					
-					</View>
-					
-				</View>
-			</View>
-			
-			<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-				<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-					<Text style={{ padding: 5, paddingLeft: 10}}>No Of Days</Text>
-					<View style={{ margin: 10}}>
-					<Select
-						placeholder='Default'
-						value={appStore.tourSchedule.noOfDays}
-						selectedIndex={selectedIndex}
-						onSelect={(index: IndexPath) => onNoOfDaysSelect(index)}>
-						{days.map(renderOptionDays)}
-					</Select>
-				</View>
-				</View>
-			</View>
-
-			<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-				<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-					<Text style={{ padding: 5, paddingLeft: 10}}>Seat Layout</Text>
-					<View style={{ margin: 10}}>
-					<VehicleLayoutSuggestions vehicleSeatLayoutDropdownControllerRef={vehicleSeatLayoutDropdownControllerRef}/>
-				</View>
-				</View>
-			</View>
-
-			<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-				<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-					<Text style={{ padding: 5, paddingLeft: 10}}>Service Type</Text>
-					<View style={{ margin: 10}}>
-						<Select
-							placeholder='Default'
-							value={routeType.name}
-							selectedIndex={selectedIndexBusType}
-							onSelect={(index: IndexPath) => onBusTypeSelect(index)}>
-							{routeBusTypes.map(renderOptionBusTypes)}
-						</Select>
+						<View style={styles.tripConnector}>
+							<View style={styles.tripLine} />
+							<View style={styles.nightsPill}>
+								<MDIcon name="nights-stay" size={12} color="#6D28D9" />
+								<RNText style={styles.nightsText}>
+									{durationDays - 1 === 0 ? "Day trip" : `${durationDays - 1} ${durationDays - 1 === 1 ? "night" : "nights"}`}
+								</RNText>
+							</View>
+							<View style={styles.tripLine} />
+						</View>
+						<View style={[styles.tripPoint, { alignItems: "flex-end" }]}>
+							<RNText style={styles.tripPointLabel}>Ends</RNText>
+							<RNText style={styles.tripPointValue}>{tripEndDate() || "—"}</RNText>
+						</View>
 					</View>
 				</View>
 			</View>
 
-			<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-				<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-					<Text style={{ padding: 5, paddingLeft: 10}}>Tags</Text>
-					<View style={{ margin: 10}}>
-					<Select
-						multiSelect={true}
-						placeholder='Select options...'
-						value={tagsDisplayValue}
-						selectedIndex={selectedTagsIndex}
-						onBlur={() => updateTagsSelected()}
-						// Typings allow IndexPath | IndexPath[] here
-						// onSelect={(index) => setSelectedDoorSeatsIndex(index as IndexPath[])}
-						onSelect={(index) => onTagsSelect(index)}
-					>
-						{tourTags.map(renderTagsOption)}
-					</Select>
-					
+			<View style={[styles.card, { zIndex: 10 }]}>
+				<SectionHeader icon="airline-seat-recline-normal" title="Vehicle & Seats" subtitle="Seat layout and booking limits" />
+
+				<View style={[styles.field, { zIndex: 10 }]}>
+					<FieldLabel required>Seat Layout</FieldLabel>
+					{layoutReady ? (
+						<VehicleLayoutSuggestions vehicleSeatLayoutDropdownControllerRef={vehicleSeatLayoutDropdownControllerRef} onSeatCapacityChange={onSeatCapacityChange} initialLayout={initialLayout}/>
+					) : (
+						<View style={[styles.textField, { justifyContent: "center" }]}>
+							<ActivityIndicator size="small" color={PRIMARY} />
+						</View>
+					)}
+					{seatCapacity > 0 ? (
+						<View style={styles.capacityPill}>
+							<MDIcon name="event-seat" size={14} color="#047857" />
+							<RNText style={styles.capacityText}>{seatCapacity} bookable seats</RNText>
+						</View>
+					) : (
+						<RNText style={styles.helperText}>Choose a layout to set seat limits.</RNText>
+					)}
 				</View>
+
+				<View style={styles.lastField}>
+					<SeatSlider
+						label="Minimum seats to run the tour"
+						value={minSeats}
+						minimumValue={0}
+						maximumValue={Math.max(seatCapacity, 1)}
+						onValueChange={onMinimumSeatsChange}
+						disabled={!seatCapacity}
+					/>
+					<SeatSlider
+						label="Maximum seats to sell"
+						value={maxSeats}
+						minimumValue={1}
+						maximumValue={Math.max(seatCapacity, 1)}
+						onValueChange={onMaximumSeatsChange}
+						disabled={!seatCapacity}
+					/>
 				</View>
 			</View>
 
-			<View style={{ margin: 10}}>
-				<View style={styles.labelContainer}>
-					<Text style={styles.label}>Remarks</Text>
+			<View style={styles.card}>
+				<SectionHeader icon="sell" title="Pricing & Details" subtitle="What travellers will see" />
+
+				<View style={styles.field}>
+					<FieldLabel>Total price</FieldLabel>
+					<View style={[styles.textField, priceFocus && styles.textFieldFocus]}>
+						<View style={styles.currencyBadge}>
+							<RNText style={styles.currencyText}>LKR</RNText>
+						</View>
+						<TextInput
+							style={styles.textInput}
+							keyboardType='decimal-pad'
+							placeholder="0.00"
+							placeholderTextColor={MUTED}
+							onChangeText={onPriceChange}
+							value={priceText}
+							onFocus={() => setPriceFocus(true)}
+							onBlur={() => setPriceFocus(false)} />
+					</View>
+					<RNText style={styles.helperText}>Full price of the tour, shared between the travellers.</RNText>
+
+					<View style={styles.perSeatCard}>
+						<View style={styles.perSeatItem}>
+							<RNText style={styles.perSeatLabel}>Per seat at minimum</RNText>
+							<RNText style={styles.perSeatValue}>
+								{totalPrice > 0 && minSeats > 0 ? `LKR ${formatAmount(totalPrice / minSeats)}` : "—"}
+							</RNText>
+							<RNText style={styles.perSeatHint}>
+								{minSeats > 0 ? `${minSeats} ${minSeats === 1 ? "seat" : "seats"}` : "Set minimum seats"}
+							</RNText>
+						</View>
+						<View style={styles.perSeatDivider} />
+						<View style={styles.perSeatItem}>
+							<RNText style={styles.perSeatLabel}>Per seat when full</RNText>
+							<RNText style={[styles.perSeatValue, { color: "#047857" }]}>
+								{totalPrice > 0 && maxSeats > 0 ? `LKR ${formatAmount(totalPrice / maxSeats)}` : "—"}
+							</RNText>
+							<RNText style={styles.perSeatHint}>
+								{maxSeats > 0 ? `${maxSeats} ${maxSeats === 1 ? "seat" : "seats"}` : "Select a seat layout"}
+							</RNText>
+						</View>
+					</View>
 				</View>
-				<View style={remarksCustomStyle}>
-					<TextInput style={styles.captionText} placeholder="Morning Bus" onChangeText={appStore.tourSchedule.setRemarks} value={appStore.tourSchedule.remarks} onFocus={() => setRemarksFocus(true)} onBlur={() => setRemarksFocus(false)} />
-				</View>	
-				
-			</View>
-			
-			
-			<View>	
-				
+
+				<View style={styles.field}>
+					<FieldLabel>Comfort Class</FieldLabel>
+					{routeBusTypes.map(option => {
+						const selected = appStore.tourSchedule.comfortClass === option.name;
+						return (
+							<TouchableOpacity
+								key={option.name}
+								style={[styles.classOption, selected && styles.classOptionSelected]}
+								onPress={() => onComfortClassSelect(option.name)}
+								activeOpacity={0.7}
+								accessibilityRole="radio"
+								accessibilityState={{ selected }}>
+								<View style={[styles.radio, selected && styles.radioSelected]}>
+									{selected && <View style={styles.radioDot} />}
+								</View>
+								<View style={{ flex: 1 }}>
+									<View style={{ flexDirection: "row", alignItems: "center" }}>
+										<RNText style={[styles.className, selected && { color: PRIMARY }]}>{option.name}</RNText>
+										{option.ac && (
+											<View style={styles.classAcBadge}>
+												<MDIcon name="ac-unit" size={11} color="#0369A1" />
+												<RNText style={styles.classAcText}>AC</RNText>
+											</View>
+										)}
+									</View>
+									<RNText style={styles.classDetails}>{option.details.replace(/\s*\/\s*/g, " / ")}</RNText>
+								</View>
+								<MDIcon name="directions-bus" size={22} color={selected ? PRIMARY : "#D1D5DB"} />
+							</TouchableOpacity>
+						);
+					})}
+				</View>
+
+				<View style={styles.field}>
+					<FieldLabel>Tags</FieldLabel>
+					<View style={styles.tagWrap}>
+						{tourTags.map(tag => {
+							const selected = scheduleTags.includes(tag.value);
+							return (
+								<TouchableOpacity
+									key={tag.key}
+									style={[styles.tagChip, selected && styles.tagChipSelected]}
+									onPress={() => onTagToggle(tag.value)}
+									activeOpacity={0.7}
+									accessibilityRole="checkbox"
+									accessibilityState={{ checked: selected }}>
+									{selected && <MDIcon name="check" size={14} color="#FFFFFF" style={{ marginRight: 4 }} />}
+									<RNText style={[styles.tagChipText, selected && styles.tagChipTextSelected]}>{tag.value}</RNText>
+								</TouchableOpacity>
+							);
+						})}
+					</View>
+				</View>
+
+				<View style={[styles.field, styles.lastField]}>
+					<FieldLabel>Remarks</FieldLabel>
+					<View style={[styles.textField, styles.textArea, remarksFocus && styles.textFieldFocus]}>
+						<TextInput
+							style={[styles.textInput, { minHeight: 64, textAlignVertical: "top" }]}
+							multiline
+							placeholder="e.g. Morning departure, pickup at the main gate"
+							placeholderTextColor={MUTED}
+							onChangeText={appStore.tourSchedule.setRemarks}
+							value={appStore.tourSchedule.remarks}
+							onFocus={() => setRemarksFocus(true)}
+							onBlur={() => setRemarksFocus(false)} />
+					</View>
+				</View>
 			</View>
 
-			
-			
+		</ScrollView>
 
-			
-
-           
-			
-			<View style={{flexDirection: "row", justifyContent: "space-between"}}>
-				<Button size="giant" style={{ flex: 3 , margin: 5, borderRadius:50, margin: 10}} onPress={()=>onCreatePress()}>Create</Button>
-			</View>
+		<View style={styles.footer}>
+			<TouchableOpacity
+				style={[styles.primaryButton, submitting && { opacity: 0.7 }]}
+				onPress={() => onCreatePress()}
+				disabled={submitting}
+				activeOpacity={0.85}
+				accessibilityRole="button">
+				{submitting ? (
+					<ActivityIndicator color="#FFFFFF" />
+				) : (
+					<>
+						<MDIcon name={isEdit ? "save" : "check-circle"} size={20} color="#FFFFFF" />
+						<RNText style={styles.primaryButtonText}>{isEdit ? "Save Changes" : "Create Schedule"}</RNText>
+					</>
+				)}
+			</TouchableOpacity>
+		</View>
 
 			<DateTimePickerModal
 				isVisible= {isDatePickerVisible}
@@ -460,86 +732,408 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 				timeZoneName={'Asia/Colombo'} 
 				onConfirm={handleStartTimeConfirm}
 				onCancel={() => setStartTimePickerVisibility(false)}/>	
-			
-		</ScrollView>
-		
-		
-		
+
+		</View>
 	);
 };
 
+const PRIMARY = "#4F46E5";
+const MUTED = "#9CA3AF";
+
 const styles = StyleSheet.create({
-	datepicker: {
-		width: 200,
-	},
-	errorLabel: {
-		color: "#8B0000", 
-		fontSize:12,
-		padding: 10
-	},
-	captionText: {
-		fontFamily: 'opensans-regular',
-		color: '#333',
-		flex: 1 
-	},
-	label: {
-		color:"#142169"
-	},
-	labelContainer: {
-        backgroundColor: "white", // Same color as background
-        alignSelf: "flex-start", // Have View be same width as Text inside
-        paddingHorizontal: 3, // Amount of spacing between border and first/last letter
-        marginStart: 10, // How far right do you want the label to start
-        zIndex: 1, // Label must overlap border
-        elevation: 1, // Needed for android
-        shadowColor: "white", // Same as background color because elevation: 1 creates a shadow that we don't want
-        position: "absolute", // Needed to be able to precisely overlap label with border
-        top: -12, // Vertical position of label. Eyeball it to see where label intersects border.
-    },
-	descriptionInputContainer: {
+	screen: {
 		flex: 1,
-		flexDirection: "column", 
-		justifyContent: "space-between",
-		borderColor: "#ddd",
-        borderWidth: 1, // Create border
-        borderRadius: 8, // Not needed. Just make it look nicer.
-        padding: 8, // Also used to make it look nicer
-        zIndex: 0, // Ensure border has z-index of 0
-    },
-    inputContainer: {
-		flex: 1,
-		flexDirection: "row", 
-		justifyContent: "space-between",
-		borderColor: "#ddd",
-        borderWidth: 1, // Create border
-        borderRadius: 8, // Not needed. Just make it look nicer.
-        padding: 8, // Also used to make it look nicer
-        zIndex: 0, // Ensure border has z-index of 0
-    },
-	inputContainerFocus: {
-		flex: 1,
-		flexDirection: "row", 
-		justifyContent: "space-between",
-		borderColor: "#142169",
-        borderWidth: 1, // Create border
-        borderRadius: 8, // Not needed. Just make it look nicer.
-        padding: 8, // Also used to make it look nicer
-        zIndex: 0, // Ensure border has z-index of 0
-    },
-	disbaleText: {
+		backgroundColor: "#F5F7FB",
+	},
+	scrollContent: {
+		padding: 16,
+		paddingBottom: 32,
+	},
+	card: {
+		backgroundColor: "#FFFFFF",
+		borderRadius: 16,
+		padding: 16,
+		marginBottom: 16,
+		borderWidth: 1,
+		borderColor: "#EEF0F5",
+		shadowColor: "#1E1B4B",
+		shadowOffset: { width: 0, height: 2 },
+		shadowOpacity: 0.05,
+		shadowRadius: 8,
+		elevation: 2,
+	},
+	sectionHeader: {
+		flexDirection: "row",
+		alignItems: "center",
+		marginBottom: 16,
+	},
+	sectionIcon: {
+		width: 34,
+		height: 34,
+		borderRadius: 10,
+		backgroundColor: "#EEF2FF",
+		alignItems: "center",
+		justifyContent: "center",
+		marginRight: 12,
+	},
+	sectionTitle: {
 		fontSize: 16,
-		color: '#b1b0abff',
+		fontWeight: "700",
+		color: "#111827",
 	},
-	item: {
-		marginVertical: 8,
-		padding: 0,
+	sectionSubtitle: {
+		fontSize: 12,
+		color: "#6B7280",
+		marginTop: 1,
 	},
-	itemContentIcon: {
-		fontSize: 20,
-		color: '#666',
-	}
-	
+	field: {
+		marginBottom: 14,
+	},
+	lastField: {
+		marginBottom: 0,
+	},
+	row: {
+		flexDirection: "row",
+		marginHorizontal: -6,
+	},
+	rowItem: {
+		flex: 1,
+		marginHorizontal: 6,
+	},
+	fieldLabel: {
+		fontSize: 12,
+		fontWeight: "600",
+		color: "#374151",
+		marginBottom: 6,
+		letterSpacing: 0.3,
+	},
+	required: {
+		color: "#DC2626",
+	},
+	helperText: {
+		fontSize: 12,
+		color: "#6B7280",
+		marginTop: 6,
+	},
+	select: {
+		borderRadius: 10,
+	},
+	pickerField: {
+		flexDirection: "row",
+		alignItems: "center",
+		minHeight: 44,
+		paddingHorizontal: 12,
+		borderRadius: 10,
+		borderWidth: 1,
+		borderColor: "#E4E9F2",
+		backgroundColor: "#F7F9FC",
+	},
+	pickerText: {
+		flex: 1,
+		fontSize: 14,
+		color: "#111827",
+		marginHorizontal: 8,
+	},
+	placeholderText: {
+		color: MUTED,
+	},
+	textField: {
+		flexDirection: "row",
+		alignItems: "center",
+		minHeight: 44,
+		paddingHorizontal: 12,
+		borderRadius: 10,
+		borderWidth: 1,
+		borderColor: "#E4E9F2",
+		backgroundColor: "#F7F9FC",
+	},
+	textFieldFocus: {
+		borderColor: PRIMARY,
+		backgroundColor: "#FFFFFF",
+	},
+	textArea: {
+		alignItems: "flex-start",
+		paddingVertical: 8,
+	},
+	textInput: {
+		flex: 1,
+		fontSize: 14,
+		color: "#111827",
+		paddingVertical: 8,
+	},
+	currencyBadge: {
+		backgroundColor: "#EEF2FF",
+		borderRadius: 6,
+		paddingHorizontal: 8,
+		paddingVertical: 4,
+		marginRight: 10,
+	},
+	currencyText: {
+		fontSize: 12,
+		fontWeight: "700",
+		color: PRIMARY,
+	},
+	classOption: {
+		flexDirection: "row",
+		alignItems: "center",
+		borderWidth: 1,
+		borderColor: "#E4E9F2",
+		borderRadius: 12,
+		backgroundColor: "#FFFFFF",
+		paddingVertical: 12,
+		paddingHorizontal: 12,
+		marginBottom: 8,
+	},
+	classOptionSelected: {
+		borderColor: PRIMARY,
+		backgroundColor: "#F5F7FF",
+	},
+	radio: {
+		width: 20,
+		height: 20,
+		borderRadius: 10,
+		borderWidth: 2,
+		borderColor: "#CBD5E1",
+		alignItems: "center",
+		justifyContent: "center",
+		marginRight: 12,
+	},
+	radioSelected: {
+		borderColor: PRIMARY,
+	},
+	radioDot: {
+		width: 10,
+		height: 10,
+		borderRadius: 5,
+		backgroundColor: PRIMARY,
+	},
+	className: {
+		fontSize: 14,
+		fontWeight: "700",
+		color: "#111827",
+	},
+	classDetails: {
+		fontSize: 12,
+		color: "#6B7280",
+		marginTop: 2,
+	},
+	classAcBadge: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#E0F2FE",
+		borderRadius: 8,
+		paddingHorizontal: 6,
+		paddingVertical: 1,
+		marginLeft: 8,
+	},
+	classAcText: {
+		fontSize: 10,
+		fontWeight: "800",
+		color: "#0369A1",
+		marginLeft: 2,
+	},
+	durationCard: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "space-between",
+		borderRadius: 12,
+		borderWidth: 1,
+		borderColor: "#E4E9F2",
+		backgroundColor: "#F7F9FC",
+		padding: 6,
+	},
+	stepButton: {
+		width: 44,
+		height: 44,
+		borderRadius: 10,
+		backgroundColor: "#FFFFFF",
+		borderWidth: 1,
+		borderColor: "#E0E7FF",
+		alignItems: "center",
+		justifyContent: "center",
+		shadowColor: "#1E1B4B",
+		shadowOffset: { width: 0, height: 1 },
+		shadowOpacity: 0.06,
+		shadowRadius: 2,
+		elevation: 1,
+	},
+	stepButtonDisabled: {
+		backgroundColor: "#F3F4F6",
+		borderColor: "#EEF0F5",
+		shadowOpacity: 0,
+		elevation: 0,
+	},
+	durationValueWrap: {
+		flexDirection: "row",
+		alignItems: "baseline",
+	},
+	durationValue: {
+		fontSize: 28,
+		fontWeight: "800",
+		color: "#111827",
+	},
+	durationUnit: {
+		fontSize: 14,
+		fontWeight: "600",
+		color: "#6B7280",
+		marginLeft: 6,
+	},
+	tripSummary: {
+		flexDirection: "row",
+		alignItems: "center",
+		marginTop: 12,
+	},
+	tripPoint: {
+		minWidth: 80,
+	},
+	tripPointLabel: {
+		fontSize: 11,
+		fontWeight: "600",
+		color: "#9CA3AF",
+		textTransform: "uppercase",
+		letterSpacing: 0.4,
+	},
+	tripPointValue: {
+		fontSize: 13,
+		fontWeight: "700",
+		color: "#111827",
+		marginTop: 2,
+	},
+	tripConnector: {
+		flex: 1,
+		flexDirection: "row",
+		alignItems: "center",
+		marginHorizontal: 8,
+	},
+	tripLine: {
+		flex: 1,
+		height: 1,
+		backgroundColor: "#E5E7EB",
+	},
+	nightsPill: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#F5F3FF",
+		borderRadius: 10,
+		paddingHorizontal: 8,
+		paddingVertical: 3,
+		marginHorizontal: 6,
+	},
+	nightsText: {
+		fontSize: 11,
+		fontWeight: "700",
+		color: "#6D28D9",
+		marginLeft: 4,
+	},
+	perSeatCard: {
+		flexDirection: "row",
+		marginTop: 12,
+		borderRadius: 12,
+		backgroundColor: "#F9FAFB",
+		borderWidth: 1,
+		borderColor: "#EEF0F5",
+		paddingVertical: 12,
+	},
+	perSeatItem: {
+		flex: 1,
+		alignItems: "center",
+		paddingHorizontal: 8,
+	},
+	perSeatDivider: {
+		width: 1,
+		backgroundColor: "#E5E7EB",
+	},
+	perSeatLabel: {
+		fontSize: 11,
+		fontWeight: "600",
+		color: "#6B7280",
+		textTransform: "uppercase",
+		letterSpacing: 0.4,
+	},
+	perSeatValue: {
+		fontSize: 17,
+		fontWeight: "800",
+		color: PRIMARY,
+		marginTop: 4,
+	},
+	perSeatHint: {
+		fontSize: 11,
+		color: "#9CA3AF",
+		marginTop: 2,
+	},
+	capacityPill: {
+		flexDirection: "row",
+		alignItems: "center",
+		alignSelf: "flex-start",
+		backgroundColor: "#ECFDF5",
+		borderRadius: 12,
+		paddingHorizontal: 10,
+		paddingVertical: 4,
+		marginTop: 8,
+	},
+	capacityText: {
+		fontSize: 12,
+		fontWeight: "600",
+		color: "#047857",
+		marginLeft: 4,
+	},
+	tagWrap: {
+		flexDirection: "row",
+		flexWrap: "wrap",
+		marginTop: 2,
+	},
+	tagChip: {
+		flexDirection: "row",
+		alignItems: "center",
+		paddingHorizontal: 14,
+		paddingVertical: 8,
+		borderRadius: 20,
+		borderWidth: 1,
+		borderColor: "#E4E9F2",
+		backgroundColor: "#FFFFFF",
+		marginRight: 8,
+		marginBottom: 8,
+	},
+	tagChipSelected: {
+		backgroundColor: PRIMARY,
+		borderColor: PRIMARY,
+	},
+	tagChipText: {
+		fontSize: 13,
+		fontWeight: "600",
+		color: "#374151",
+	},
+	tagChipTextSelected: {
+		color: "#FFFFFF",
+	},
+	footer: {
+		paddingHorizontal: 16,
+		paddingTop: 12,
+		paddingBottom: 24,
+		backgroundColor: "#FFFFFF",
+		borderTopWidth: 1,
+		borderTopColor: "#EEF0F5",
+	},
+	primaryButton: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+		backgroundColor: PRIMARY,
+		borderRadius: 14,
+		minHeight: 52,
+		shadowColor: PRIMARY,
+		shadowOffset: { width: 0, height: 4 },
+		shadowOpacity: 0.25,
+		shadowRadius: 8,
+		elevation: 4,
+	},
+	primaryButtonText: {
+		color: "#FFFFFF",
+		fontSize: 16,
+		fontWeight: "700",
+		marginLeft: 8,
+		letterSpacing: 0.3,
+	},
 });
 
 export default observer(TourScheduleAdd);
-

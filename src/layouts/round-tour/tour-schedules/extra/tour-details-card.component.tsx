@@ -37,6 +37,7 @@ import {
 import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 
 import {routeTypes, getRouteColor, vehcileTypes, getVehicleColor}  from "../../../../app/routes-common";
+import { getComfortClassStyle, formatAmount, getPerSeatText, getSeatsText } from "../../../../app/schedule-format";
 
 import EvilIcons from '@expo/vector-icons/EvilIcons';
 
@@ -254,7 +255,7 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 			appStore.tourSchedules.reset();	        
 			
 			
-			response.data.forEach((element) => appStore.tourSchedules.addTourSchedule(element.id,element.tourId,element.vehicleSeatLayoutId,element.remarks,element.noOfDays,element.startDate,element.startTime,element.tags));
+			response.data.forEach((element) => appStore.tourSchedules.addTourSchedule(element.id,element.tourId,element.vehicleSeatLayoutId,element.remarks,element.noOfDays,element.startDate,element.startTime,element.tags,element.price,element.minimumSeats,element.maximumSeats,element.comfortClass));
 			console.log(">>>"+appStore.tourSchedules.tourSchedules.length);
 			console.log(JSON.stringify(toJS(appStore.tourSchedules)));
 		  } catch(err) {
@@ -263,32 +264,109 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 		
 	};
 
-	const renderItem = (info: ListRenderItemInfo<TourSchedule>): React.ReactElement => (
-		<Card key={"driver_"+info.index} style={styles.item}>
-			
-			
-			<View style={{ margin: 2}}>
-				    {info.item.tags?.includes("AC") && (
-						<Text category='s1' status='info'>AC</Text>
-					)}
-					<View style={styles.scheduleRow}>
+	const renderItem = (info: ListRenderItemInfo<TourSchedule>): React.ReactElement => {
+		const item: any = info.item;
+		const isAC = item.tags?.includes("AC");
+		const otherTags: string[] = (item.tags || []).filter((t: string) => t !== "AC");
+		const totalPrice = Number(item.price) || 0;
+		const minSeats = Number(item.minimumSeats) || 0;
+		const maxSeats = Number(item.maximumSeats) || 0;
+		const showFooter = totalPrice > 0 || maxSeats > 0;
+		const classStyle = item.comfortClass ? getComfortClassStyle(item.comfortClass) : null;
+		const perSeatText = getPerSeatText(totalPrice, minSeats, maxSeats);
+		const seatsText = getSeatsText(minSeats, maxSeats);
+		return (
+			<TouchableOpacity
+				key={"schedule_"+info.index}
+				style={styles.scheduleCard}
+				activeOpacity={0.85}
+				onPress={() => navigation.navigate("TourScheduleView", { id: item.id })}
+				accessibilityRole="button"
+				accessibilityLabel={`Schedule on ${item.startDate} at ${item.startTime}`}>
+				<View style={styles.scheduleAccent} />
+				<View style={{ flex: 1 }}>
+				<View style={styles.scheduleBody}>
+					<View style={styles.scheduleInfo}>
 						<View style={styles.startDateChip}>
 							<MaterialIcons name="event" size={18} color="#FFFFFF" />
-							<RNText style={styles.startDateText}>{info.item.startDate}</RNText>
+							<RNText style={styles.startDateText}>{item.startDate}</RNText>
 						</View>
-						<View style={styles.startTimeChip}>
-							<MaterialIcons name="schedule" size={16} color="#0E7490" />
-							<RNText style={styles.startTimeText}>{info.item.startTime}</RNText>
+						<View style={styles.scheduleRow}>
+							<View style={styles.startTimeChip}>
+								<MaterialIcons name="schedule" size={16} color="#0E7490" />
+								<RNText style={styles.startTimeText}>{item.startTime}</RNText>
+							</View>
+							{!!item.noOfDays && (
+								<View style={styles.daysChip}>
+									<MaterialIcons name="wb-sunny" size={14} color="#B45309" />
+									<RNText style={styles.daysText}>{item.noOfDays} {Number(item.noOfDays) === 1 ? "day" : "days"}</RNText>
+								</View>
+							)}
+						</View>
+						<View style={styles.tagRow}>
+							{isAC && (
+								<View style={styles.acBadge}>
+									<MaterialIcons name="ac-unit" size={14} color="#FFFFFF" />
+									<RNText style={styles.acBadgeText}>AC</RNText>
+								</View>
+							)}
+							{otherTags.map(tag => (
+								<View key={tag} style={styles.tagChip}>
+									<RNText style={styles.tagText}>{tag}</RNText>
+								</View>
+							))}
+						</View>
+						{!!item.remarks && (
+							<RNText style={styles.remarksText} numberOfLines={2}>{item.remarks}</RNText>
+						)}
+					</View>
+					<View style={styles.vehicleColumn}>
+						<View style={[styles.seatLayoutFrame, !!classStyle && styles.seatLayoutFrameWithClass]}>
+							<Image
+								contentFit="contain"
+								source={"https://routes.lk:7007/vehicleSeatLayouts/"+item.vehicleSeatLayoutId+"/photos"}
+								style={styles.seatLayoutImage}
+							/>
+						</View>
+						{!!classStyle && (
+							<View style={[styles.classCaption, { backgroundColor: classStyle.bg, borderColor: classStyle.border }]}>
+								<MaterialIcons name={classStyle.icon} size={12} color={classStyle.fg} />
+								<RNText style={[styles.classCaptionText, { color: classStyle.fg }]} numberOfLines={1}>
+									{item.comfortClass}
+								</RNText>
+							</View>
+						)}
+					</View>
+				</View>
+				{showFooter && (
+					<View style={styles.scheduleFooter}>
+						<View style={styles.footerItem}>
+							<RNText style={styles.footerLabel}>Total</RNText>
+							<RNText style={styles.footerValue} numberOfLines={1}>
+								{totalPrice > 0 ? `LKR ${formatAmount(totalPrice)}` : "—"}
+							</RNText>
+						</View>
+						<View style={styles.footerDivider} />
+						<View style={[styles.footerItem, { flex: 1.4 }]}>
+							<RNText style={styles.footerLabel}>Per seat</RNText>
+							<RNText style={[styles.footerValue, { color: "#047857" }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+								{perSeatText}
+							</RNText>
+						</View>
+						<View style={styles.footerDivider} />
+						<View style={styles.footerItem}>
+							<RNText style={styles.footerLabel}>Seats</RNText>
+							<View style={{ flexDirection: "row", alignItems: "center" }}>
+								<MaterialIcons name="event-seat" size={14} color="#4F46E5" />
+								<RNText style={[styles.footerValue, { marginLeft: 3 }]} numberOfLines={1}>{seatsText}</RNText>
+							</View>
 						</View>
 					</View>
-				    <Image
-							contentFit="contain"
-							source={"https://routes.lk:7007/vehicleSeatLayouts/"+info.item.vehicleSeatLayoutId+"/photos"}
-							style={{ width: 200, height: 200, marginRight: 8 }}
-						  />
+				)}
 				</View>
-		</Card>
-	);
+			</TouchableOpacity>
+		);
+	};
 
 	const renderOwnerItem = (info: ListRenderItemInfo<Owner>): React.ReactElement => (
 		<Card key={"driver_"+info.index} style={styles.item}>
@@ -320,6 +398,8 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 	};
 
 	const onScheduleAddPress = () => {
+		// Start from a clean form (an abandoned edit may have left values behind).
+		appStore.tourSchedule.reset();
 		appStore.tourSchedule.setNoOfDays(appStore.tour.noOfDays);
 		navigation.navigate("TourScheduleAdd", {id: ""})
 		
@@ -366,6 +446,26 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 		fetch();	
 	}, []);
 
+	// Bumped after each reload so the list re-renders with the refreshed store data.
+	const [scheduleVersion, setScheduleVersion] = useState(0);
+	const hasFocusedOnce = useRef(false);
+
+	// Reload schedules when coming back to this screen (e.g. after adding one).
+	// The first focus is skipped because the effect above already loads them.
+	useFocusEffect(
+		React.useCallback(() => {
+			if (!hasFocusedOnce.current) {
+				hasFocusedOnce.current = true;
+				return;
+			}
+			let active = true;
+			loadTourUpcomingSchedules().then(() => {
+				if (active) setScheduleVersion(v => v + 1);
+			});
+			return () => { active = false; };
+		}, [])
+	);
+
 	const renderTabContent = () => {
    
 	if(selectedIndex === 0) {
@@ -386,6 +486,7 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 			<List
 							contentContainerStyle={styles.listContent}
 							data={appStore.tourSchedules.tourSchedules}
+							extraData={scheduleVersion}
 							renderItem={renderItem}
 						/>
 			
@@ -598,6 +699,164 @@ const styles = StyleSheet.create({
 		fontSize: 16,
 		fontWeight: "700",
 		letterSpacing: 0.5,
+	},
+	scheduleCard: {
+		flexDirection: "row",
+		backgroundColor: "#FFFFFF",
+		borderRadius: 16,
+		marginHorizontal: 4,
+		marginVertical: 8,
+		overflow: "hidden",
+		borderWidth: 1,
+		borderColor: "#E0E7FF",
+		shadowColor: "#1E1B4B",
+		shadowOffset: { width: 0, height: 4 },
+		shadowOpacity: 0.08,
+		shadowRadius: 10,
+		elevation: 3,
+	},
+	vehicleColumn: {
+		width: 100,
+		alignItems: "stretch",
+	},
+	seatLayoutFrameWithClass: {
+		borderBottomLeftRadius: 0,
+		borderBottomRightRadius: 0,
+	},
+	classCaption: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+		borderWidth: 1,
+		borderTopWidth: 0,
+		borderBottomLeftRadius: 12,
+		borderBottomRightRadius: 12,
+		paddingVertical: 4,
+		paddingHorizontal: 4,
+	},
+	classCaptionText: {
+		fontSize: 11,
+		fontWeight: "800",
+		marginLeft: 3,
+		letterSpacing: 0.2,
+	},
+	scheduleFooter: {
+		flexDirection: "row",
+		alignItems: "center",
+		borderTopWidth: 1,
+		borderTopColor: "#EEF0F5",
+		backgroundColor: "#FAFBFF",
+		paddingVertical: 10,
+		paddingHorizontal: 10,
+	},
+	footerItem: {
+		flex: 1,
+		alignItems: "center",
+		paddingHorizontal: 4,
+	},
+	footerDivider: {
+		width: 1,
+		alignSelf: "stretch",
+		backgroundColor: "#E5E7EB",
+	},
+	footerLabel: {
+		fontSize: 10,
+		fontWeight: "700",
+		color: "#9CA3AF",
+		textTransform: "uppercase",
+		letterSpacing: 0.5,
+		marginBottom: 2,
+	},
+	footerValue: {
+		fontSize: 13,
+		fontWeight: "800",
+		color: "#111827",
+	},
+	scheduleAccent: {
+		width: 6,
+		backgroundColor: "#4F46E5",
+	},
+	scheduleBody: {
+		flex: 1,
+		flexDirection: "row",
+		alignItems: "center",
+		padding: 14,
+	},
+	scheduleInfo: {
+		flex: 1,
+		alignItems: "flex-start",
+		paddingRight: 10,
+	},
+	daysChip: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#FEF3C7",
+		borderWidth: 1,
+		borderColor: "#FCD34D",
+		paddingVertical: 6,
+		paddingHorizontal: 10,
+		borderRadius: 20,
+	},
+	daysText: {
+		color: "#B45309",
+		fontSize: 13,
+		fontWeight: "600",
+		marginLeft: 4,
+	},
+	tagRow: {
+		flexDirection: "row",
+		flexWrap: "wrap",
+		alignItems: "center",
+	},
+	acBadge: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#0EA5E9",
+		paddingVertical: 4,
+		paddingHorizontal: 10,
+		borderRadius: 12,
+		marginRight: 6,
+		marginBottom: 4,
+	},
+	acBadgeText: {
+		color: "#FFFFFF",
+		fontSize: 12,
+		fontWeight: "800",
+		marginLeft: 4,
+		letterSpacing: 0.5,
+	},
+	tagChip: {
+		backgroundColor: "#F3F4F6",
+		paddingVertical: 4,
+		paddingHorizontal: 10,
+		borderRadius: 12,
+		marginRight: 6,
+		marginBottom: 4,
+	},
+	tagText: {
+		color: "#374151",
+		fontSize: 12,
+		fontWeight: "600",
+	},
+	remarksText: {
+		color: "#6B7280",
+		fontSize: 13,
+		marginTop: 4,
+	},
+	seatLayoutFrame: {
+		width: 100,
+		height: 100,
+		borderRadius: 12,
+		backgroundColor: "#F5F7FF",
+		borderWidth: 1,
+		borderColor: "#E0E7FF",
+		alignItems: "center",
+		justifyContent: "center",
+		overflow: "hidden",
+	},
+	seatLayoutImage: {
+		width: 92,
+		height: 92,
 	},
 	scheduleRow: {
 		flexDirection: "row",

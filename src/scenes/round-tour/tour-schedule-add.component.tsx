@@ -9,15 +9,23 @@ import AppStore from "../../store/AppStore";
 import { observer, inject} from "mobx-react";
 import { useStore } from "mobx-store-provider";
 import { BackButton } from "../../components/back-button.component";
+import { useRoute } from "@react-navigation/native";
 
 export const TourScheduleAddScreen = ({ navigation }): React.ReactElement => {
 
 	const appStore = useStore(AppStore);
+	const route = useRoute<any>();
+	const isEdit = !!route.params?.id;
 
 	const onBackPress = () => {
 		appStore.tourSchedule.reset();	
 		appStore.bus.setRouteType("tour");
-		navigation.navigate("TourList", {reload: false});
+		// Return to the schedules screen this was opened from, keeping its tour id.
+		if (navigation.canGoBack()) {
+			navigation.goBack();
+		} else {
+			navigation.navigate("TourSchedules", {id: appStore.tour.id});
+		}
 		
 	};
 
@@ -30,7 +38,7 @@ export const TourScheduleAddScreen = ({ navigation }): React.ReactElement => {
 		<SafeAreaLayout style={styles.container} insets="top">
 			<TopNavigation title={props => (
 				<Text {...props} style={{fontWeight: "500", fontSize: 18}}>
-				Add Schedule
+				{isEdit ? "Edit Schedule" : "Add Schedule"}
 				</Text>)} accessoryLeft={renderBackAction} />
 			<ContentView navigation={navigation} />
 		</SafeAreaLayout>
