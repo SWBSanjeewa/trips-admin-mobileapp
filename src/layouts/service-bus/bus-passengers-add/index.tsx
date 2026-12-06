@@ -1,6 +1,5 @@
-import { TopNavigation, TopNavigationAction, Button, Card,Input,Text ,Divider} from "@ui-kitten/components";
+import { TopNavigation, Button, Card, Input, Text, Divider } from "@ui-kitten/components";
 import React,{useState,useEffect} from "react";
-import { ArrowIosBackIcon } from "../../../components/icons";
 import { useRoute } from "@react-navigation/native"
 import { StyleSheet, View , SafeAreaView,Pressable} from "react-native";
 import AppStore from "../../../store/AppStore";
@@ -10,6 +9,7 @@ import { DayPicker } from '@routeslk/react-native-picker-weekday'
 import { ScrollView } from "react-native-gesture-handler";
 import { showMessage, hideMessage } from "react-native-flash-message";
 import { StackActions } from '@react-navigation/native';
+import { BackButton } from "../../../components/back-button.component";
 
 
 
@@ -132,7 +132,7 @@ const BusPassengersAdd = ({ navigation }): React.ReactElement => {
 
 
 	const renderBackAction = (): React.ReactElement => (
-		<TopNavigationAction icon={ArrowIosBackIcon} onPress={navigation.goBack} />
+		<BackButton onPress={navigation.goBack} />
 	);
 
 

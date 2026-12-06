@@ -1,14 +1,14 @@
-import { TopNavigation, TopNavigationAction } from "@ui-kitten/components";
+import { TopNavigation } from "@ui-kitten/components";
 import React from "react";
 import { StyleSheet ,Text} from "react-native";
 
-import { ArrowIosBackIcon } from "../../components/icons";
 import { PlusOutlineIcon } from "../../components/icons";
 import { SafeAreaLayout } from "../../components/safe-area-layout.component";
 import ContentView from "../../layouts/service-bus/vehicle-add";
 import AppStore from "../../store/AppStore";
 import { observer, inject} from "mobx-react";
 import { useStore } from "mobx-store-provider";
+import { BackButton } from "../../components/back-button.component";
 
 export const VehicleAddScreen = ({ navigation }): React.ReactElement => {
 
@@ -20,7 +20,7 @@ export const VehicleAddScreen = ({ navigation }): React.ReactElement => {
 	};
 
 	const renderBackAction = (): React.ReactElement => (
-		<TopNavigationAction icon={ArrowIosBackIcon} onPress={onAddDriverPress} />
+		<BackButton onPress={onAddDriverPress} />
 	);
 
 

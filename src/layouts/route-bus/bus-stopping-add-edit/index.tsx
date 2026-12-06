@@ -1,6 +1,5 @@
-import { TopNavigation, TopNavigationAction, Button, Card, Layout, List,  Select, IndexPath, SelectItem,Input } from "@ui-kitten/components";
+import { TopNavigation, Button, Card, Layout, List, Select, IndexPath, SelectItem, Input } from "@ui-kitten/components";
 import React,{useState,useEffect,useReducer} from "react";
-import { ArrowIosBackIcon } from "../../../components/icons";
 
 import { useRoute } from "@react-navigation/native"
 import { StyleSheet, View , ScrollView,Text, TouchableOpacity,Pressable} from "react-native";
@@ -19,6 +18,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { format } from 'date-fns'
 import { daysInWeek } from "date-fns/constants";
 import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
+import { BackButton } from "../../../components/back-button.component";
 
 
 //export default inject("store")(observer(BusAddScreen));
@@ -251,7 +251,7 @@ const BusStoppingAdd = ({ navigation }): React.ReactElement => {
 	};
 
 	const renderBackAction = (): React.ReactElement => (
-		<TopNavigationAction icon={ArrowIosBackIcon} onPress={navigation.goBack} />
+		<BackButton onPress={navigation.goBack} />
 	);
 
 	const onNoOfDaysSelect = (index): void => {

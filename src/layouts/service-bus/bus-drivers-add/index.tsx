@@ -1,4 +1,4 @@
-import { Button, Card, Layout, List, Select, SelectItem, Text,Avatar, TopNavigation, TopNavigationAction, Input } from "@ui-kitten/components";
+import { Button, Card, Layout, List, Select, SelectItem, Text, Avatar, TopNavigation, Input } from "@ui-kitten/components";
 import React,{useState,useEffect,useRef} from "react";
 import { useRoute } from "@react-navigation/native"
 import { StyleSheet, View ,Text as RNText} from "react-native";
@@ -10,7 +10,6 @@ import { CachedImage } from '@georstat/react-native-image-cache';
 import { toJS } from "mobx";
 import { SafeAreaLayout } from "../../../components/safe-area-layout.component";
 import RBSheet from 'react-native-raw-bottom-sheet';
-import { ArrowIosBackIcon } from "../../../components/icons";
 import {
 	MaterialIcons as MDIcon,
 	Ionicons as Ionicons,
@@ -21,6 +20,7 @@ import AntDesign from '@expo/vector-icons/AntDesign';
 import { RoutesValidationService } from "../../../services/routes-validation.service";
 import ImageLoad from "../image-load/index";
 import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
+import { BackButton } from "../../../components/back-button.component";
 
 const BusDriversAdd = ({ navigation }): React.ReactElement => {
 
@@ -35,7 +35,7 @@ const BusDriversAdd = ({ navigation }): React.ReactElement => {
 	});
 
 	const renderBackAction = (): React.ReactElement => (
-		<TopNavigationAction icon={ArrowIosBackIcon} onPress={navigation.goBack} />
+		<BackButton onPress={navigation.goBack} />
 	);
 
 	const loadTransportService = async() => {

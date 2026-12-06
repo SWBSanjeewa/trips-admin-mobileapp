@@ -1,4 +1,4 @@
-import { TopNavigation, TopNavigationAction } from "@ui-kitten/components";
+import { TopNavigation } from "@ui-kitten/components";
 import { Button, Card, CheckBox, List, Divider,Input } from "@ui-kitten/components";
 import React,{useState,useEffect,useReducer} from "react";
 import { useRoute } from "@react-navigation/native"
@@ -12,7 +12,7 @@ import { ScrollView } from 'react-native-virtualized-view';
 import {
 	MaterialIcons as MDIcon,
 } from '@expo/vector-icons';
-import { ArrowIosBackIcon } from "../../../components/icons";
+import { BackButton } from "../../../components/back-button.component";
 
 
 
@@ -63,7 +63,7 @@ const BusJourneyList = ({ navigation }): React.ReactElement => {
 
 	
 	const renderBackAction = (): React.ReactElement => (
-		<TopNavigationAction icon={ArrowIosBackIcon} onPress={onBackPress} />
+		<BackButton onPress={onBackPress} />
 	);
 
 	useEffect(() => {

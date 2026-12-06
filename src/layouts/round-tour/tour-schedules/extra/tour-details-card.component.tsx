@@ -1,6 +1,6 @@
-import { Layout, TabBar, Tab, Button, Card, Avatar, Text ,List, IconElement,TopNavigation, TopNavigationAction} from "@ui-kitten/components";
+import { Layout, Button, Card, Avatar, Text ,List, IconElement,TopNavigation} from "@ui-kitten/components";
 import React,{useState,useEffect,useRef,forwardRef,useImperativeHandle} from "react";
-import { View, ScrollView, TouchableOpacity, Text as RNText, StyleSheet, ActivityIndicator, Alert,ListRenderItemInfo, Dimensions} from "react-native";
+import { View, ScrollView, TouchableOpacity, Text as RNText, StyleSheet, ActivityIndicator, Alert,ListRenderItemInfo, Dimensions, Animated, Easing} from "react-native";
 import { useRoute } from "@react-navigation/native";
 import AppStore from "../../../../store/AppStore";
 import { useStore } from "mobx-store-provider";
@@ -17,12 +17,12 @@ import { DayPicker } from '@routeslk/react-native-picker-weekday';
 
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
-import { ArrowIosBackIcon ,PlusOutlineIcon} from "../../../../components/icons";
 
 import { Galeria } from '@nandorojo/galeria'
 
 
 import { SafeAreaLayout } from "../../../../components/safe-area-layout.component";
+import { BackButton } from "../../../../components/back-button.component";
 
 const client = axios.create({
 	baseURL: 'https://routes.lk:7007'
@@ -53,6 +53,60 @@ import { useFocusEffect } from '@react-navigation/native';
 //const BusDetailsCard =  React.forwardRef<BottomSheet>({navigation, bottomSheetRef} => {
 //const BusDetailsCard =  React.forwardRef<BottomSheet>(({navigation},bottomSheetRef): React.ReactElement => {
 // Type 'ForwardedRef<unknown>' is not assignable to type 'Ref<BottomSheetMethods>'.
+
+// Shows text normally when it fits; scrolls it horizontally in a loop when it is too long.
+const MarqueeText = ({ text, maxWidth, style }: { text: string; maxWidth: number; style?: any }) => {
+	const [textWidth, setTextWidth] = useState(0);
+	const translateX = useRef(new Animated.Value(0)).current;
+	const overflow = textWidth > maxWidth;
+
+	useEffect(() => {
+		translateX.stopAnimation();
+		translateX.setValue(0);
+		if (!overflow) return;
+
+		const gap = 40;
+		const distance = textWidth + gap;
+		const loop = Animated.loop(
+			Animated.sequence([
+				Animated.delay(1200),
+				Animated.timing(translateX, {
+					toValue: -distance,
+					duration: distance * 25,
+					easing: Easing.linear,
+					useNativeDriver: true,
+				}),
+				Animated.timing(translateX, { toValue: 0, duration: 0, useNativeDriver: true }),
+			])
+		);
+		loop.start();
+		return () => loop.stop();
+	}, [overflow, textWidth, text]);
+
+	return (
+		<View style={{ maxWidth, overflow: "hidden" }}>
+			{/* Hidden copy used only to measure the full, unwrapped text width */}
+			<View style={{ position: "absolute", width: 5000, opacity: 0 }} pointerEvents="none">
+				<RNText
+					style={[style, { alignSelf: "flex-start" }]}
+					numberOfLines={1}
+					onLayout={e => setTextWidth(e.nativeEvent.layout.width)}
+				>
+					{text}
+				</RNText>
+			</View>
+			{overflow ? (
+				<Animated.View style={{ flexDirection: "row", width: textWidth * 2 + 40, transform: [{ translateX }] }}>
+					<RNText style={[style, { width: textWidth }]} numberOfLines={1}>{text}</RNText>
+					<View style={{ width: 40 }} />
+					<RNText style={[style, { width: textWidth }]} numberOfLines={1}>{text}</RNText>
+				</Animated.View>
+			) : (
+				<RNText style={style} numberOfLines={1}>{text}</RNText>
+			)}
+		</View>
+	);
+};
 
 //const BusDetailsCard = forwardRef(({ navigation }, bottomSheetRef) => {
 //	React.forwardRef(({ name }, ref) => {
@@ -214,17 +268,24 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 			
 			
 			<View style={{ margin: 2}}>
-				    <Text category='h6'>{info.item.tags[0]} </Text> 
-				    <Image 
+				    {info.item.tags?.includes("AC") && (
+						<Text category='s1' status='info'>AC</Text>
+					)}
+					<View style={styles.scheduleRow}>
+						<View style={styles.startDateChip}>
+							<MaterialIcons name="event" size={18} color="#FFFFFF" />
+							<RNText style={styles.startDateText}>{info.item.startDate}</RNText>
+						</View>
+						<View style={styles.startTimeChip}>
+							<MaterialIcons name="schedule" size={16} color="#0E7490" />
+							<RNText style={styles.startTimeText}>{info.item.startTime}</RNText>
+						</View>
+					</View>
+				    <Image
 							contentFit="contain"
 							source={"https://routes.lk:7007/vehicleSeatLayouts/"+info.item.vehicleSeatLayoutId+"/photos"}
-							style={{ width: 200, height: 200, marginRight: 8 }} 
+							style={{ width: 200, height: 200, marginRight: 8 }}
 						  />
-					<View style={{ padding: 5}}>
-						<Text>{info.item.startDate}</Text>
-						<Text>{info.item.startTime}</Text>
-						
-					</View>
 				</View>
 		</Card>
 	);
@@ -265,16 +326,8 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 	};
 
 	const renderBackAction = (): React.ReactElement => (
-			<TopNavigationAction icon={ArrowIosBackIcon} onPress={navigation.goBack} />
+			<BackButton onPress={navigation.goBack} />
 		);
-
-	const renderAddAction = (): React.ReactElement => (
-			<TopNavigationAction icon={PlusOutlineIcon} onPress={onAddPress} />
-		);
-
-	const onAddPress = (): void => {
-		//setDatePickerVisibility(true);
-	};
 
 
 	const deleteBusPress = async() => {
@@ -318,9 +371,18 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 	if(selectedIndex === 0) {
 		return (
 		<Layout style={{ flex: 1, padding: 2 , margin: 2}}>
-			<Button size='small' status='primary' onPress={onScheduleAddPress}>
-			Add Schedule
-			</Button>
+			<TouchableOpacity
+				style={styles.addScheduleButton}
+				onPress={onScheduleAddPress}
+				activeOpacity={0.85}
+				accessibilityRole="button"
+				accessibilityLabel="Add Schedule"
+			>
+				<View style={styles.addScheduleIconWrap}>
+					<MaterialIcons name="add" size={18} color="#4F46E5" />
+				</View>
+				<RNText style={styles.addScheduleText}>Add Schedule</RNText>
+			</TouchableOpacity>
 			<List
 							contentContainerStyle={styles.listContent}
 							data={appStore.tourSchedules.tourSchedules}
@@ -350,10 +412,12 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 
 	return (
 		<SafeAreaLayout style={{ flex: 1}} insets="top">
-			<TopNavigation title={props => (
-							<RNText {...props} style={{fontWeight: "500", fontSize: 18}}>
-							Schedules
-							</RNText>)} accessoryLeft={renderBackAction} accessoryRight={renderAddAction} />
+			<TopNavigation title={() => (
+							<MarqueeText
+								text={appStore.tour.title || "Schedules"}
+								maxWidth={SCREEN_WIDTH - 90}
+								style={{ fontWeight: "500", fontSize: 18 }}
+							/>)} accessoryLeft={renderBackAction} />
 						
 							
 		<ScrollView style={{ flex: 1}}>
@@ -362,17 +426,28 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 					
 			  <Layout style={{ flex: 1, padding: 5, margin: 5}}>
       {/* THE NAVIGATION: Scrollable TabBar */}
-      <View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <TabBar 
-            selectedIndex={selectedIndex} 
-            onSelect={index => setSelectedIndex(index)} 
-            style={styles.tabView}
-          >
-            <Tab title="Upcoming" style={{ width: SCREEN_WIDTH / 2 }} />
-            <Tab title="Done" style={{ width: SCREEN_WIDTH / 2 }}  />
-          </TabBar>
-        </ScrollView>
+      <View style={styles.segmentContainer}>
+        {[
+          { label: "Upcoming", icon: "event" },
+          { label: "Done", icon: "task-alt" },
+        ].map((tab, index) => {
+          const selected = selectedIndex === index;
+          return (
+            <TouchableOpacity
+              key={tab.label}
+              style={[styles.segmentTab, selected && styles.segmentTabSelected]}
+              onPress={() => setSelectedIndex(index)}
+              activeOpacity={0.8}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+            >
+              <MaterialIcons name={tab.icon as any} size={18} color={selected ? "#FFFFFF" : "#6B7280"} />
+              <RNText style={[styles.segmentText, selected && styles.segmentTextSelected]}>
+                {tab.label}
+              </RNText>
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       {/* THE CONTENT: Dynamically renders based on selectedIndex */}
@@ -458,6 +533,113 @@ const styles = StyleSheet.create({
 	item: {
 		marginVertical: 8,
 		margin: 0
+	},
+	segmentContainer: {
+		flexDirection: "row",
+		backgroundColor: "#EEF2FF",
+		borderRadius: 14,
+		padding: 4,
+		marginHorizontal: 4,
+		marginBottom: 4,
+	},
+	segmentTab: {
+		flex: 1,
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+		paddingVertical: 10,
+		borderRadius: 10,
+	},
+	segmentTabSelected: {
+		backgroundColor: "#4F46E5",
+		shadowColor: "#4F46E5",
+		shadowOffset: { width: 0, height: 3 },
+		shadowOpacity: 0.3,
+		shadowRadius: 5,
+		elevation: 4,
+	},
+	segmentText: {
+		marginLeft: 6,
+		fontSize: 15,
+		fontWeight: "600",
+		color: "#6B7280",
+	},
+	segmentTextSelected: {
+		color: "#FFFFFF",
+		fontWeight: "700",
+	},
+	addScheduleButton: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+		backgroundColor: "#4F46E5",
+		paddingVertical: 12,
+		paddingHorizontal: 20,
+		borderRadius: 12,
+		marginHorizontal: 4,
+		marginVertical: 8,
+		shadowColor: "#4F46E5",
+		shadowOffset: { width: 0, height: 4 },
+		shadowOpacity: 0.25,
+		shadowRadius: 6,
+		elevation: 5,
+	},
+	addScheduleIconWrap: {
+		width: 24,
+		height: 24,
+		borderRadius: 12,
+		backgroundColor: "#FFFFFF",
+		alignItems: "center",
+		justifyContent: "center",
+		marginRight: 10,
+	},
+	addScheduleText: {
+		color: "#FFFFFF",
+		fontSize: 16,
+		fontWeight: "700",
+		letterSpacing: 0.5,
+	},
+	scheduleRow: {
+		flexDirection: "row",
+		alignItems: "center",
+		marginVertical: 8,
+	},
+	startDateChip: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#4F46E5",
+		paddingVertical: 8,
+		paddingHorizontal: 14,
+		borderRadius: 20,
+		marginRight: 10,
+		shadowColor: "#4F46E5",
+		shadowOffset: { width: 0, height: 3 },
+		shadowOpacity: 0.3,
+		shadowRadius: 4,
+		elevation: 4,
+	},
+	startDateText: {
+		color: "#FFFFFF",
+		fontSize: 16,
+		fontWeight: "700",
+		marginLeft: 6,
+		letterSpacing: 0.3,
+	},
+	startTimeChip: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#CFFAFE",
+		borderWidth: 1,
+		borderColor: "#67E8F9",
+		paddingVertical: 6,
+		paddingHorizontal: 12,
+		borderRadius: 20,
+	},
+	startTimeText: {
+		color: "#0E7490",
+		fontSize: 14,
+		fontWeight: "600",
+		marginLeft: 5,
 	},
 	itemHeader: {
 		height: 220,

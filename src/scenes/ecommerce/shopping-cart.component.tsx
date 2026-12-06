@@ -2,9 +2,10 @@ import { TopNavigation, TopNavigationAction } from "@ui-kitten/components";
 import React from "react";
 import { StyleSheet } from "react-native";
 
-import { ArrowIosBackIcon, SearchIcon } from "../../components/icons";
+import { SearchIcon } from "../../components/icons";
 import { SafeAreaLayout } from "../../components/safe-area-layout.component";
 import ContentView from "../../layouts/ecommerce/shopping-cart";
+import { BackButton } from "../../components/back-button.component";
 
 export const ShoppingCartScreen = ({ navigation }): React.ReactElement => {
 	const onSearchActionPress = (): void => {
@@ -12,7 +13,7 @@ export const ShoppingCartScreen = ({ navigation }): React.ReactElement => {
 	};
 
 	const renderBackAction = (): React.ReactElement => (
-		<TopNavigationAction icon={ArrowIosBackIcon} onPress={navigation.goBack} />
+		<BackButton onPress={navigation.goBack} />
 	);
 
 	const renderSearchAction = (): React.ReactElement => (

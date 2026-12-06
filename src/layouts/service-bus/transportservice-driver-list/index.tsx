@@ -10,7 +10,6 @@ import { CachedImage } from '@georstat/react-native-image-cache';
 import { toJS } from "mobx";
 import { SafeAreaLayout } from "../../../components/safe-area-layout.component";
 import RBSheet from 'react-native-raw-bottom-sheet';
-import { ArrowIosBackIcon } from "../../../components/icons";
 import {
 	MaterialIcons as MDIcon,
 	Ionicons as Ionicons,
@@ -20,6 +19,7 @@ import AntDesign from '@expo/vector-icons/AntDesign';
 
 import ImageLoad from "../image-load/index";
 import * as Contacts from 'expo-contacts';
+import { BackButton } from "../../../components/back-button.component";
 
 
 const TransportserviceDriversList = ({ navigation }): React.ReactElement => {
@@ -130,7 +130,7 @@ const TransportserviceDriversList = ({ navigation }): React.ReactElement => {
 
 
 	const renderBackAction = (): React.ReactElement => (
-		<TopNavigationAction icon={ArrowIosBackIcon} onPress={navigation.goBack} />
+		<BackButton onPress={navigation.goBack} />
 	);
 
 	const onAddPress = (): void => {

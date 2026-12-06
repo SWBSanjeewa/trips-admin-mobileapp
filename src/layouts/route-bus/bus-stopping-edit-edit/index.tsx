@@ -1,6 +1,5 @@
-import { TopNavigation, TopNavigationAction, Button, Card, Layout, List, Divider,Input, Text } from "@ui-kitten/components";
+import { TopNavigation, Button, Card, Layout, List, Divider, Input, Text } from "@ui-kitten/components";
 import React,{useState,useEffect,useReducer} from "react";
-import { ArrowIosBackIcon } from "../../../components/icons";
 
 import { useRoute } from "@react-navigation/native"
 import { StyleSheet, View , ScrollView,Image, TouchableOpacity,Pressable} from "react-native";
@@ -12,6 +11,7 @@ import { TimerPickerModal } from "react-native-timer-picker";
 import { LinearGradient } from "expo-linear-gradient";
 
 import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
+import { BackButton } from "../../../components/back-button.component";
 
 const BusStoppingEdit = ({ navigation }): React.ReactElement => {
 
@@ -210,7 +210,7 @@ const BusStoppingEdit = ({ navigation }): React.ReactElement => {
 	};
 
 	const renderBackAction = (): React.ReactElement => (
-		<TopNavigationAction icon={ArrowIosBackIcon} onPress={navigation.goBack} />
+		<BackButton onPress={navigation.goBack} />
 	);
 
 	const onSetDurationPress = (): void => {

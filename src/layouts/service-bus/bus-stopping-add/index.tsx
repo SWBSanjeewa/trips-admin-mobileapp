@@ -1,6 +1,5 @@
-import { TopNavigation, TopNavigationAction, Button, Card, Layout, List, Divider,Input } from "@ui-kitten/components";
+import { TopNavigation, Button, Card, Layout, List, Divider, Input } from "@ui-kitten/components";
 import React,{useState,useEffect,useReducer} from "react";
-import { ArrowIosBackIcon } from "../../../components/icons";
 
 import { useRoute } from "@react-navigation/native"
 import { StyleSheet, View , ScrollView,Text, TouchableOpacity,Pressable} from "react-native";
@@ -11,6 +10,7 @@ import { useStore } from "mobx-store-provider";
 import DateTimePickerModal from "react-native-modal-datetime-picker";
 
 import { format } from 'date-fns'
+import { BackButton } from "../../../components/back-button.component";
 
 
 //export default inject("store")(observer(BusAddScreen));
@@ -159,7 +159,7 @@ const BusStoppingAdd = ({ navigation }): React.ReactElement => {
 	};
 
 	const renderBackAction = (): React.ReactElement => (
-		<TopNavigationAction icon={ArrowIosBackIcon} onPress={navigation.goBack} />
+		<BackButton onPress={navigation.goBack} />
 	);
 
 	

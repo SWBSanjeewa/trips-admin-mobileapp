@@ -1,14 +1,14 @@
-import { TopNavigation, TopNavigationAction } from "@ui-kitten/components";
+import { TopNavigation } from "@ui-kitten/components";
 import React from "react";
 import { StyleSheet,Text,SafeAreaView} from "react-native";
-import { ArrowIosBackIcon } from "../../components/icons";
 import { SafeAreaLayout } from "../../components/safe-area-layout.component";
 import ContentView from "../../layouts/round-tour/tour-stoppings-list";
+import { BackButton } from "../../components/back-button.component";
 
 export const TourStoppingsScreen = ({ navigation }): React.ReactElement => {
 
 	const renderBackAction = (): React.ReactElement => (
-		<TopNavigationAction icon={ArrowIosBackIcon} onPress={navigation.goBack} />
+		<BackButton onPress={navigation.goBack} />
 	);
 
 	return (		

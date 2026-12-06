@@ -3,12 +3,12 @@ import React from "react";
 import {  Text as RNText,StyleSheet} from "react-native";
 
 import { BusSearchIcon } from "../../components/icons";
-import { ArrowIosBackIcon } from "../../components/icons";
 import { PlusOutlineIcon } from "../../components/icons";
 import { SafeAreaLayout } from "../../components/safe-area-layout.component";
 import ContentView from "../../layouts/service-bus/transportservice-list";
 import AppStore from "../../store/AppStore";
 import { useStore } from "mobx-store-provider";
+import { BackButton } from "../../components/back-button.component";
 
 export const TransportServiceListScreen = ({ navigation }): React.ReactElement => {
 
@@ -18,7 +18,7 @@ export const TransportServiceListScreen = ({ navigation }): React.ReactElement =
 	
 
 	const renderBackAction = (): React.ReactElement => (
-		<TopNavigationAction icon={ArrowIosBackIcon} onPress={navigation.goBack} />
+		<BackButton onPress={navigation.goBack} />
 	);
 
 	const setSearchCallback = (localSearch): void => {

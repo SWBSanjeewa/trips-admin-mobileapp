@@ -1,6 +1,8 @@
-import { BottomNavigation, BottomNavigationTab, Button, Card, List, Text ,Input, IndexPath, SelectItem} from "@ui-kitten/components";
+import { BottomNavigation, BottomNavigationTab, List, Text ,Input, IndexPath, SelectItem} from "@ui-kitten/components";
 import React,{useState,useEffect,useCallback,useRef, forwardRef} from "react";
-import { TextInput, ListRenderItemInfo, StyleSheet, View , ScrollView,SafeAreaView, ActivityIndicator} from "react-native";
+import { TextInput, ListRenderItemInfo, StyleSheet, View , ScrollView,SafeAreaView, ActivityIndicator, TouchableOpacity, Text as RNText} from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useRoute } from "@react-navigation/native";
 import { Tour } from "./extra/data";
 
@@ -16,7 +18,6 @@ import AppStore from "../../../store/AppStore";
 import { useStore } from "mobx-store-provider";
 import { HomeOutlineIcon, PersonOutlineIcon } from "../../../components/icons";
 import { useFocusEffect } from '@react-navigation/native';
-import EvilIcons from '@expo/vector-icons/EvilIcons';
 
 import { TranportServiceSuggestions}  from "./extra/transportservices-auto-suggestions"
 
@@ -35,7 +36,6 @@ import Constants from 'expo-constants';
 import { AutocompleteDropdown ,IAutocompleteDropdownRef} from 'react-native-autocomplete-dropdown';
 
 import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
-import AntDesign from '@expo/vector-icons/AntDesign';
 
 import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 
@@ -269,20 +269,57 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 	
 
 
-	const renderItemHeader = (info: ListRenderItemInfo<Tour>): React.ReactElement => (
-		
-		<View>
-			<View style={{  flexDirection: "row", justifyContent: "flex-end" }}>
-				<Button appearance='ghost'  size="small"  style={{ borderColor:"#142169", borderWidth: 2}} onPress={()=>onRouteTypePress(info.item.noOfDays)}>{info.item.noOfDays} Days</Button>
+	const renderItemHeader = (info: ListRenderItemInfo<Tour>): React.ReactElement => {
+		const photos = info.item.photos ?? [];
+		const nextDate = info.item.schedules?.[0]?.tourStartDate;
+		return (
+			<View style={styles.heroContainer}>
+				{photos.length > 0 ? (
+					<Galeria urls={photos}>
+						<Galeria.Image>
+							<Image contentFit="cover" source={photos[0]} style={styles.heroImage} transition={250} />
+						</Galeria.Image>
+					</Galeria>
+				) : (
+					<View style={[styles.heroImage, styles.heroPlaceholder]}>
+						<MaterialIcons name="landscape" size={56} color="#A5B4FC" />
+					</View>
+				)}
+
+				{/* Darken the bottom of the photo so the title stays readable */}
+				<LinearGradient
+					colors={["transparent", "rgba(17,24,39,0.85)"]}
+					style={styles.heroGradient}
+					pointerEvents="none"
+				/>
+
+				<View style={styles.heroTopRow} pointerEvents="none">
+					<View style={styles.daysBadge}>
+						<MaterialIcons name="wb-sunny" size={14} color="#F59E0B" />
+						<RNText style={styles.daysBadgeText}>{info.item.noOfDays} {Number(info.item.noOfDays) === 1 ? "Day" : "Days"}</RNText>
+					</View>
+					{photos.length > 1 && (
+						<View style={styles.photoCountBadge}>
+							<MaterialIcons name="photo-library" size={13} color="#FFFFFF" />
+							<RNText style={styles.photoCountText}>{photos.length}</RNText>
+						</View>
+					)}
+				</View>
+
+				<View style={styles.heroBottom} pointerEvents="none">
+					<RNText style={styles.heroTitle} numberOfLines={2}>{info.item.title}</RNText>
+					{nextDate ? (
+						<View style={styles.nextDepartureRow}>
+							<MaterialIcons name="event" size={14} color="#C7D2FE" />
+							<RNText style={styles.nextDepartureText}>Next departure · {nextDate}</RNText>
+						</View>
+					) : (
+						<RNText style={styles.nextDepartureText}>No upcoming departures</RNText>
+					)}
+				</View>
 			</View>
-			
-			<Galeria urls={info.item.photos}>
-				<Galeria.Image>
-					<Image contentFit="cover"  source={info.item.photos[0]}   style={styles.itemHeader}/>
-				</Galeria.Image>	
-		</Galeria>
-		</View>
-	);
+		);
+	};
 
 
 	const [selectedIndex, setSelectedIndex] = React.useState(0);
@@ -357,38 +394,72 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 	};
 
 
-	const renderItem = (info: ListRenderItemInfo<Tour>, index): React.ReactElement => (
-		<Card
-			style={styles.item}
-			header={() => renderItemHeader(info)}
-			//footer={() => renderItemFooter(info)}
-			
-		>
-			<Card onPress={() => onItemPress(info)}>
-			<Text category="h5">{info.item.title}</Text>
-			<View style={{flexDirection: "row"}}>
-				<Text>
-				{info.item.stoppingsPlaces.map(function(stopping, index){	
-					if(index==0 ){
-						return <Text style={{ color: "grey"}}>{stopping.place}</Text>	
-					}else{
-						return <Text style={{ color: "grey"}}>- {stopping.place}</Text>	
-					}							
-				})}	
-				</Text>
-				
+	const renderItem = (info: ListRenderItemInfo<Tour>): React.ReactElement => {
+		const places = (info.item.stoppingsPlaces ?? []) as any[];
+		const tags = info.item.tags ?? [];
+		const seats = (info.item as any).noOfSeats;
+		return (
+			<View style={styles.tourCard} key={"tour_" + info.index}>
+				{renderItemHeader(info)}
+
+				<TouchableOpacity activeOpacity={0.85} onPress={() => onItemPress(info)} style={styles.tourBody}>
+					{places.length > 0 && (
+						<View style={styles.routeRow}>
+							<MaterialIcons name="route" size={16} color="#4F46E5" style={{ marginTop: 1 }} />
+							<RNText style={styles.routeText}>
+								{places.map((stopping, i) => (
+									<RNText key={"stop_" + i}>
+										{i > 0 && <RNText style={styles.routeArrow}>  →  </RNText>}
+										<RNText style={i === 0 || i === places.length - 1 ? styles.routeEndpoint : undefined}>
+											{stopping.place}
+										</RNText>
+									</RNText>
+								))}
+							</RNText>
+						</View>
+					)}
+
+					{(tags.length > 0 || seats) && (
+						<View style={styles.tagRow}>
+							{seats ? (
+								<View style={[styles.tagChip, { backgroundColor: "#ECFDF5", borderColor: "#A7F3D0" }]}>
+									<MaterialIcons name="event-seat" size={12} color="#047857" />
+									<RNText style={[styles.tagText, { color: "#047857" }]}>{seats} seats</RNText>
+								</View>
+							) : null}
+							{tags.map((tag, i) => {
+								const color = getTagColor(tag) ?? "#4F46E5";
+								return (
+									<View key={"tag_" + i} style={[styles.tagChip, { backgroundColor: color + "14", borderColor: color + "40" }]}>
+										<View style={[styles.tagDot, { backgroundColor: color }]} />
+										<RNText style={[styles.tagText, { color }]}>{tag}</RNText>
+									</View>
+								);
+							})}
+						</View>
+					)}
+
+					<View style={styles.cardFooter}>
+						<RNText style={styles.cardFooterText}>View schedules</RNText>
+						<View style={styles.cardFooterArrow}>
+							<MaterialIcons name="arrow-forward" size={16} color="#FFFFFF" />
+						</View>
+					</View>
+				</TouchableOpacity>
 			</View>
-			
-			<View style={{paddingTop: 10, flexDirection: "row", justifyContent: "flex-start",flexWrap: 'wrap'}}>
-				{info.item.tags.map(function(tag, index){	
-						return <Button  size="small"  style={{ backgroundColor:getTagColor(tag),borderColor:getTagColor(tag), borderWidth: 2, marginHorizontal: 5}} >{tag}</Button>								
-				})}	
-				
-				<Button size="small" onPress={()=>onTransportServicePress(info.item)}>{info.item.schedules[0]?.tourStartDate}</Button>
+		);
+	};
+
+	const renderEmpty = (): React.ReactElement | null => (
+		loading ? null : (
+			<View style={styles.emptyState}>
+				<View style={styles.emptyIcon}>
+					<MaterialIcons name="explore" size={40} color="#4F46E5" />
+				</View>
+				<RNText style={styles.emptyTitle}>No tours yet</RNText>
+				<RNText style={styles.emptySubtitle}>Tap the + button above to create your first tour.</RNText>
 			</View>
-			</Card>
-			
-		</Card>
+		)
 	);
 
 	const getTransportServiceSuggestions = useCallback(async q => {
@@ -501,10 +572,12 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 			
 			{search && (
 				//!appStore.searchContext.close && (
-				<View>  
-					<View style={{  padding: 1, margin: 5 ,flexDirection: "row", justifyContent: "flex-end"}}>
-						
-						<AntDesign style={{top: 4}} name="close" size={18} color="#444" onPress={onSearchClosePress} />
+				<View style={styles.searchPanel}>
+					<View style={styles.searchPanelHeader}>
+						<RNText style={styles.searchPanelTitle}>Find tours</RNText>
+						<TouchableOpacity onPress={onSearchClosePress} style={styles.searchCloseButton} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+							<MaterialIcons name="close" size={18} color="#4F46E5" />
+						</TouchableOpacity>
 					</View>
 					
 					<View style={{  padding: 1, margin: 0,borderColor: "#eee", borderWidth: 0 ,flexDirection: "column", justifyContent: "flex-start"}}>
@@ -724,8 +797,11 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 						</View>
 						</View>
 					</View>
-					<View style={{paddingTop: 10, paddingRight: 20,flexDirection: "row", justifyContent: "flex-end"}}>
-						<Button size="small" onPress={()=>onSearchPress()}>Search</Button>
+					<View style={{paddingTop: 12, paddingHorizontal: 4, flexDirection: "row", justifyContent: "flex-end"}}>
+						<TouchableOpacity style={styles.searchButton} onPress={()=>onSearchPress()} activeOpacity={0.85}>
+							<MaterialIcons name="search" size={18} color="#FFFFFF" />
+							<RNText style={styles.searchButtonText}>Search</RNText>
+						</TouchableOpacity>
 					</View>
 					
 					</View>
@@ -733,28 +809,36 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 				//)
 			)}
 
-			{routeType!="" && (
-				<View style={{  padding: 10, margin: 5,borderColor: "#eee", borderWidth: 1 ,flexDirection: "row", justifyContent: "space-between"}}>
-					<Text style={styles.errorLabel}>Route Type = {routeType}</Text>	
-					<EvilIcons name="close" size={24} color="black" onPress={()=>onRouteTypeClosePress()}/>
-				</View>
-			)}
-
-			{transportService!="" && (
-				<View style={{  padding: 10, margin: 5,borderColor: "#eee", borderWidth: 1 ,flexDirection: "row", justifyContent: "space-between"}}>
-					<Text style={styles.errorLabel}>Transport Service = {transportService}</Text>	
-					<EvilIcons name="close" size={24} color="black" onPress={()=>onTransportServiceClosePress()}/>
+			{(routeType != "" || transportService != "") && (
+				<View style={styles.filterRow}>
+					{routeType != "" && (
+						<TouchableOpacity style={styles.filterChip} onPress={() => onRouteTypeClosePress()} activeOpacity={0.8}>
+							<RNText style={styles.filterChipText}>Route: {routeType}</RNText>
+							<MaterialIcons name="close" size={14} color="#4F46E5" />
+						</TouchableOpacity>
+					)}
+					{transportService != "" && (
+						<TouchableOpacity style={styles.filterChip} onPress={() => onTransportServiceClosePress()} activeOpacity={0.8}>
+							<RNText style={styles.filterChipText}>Service: {transportService}</RNText>
+							<MaterialIcons name="close" size={14} color="#4F46E5" />
+						</TouchableOpacity>
+					)}
 				</View>
 			)}
 
 			{loading && (
-			<ActivityIndicator/>
+				<View style={styles.loadingBox}>
+					<ActivityIndicator size="large" color="#4F46E5" />
+					<RNText style={styles.loadingText}>Loading tours…</RNText>
+				</View>
 			)}
 
 			<List
+				style={styles.list}
 				contentContainerStyle={styles.listContent}
 				data={appStore.tours.tours}
 				renderItem={renderItem}
+				ListEmptyComponent={renderEmpty}
 			/>
 				</ScrollView>
 			
@@ -783,12 +867,293 @@ const styles = StyleSheet.create({
 	parentContainer: {
 		//flexWrap: "wrap",
 		//alignSelf: "center",
-		flex: 1	
+		flex: 1,
+		backgroundColor: "#F5F7FF",
 	},
-	
+	list: {
+		backgroundColor: "transparent",
+	},
 	listContent: {
-		paddingHorizontal: 0,
-		paddingVertical: 0
+		paddingHorizontal: 14,
+		paddingTop: 6,
+		paddingBottom: 24,
+	},
+
+	// Tour card
+	tourCard: {
+		backgroundColor: "#FFFFFF",
+		borderRadius: 22,
+		marginVertical: 10,
+		shadowColor: "#312E81",
+		shadowOffset: { width: 0, height: 8 },
+		shadowOpacity: 0.12,
+		shadowRadius: 16,
+		elevation: 6,
+	},
+	heroContainer: {
+		height: 230,
+		borderTopLeftRadius: 22,
+		borderTopRightRadius: 22,
+		overflow: "hidden",
+		backgroundColor: "#E0E7FF",
+	},
+	heroImage: {
+		width: "100%",
+		height: 230,
+	},
+	heroPlaceholder: {
+		alignItems: "center",
+		justifyContent: "center",
+		backgroundColor: "#E0E7FF",
+	},
+	heroGradient: {
+		position: "absolute",
+		left: 0,
+		right: 0,
+		bottom: 0,
+		height: 130,
+	},
+	heroTopRow: {
+		position: "absolute",
+		top: 12,
+		left: 12,
+		right: 12,
+		flexDirection: "row",
+		justifyContent: "space-between",
+		alignItems: "center",
+	},
+	daysBadge: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "rgba(255,255,255,0.95)",
+		paddingVertical: 5,
+		paddingHorizontal: 10,
+		borderRadius: 14,
+	},
+	daysBadgeText: {
+		marginLeft: 5,
+		fontSize: 13,
+		fontWeight: "700",
+		color: "#1E1B4B",
+	},
+	photoCountBadge: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "rgba(17,24,39,0.55)",
+		paddingVertical: 4,
+		paddingHorizontal: 8,
+		borderRadius: 12,
+	},
+	photoCountText: {
+		marginLeft: 4,
+		color: "#FFFFFF",
+		fontSize: 12,
+		fontWeight: "600",
+	},
+	heroBottom: {
+		position: "absolute",
+		left: 16,
+		right: 16,
+		bottom: 14,
+	},
+	heroTitle: {
+		color: "#FFFFFF",
+		fontSize: 22,
+		fontWeight: "800",
+		letterSpacing: 0.2,
+		textShadowColor: "rgba(0,0,0,0.35)",
+		textShadowOffset: { width: 0, height: 1 },
+		textShadowRadius: 4,
+	},
+	nextDepartureRow: {
+		flexDirection: "row",
+		alignItems: "center",
+		marginTop: 6,
+	},
+	nextDepartureText: {
+		marginLeft: 5,
+		color: "#E0E7FF",
+		fontSize: 13,
+		fontWeight: "600",
+	},
+	tourBody: {
+		paddingHorizontal: 16,
+		paddingTop: 14,
+		paddingBottom: 14,
+	},
+	routeRow: {
+		flexDirection: "row",
+		alignItems: "flex-start",
+	},
+	routeText: {
+		flex: 1,
+		marginLeft: 8,
+		fontSize: 14,
+		lineHeight: 20,
+		color: "#6B7280",
+	},
+	routeEndpoint: {
+		color: "#1F2937",
+		fontWeight: "700",
+	},
+	routeArrow: {
+		color: "#A5B4FC",
+		fontWeight: "700",
+	},
+	tagRow: {
+		flexDirection: "row",
+		flexWrap: "wrap",
+		marginTop: 12,
+	},
+	tagChip: {
+		flexDirection: "row",
+		alignItems: "center",
+		borderWidth: 1,
+		borderRadius: 12,
+		paddingVertical: 4,
+		paddingHorizontal: 10,
+		marginRight: 6,
+		marginBottom: 6,
+	},
+	tagDot: {
+		width: 6,
+		height: 6,
+		borderRadius: 3,
+		marginRight: 6,
+	},
+	tagText: {
+		fontSize: 12,
+		fontWeight: "700",
+		marginLeft: 2,
+	},
+	cardFooter: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "space-between",
+		marginTop: 10,
+		paddingTop: 12,
+		borderTopWidth: 1,
+		borderTopColor: "#EEF2FF",
+	},
+	cardFooterText: {
+		color: "#4F46E5",
+		fontSize: 14,
+		fontWeight: "700",
+	},
+	cardFooterArrow: {
+		width: 30,
+		height: 30,
+		borderRadius: 10,
+		backgroundColor: "#4F46E5",
+		alignItems: "center",
+		justifyContent: "center",
+	},
+
+	// Filters, loading, empty
+	filterRow: {
+		flexDirection: "row",
+		flexWrap: "wrap",
+		paddingHorizontal: 14,
+		paddingTop: 10,
+	},
+	filterChip: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#EEF2FF",
+		borderColor: "#C7D2FE",
+		borderWidth: 1,
+		borderRadius: 16,
+		paddingVertical: 6,
+		paddingHorizontal: 12,
+		marginRight: 8,
+		marginBottom: 6,
+	},
+	filterChipText: {
+		color: "#3730A3",
+		fontSize: 13,
+		fontWeight: "600",
+		marginRight: 6,
+	},
+	loadingBox: {
+		alignItems: "center",
+		paddingVertical: 30,
+	},
+	loadingText: {
+		marginTop: 10,
+		color: "#6B7280",
+		fontSize: 14,
+	},
+	emptyState: {
+		alignItems: "center",
+		paddingVertical: 60,
+		paddingHorizontal: 30,
+	},
+	emptyIcon: {
+		width: 80,
+		height: 80,
+		borderRadius: 24,
+		backgroundColor: "#EEF2FF",
+		alignItems: "center",
+		justifyContent: "center",
+		marginBottom: 16,
+	},
+	emptyTitle: {
+		fontSize: 18,
+		fontWeight: "800",
+		color: "#1E1B4B",
+	},
+	emptySubtitle: {
+		marginTop: 6,
+		fontSize: 14,
+		color: "#6B7280",
+		textAlign: "center",
+	},
+
+	// Search panel
+	searchPanel: {
+		backgroundColor: "#FFFFFF",
+		margin: 12,
+		padding: 12,
+		borderRadius: 20,
+		shadowColor: "#312E81",
+		shadowOffset: { width: 0, height: 4 },
+		shadowOpacity: 0.08,
+		shadowRadius: 10,
+		elevation: 3,
+	},
+	searchPanelHeader: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "space-between",
+		marginBottom: 6,
+		paddingHorizontal: 4,
+	},
+	searchPanelTitle: {
+		fontSize: 17,
+		fontWeight: "800",
+		color: "#1E1B4B",
+	},
+	searchCloseButton: {
+		width: 30,
+		height: 30,
+		borderRadius: 10,
+		backgroundColor: "#EEF2FF",
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	searchButton: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#4F46E5",
+		paddingVertical: 10,
+		paddingHorizontal: 20,
+		borderRadius: 12,
+	},
+	searchButtonText: {
+		marginLeft: 6,
+		color: "#FFFFFF",
+		fontSize: 15,
+		fontWeight: "700",
 	},
 	item: {
 		marginVertical: 18,

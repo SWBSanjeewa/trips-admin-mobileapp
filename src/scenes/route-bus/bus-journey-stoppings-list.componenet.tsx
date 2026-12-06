@@ -1,12 +1,12 @@
-import { TopNavigation, TopNavigationAction } from "@ui-kitten/components";
+import { TopNavigation } from "@ui-kitten/components";
 import React from "react";
 import { StyleSheet ,Text} from "react-native";
 
-import { ArrowIosBackIcon } from "../../components/icons";
 import { PlusOutlineIcon } from "../../components/icons";
 import { SafeAreaLayout } from "../../components/safe-area-layout.component";
 import ContentView from "../../layouts/route-bus/bus-journey-stoppings-list";
 import { useRoute } from "@react-navigation/native";
+import { BackButton } from "../../components/back-button.component";
 
 export const RouteBusJourneyStoppingsListScreen = ({ navigation }): React.ReactElement => {
 	
@@ -17,7 +17,7 @@ export const RouteBusJourneyStoppingsListScreen = ({ navigation }): React.ReactE
 	};
 
 	const renderBackAction = (): React.ReactElement => (
-		<TopNavigationAction icon={ArrowIosBackIcon} onPress={onBackPress} />
+		<BackButton onPress={onBackPress} />
 	);
 
 

@@ -1,4 +1,4 @@
-import { TopNavigation, TopNavigationAction } from "@ui-kitten/components";
+import { TopNavigation } from "@ui-kitten/components";
 import { Button, Card, CheckBox, List, Divider,Input } from "@ui-kitten/components";
 import React,{useState,useEffect,useReducer} from "react";
 import { useRoute } from "@react-navigation/native"
@@ -10,7 +10,7 @@ import { useStore } from "mobx-store-provider";
 import { DayPicker } from '@routeslk/react-native-picker-weekday'
 import { ScrollView } from 'react-native-virtualized-view';
 import { SafeAreaLayout } from "../../../components/safe-area-layout.component";
-import { ArrowIosBackIcon } from "../../../components/icons";
+import { BackButton } from "../../../components/back-button.component";
 
 
 
@@ -62,7 +62,7 @@ const BusReturnJourneyList = ({ navigation }): React.ReactElement => {
 
 	
 	const renderBackAction = (): React.ReactElement => (
-		<TopNavigationAction icon={ArrowIosBackIcon} onPress={onBackPress} />
+		<BackButton onPress={onBackPress} />
 	);
 
 	useEffect(() => {

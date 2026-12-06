@@ -1,9 +1,8 @@
-import { TopNavigation, TopNavigationAction ,IconElement} from "@ui-kitten/components";
+import { TopNavigation, IconElement } from "@ui-kitten/components";
 import React,{useRef} from "react";
 import { RefreshIcon } from "../../components/icons";
 import { SafeAreaLayout } from "../../components/safe-area-layout.component";
 import { StyleSheet, Text as RNText } from "react-native";
-import { ArrowIosBackIcon } from "../../components/icons";
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import AppStore from "../../store/AppStore";
 import { useStore } from "mobx-store-provider";
@@ -11,6 +10,7 @@ import RBSheet from 'react-native-raw-bottom-sheet';
 import { useRoute } from "@react-navigation/native";
 import ContentView from "../../layouts/route-bus/bus-journey-timetables";
 import { PlusOutlineIcon } from "../../components/icons";
+import { BackButton } from "../../components/back-button.component";
 
 
 export const RouteBusJourneyTimetablesScreen = ({ navigation }): React.ReactElement => {
@@ -30,7 +30,7 @@ export const RouteBusJourneyTimetablesScreen = ({ navigation }): React.ReactElem
 
 
 	const renderBackAction = (): React.ReactElement => (
-		<TopNavigationAction icon={ArrowIosBackIcon} onPress={onBackPress} />
+		<BackButton onPress={onBackPress} />
 	);
 
 	const setAddCallback = (localAdd): void => {

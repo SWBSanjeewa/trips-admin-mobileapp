@@ -1,15 +1,13 @@
-import { TopNavigation, TopNavigationAction } from "@ui-kitten/components";
+import { TopNavigation } from "@ui-kitten/components";
 import React,{useRef} from "react";
-import { ScrollView, StyleSheet ,Text} from "react-native";
-
-import { BusSearchIcon } from "../../components/icons";
-import { PlusOutlineIcon } from "../../components/icons";
+import { ScrollView, StyleSheet ,Text, View, TouchableOpacity} from "react-native";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { SafeAreaLayout } from "../../components/safe-area-layout.component";
 import ContentView from "../../layouts/round-tour/tour-list";
 import AppStore from "../../store/AppStore";
 import { useStore } from "mobx-store-provider";
-import { ArrowIosBackIcon } from "../../components/icons";
 import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
+import { BackButton } from "../../components/back-button.component";
 
 export const TourListScreen = ({ navigation }): React.ReactElement => {
 	
@@ -24,10 +22,26 @@ export const TourListScreen = ({ navigation }): React.ReactElement => {
 	const [search, setSearch] = React.useState<boolean>(false);
 
 	const renderAddAction = (): React.ReactElement => (
-		<>
-		<TopNavigationAction icon={BusSearchIcon} onPress={onBusSearchPress} />
-		<TopNavigationAction icon={PlusOutlineIcon} onPress={onBusAddPress} />
-		</>		
+		<View style={styles.headerActions}>
+			<TouchableOpacity
+				style={[styles.headerButton, search && styles.headerButtonActive]}
+				onPress={onBusSearchPress}
+				activeOpacity={0.7}
+				accessibilityRole="button"
+				accessibilityLabel="Search tours"
+			>
+				<MaterialIcons name={search ? "search-off" : "search"} size={20} color={search ? "#FFFFFF" : "#4F46E5"} />
+			</TouchableOpacity>
+			<TouchableOpacity
+				style={[styles.headerButton, styles.headerButtonPrimary]}
+				onPress={onBusAddPress}
+				activeOpacity={0.8}
+				accessibilityRole="button"
+				accessibilityLabel="Add tour"
+			>
+				<MaterialIcons name="add" size={22} color="#FFFFFF" />
+			</TouchableOpacity>
+		</View>
 	);
 
 	const setSearchCallback = (localSearch): void => {
@@ -52,7 +66,7 @@ export const TourListScreen = ({ navigation }): React.ReactElement => {
 	};
 	
 	const renderBackAction = (): React.ReactElement => (
-		<TopNavigationAction icon={ArrowIosBackIcon} onPress={onBackPress} />
+		<BackButton onPress={onBackPress} />
 	);
 
 	const onBusSearchPress = (): void => {
@@ -68,10 +82,17 @@ export const TourListScreen = ({ navigation }): React.ReactElement => {
 	return (
 		<SafeAreaLayout style={styles.container} insets="top">
 			<SafeAreaLayout style={styles.container} insets="bottom">
-			<TopNavigation title={props => (	
-				<Text style={{fontWeight: '500', fontSize: 18}}>
-					Tours
-				</Text>)}  accessoryLeft={renderBackAction} accessoryRight={renderAddAction}/>
+			<TopNavigation
+				style={styles.header}
+				title={() => (
+					<View>
+						<Text style={styles.headerTitle}>Tours</Text>
+						<Text style={styles.headerSubtitle}>Explore & manage your trips</Text>
+					</View>
+				)}
+				accessoryLeft={renderBackAction}
+				accessoryRight={renderAddAction}
+			/>
 			<ContentView navigation={navigation} searchCallback={setSearchCallback} search={search} ref={{refFrom: refFrom,refTo: refTo, refScrollView: refScrollView}}/>
 		</SafeAreaLayout>
 		</SafeAreaLayout>
@@ -81,5 +102,51 @@ export const TourListScreen = ({ navigation }): React.ReactElement => {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
+		backgroundColor: "#F5F7FF",
+	},
+	header: {
+		backgroundColor: "#F5F7FF",
+		paddingVertical: 6,
+	},
+	headerTitle: {
+		fontSize: 22,
+		fontWeight: "800",
+		color: "#1E1B4B",
+		letterSpacing: 0.2,
+	},
+	headerSubtitle: {
+		fontSize: 12,
+		fontWeight: "500",
+		color: "#6B7280",
+		marginTop: 1,
+	},
+	headerActions: {
+		flexDirection: "row",
+		alignItems: "center",
+	},
+	headerButton: {
+		width: 38,
+		height: 38,
+		borderRadius: 12,
+		backgroundColor: "#EEF2FF",
+		borderWidth: 1,
+		borderColor: "#C7D2FE",
+		alignItems: "center",
+		justifyContent: "center",
+		marginLeft: 8,
+	},
+	headerButtonActive: {
+		backgroundColor: "#6366F1",
+		borderColor: "#6366F1",
+	},
+	headerButtonPrimary: {
+		backgroundColor: "#4F46E5",
+		borderColor: "#4F46E5",
+		marginRight: 4,
+		shadowColor: "#4F46E5",
+		shadowOffset: { width: 0, height: 3 },
+		shadowOpacity: 0.3,
+		shadowRadius: 5,
+		elevation: 4,
 	},
 });

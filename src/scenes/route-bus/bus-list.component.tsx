@@ -8,8 +8,8 @@ import { SafeAreaLayout } from "../../components/safe-area-layout.component";
 import ContentView from "../../layouts/route-bus/bus-list";
 import AppStore from "../../store/AppStore";
 import { useStore } from "mobx-store-provider";
-import { ArrowIosBackIcon } from "../../components/icons";
 import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
+import { BackButton } from "../../components/back-button.component";
 
 export const RouteBusListScreen = ({ navigation }): React.ReactElement => {
 	
@@ -52,7 +52,7 @@ export const RouteBusListScreen = ({ navigation }): React.ReactElement => {
 	};
 	
 	const renderBackAction = (): React.ReactElement => (
-		<TopNavigationAction icon={ArrowIosBackIcon} onPress={onBackPress} />
+		<BackButton onPress={onBackPress} />
 	);
 
 	const onBusSearchPress = (): void => {

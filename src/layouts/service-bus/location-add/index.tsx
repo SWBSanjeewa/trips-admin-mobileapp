@@ -1,4 +1,4 @@
-import { TopNavigation, TopNavigationAction, List, Card, CardElement, CardProps, Text ,Divider, Button , Input} from "@ui-kitten/components";
+import { TopNavigation, List, Card, CardElement, CardProps, Text, Divider, Button, Input } from "@ui-kitten/components";
 import React,{useEffect, useRef} from "react";
 import { ArrowIosBackIcon, CheckmarkOutlineIcon } from "../../../components/icons";
 import { useRoute } from "@react-navigation/native"
@@ -14,6 +14,7 @@ import { observer, inject} from "mobx-react";
 import { useStore } from "mobx-store-provider";
 
 import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
+import { BackButton } from "../../../components/back-button.component";
 
 
 
@@ -157,7 +158,7 @@ export default ({ navigation }): React.ReactElement => {
 	};
 
 	const renderBackAction = (): React.ReactElement => (
-		<TopNavigationAction icon={ArrowIosBackIcon} onPress={navigation.goBack} />
+		<BackButton onPress={navigation.goBack} />
 	);
 	
 	return (

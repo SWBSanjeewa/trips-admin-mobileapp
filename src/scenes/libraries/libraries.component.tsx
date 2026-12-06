@@ -4,18 +4,18 @@ import {
 	ListItem,
 	Text,
 	TopNavigation,
-	TopNavigationAction,
 	useTheme,
 } from "@ui-kitten/components";
 import React from "react";
 import { ListRenderItemInfo, StyleSheet } from "react-native";
 
-import { ArrowIosBackIcon, ArrowIosForwardIcon } from "../../components/icons";
+import { ArrowIosForwardIcon } from "../../components/icons";
 import { SafeAreaLayout } from "../../components/safe-area-layout.component";
 import { WebBrowserService } from "../../services/web-browser.service";
 
 import { data } from "./data";
 import { Library } from "./type";
+import { BackButton } from "../../components/back-button.component";
 
 export const LibrariesScreen = ({ navigation }): React.ReactElement => {
 	const theme = useTheme();
@@ -25,7 +25,7 @@ export const LibrariesScreen = ({ navigation }): React.ReactElement => {
 	};
 
 	const renderBackAction = (): React.ReactElement => (
-		<TopNavigationAction icon={ArrowIosBackIcon} onPress={navigation.goBack} />
+		<BackButton onPress={navigation.goBack} />
 	);
 
 	const renderForwardIcon = (style): React.ReactElement => (

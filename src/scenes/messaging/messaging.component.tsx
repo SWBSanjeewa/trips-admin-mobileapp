@@ -1,9 +1,10 @@
-import { Tab, TopNavigation, TopNavigationAction } from "@ui-kitten/components";
+import { Tab, TopNavigation } from "@ui-kitten/components";
 import React from "react";
 
 import { BrandTabBar } from "../../components/brand-tab-bar.component";
-import { ArrowIosBackIcon, GridIcon, ListIcon } from "../../components/icons";
+import { GridIcon, ListIcon } from "../../components/icons";
 import { SafeAreaLayout } from "../../components/safe-area-layout.component";
+import { BackButton } from "../../components/back-button.component";
 
 export const MessagingScreen = ({ navigation, state }): React.ReactElement => {
 	const onTabSelect = (index: number): void => {
@@ -11,7 +12,7 @@ export const MessagingScreen = ({ navigation, state }): React.ReactElement => {
 	};
 
 	const renderBackAction = (): React.ReactElement => (
-		<TopNavigationAction icon={ArrowIosBackIcon} onPress={navigation.goBack} />
+		<BackButton onPress={navigation.goBack} />
 	);
 
 	return (

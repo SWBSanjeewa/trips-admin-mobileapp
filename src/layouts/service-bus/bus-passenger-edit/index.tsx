@@ -1,6 +1,5 @@
-import { TopNavigation, TopNavigationAction, Button, Card,Input,Text ,Divider, Avatar} from "@ui-kitten/components";
+import { TopNavigation, Button, Card, Input, Text, Divider, Avatar } from "@ui-kitten/components";
 import React,{useState,useEffect,useRef} from "react";
-import { ArrowIosBackIcon } from "../../../components/icons";
 import { useRoute } from "@react-navigation/native"
 import { StyleSheet, View , ScrollView,Pressable, Text as RNText} from "react-native";
 import AppStore from "../../../store/AppStore";
@@ -14,6 +13,7 @@ import {
 	FontAwesome as FAIcon,
 } from '@expo/vector-icons';
 import RBSheet from 'react-native-raw-bottom-sheet';
+import { BackButton } from "../../../components/back-button.component";
 
 const BusPassengersEdit = ({ navigation }): React.ReactElement => {
 
@@ -148,7 +148,7 @@ const BusPassengersEdit = ({ navigation }): React.ReactElement => {
 
 
 	const renderBackAction = (): React.ReactElement => (
-		<TopNavigationAction icon={ArrowIosBackIcon} onPress={navigation.goBack} />
+		<BackButton onPress={navigation.goBack} />
 	);
 
 	const onEditNamePress = () => {

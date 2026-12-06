@@ -1,14 +1,14 @@
-import { Divider, TopNavigation, TopNavigationAction } from "@ui-kitten/components";
+import { Divider, TopNavigation } from "@ui-kitten/components";
 import React from "react";
 import { StyleSheet } from "react-native";
 
 import { ComponentShowcase, ComponentShowcaseSetting } from "../model/showcase.model";
 import { Theme, ThemeContextValue, Theming } from "../services/theme.service";
 
-import { ArrowIosBackIcon } from "./icons";
 import { SafeAreaLayout, SafeAreaLayoutProps } from "./safe-area-layout.component";
 import { ShowcaseSettings } from "./showcase-settings.component";
 import { Showcase } from "./showcase.component";
+import { BackButton } from "./back-button.component";
 
 interface ShowcaseContainerProps extends SafeAreaLayoutProps {
 	showcase: ComponentShowcase;
@@ -34,7 +34,7 @@ export const ShowcaseContainer = (props: ShowcaseContainerProps): React.ReactEle
 	};
 
 	const renderBackAction = (): React.ReactElement => (
-		<TopNavigationAction icon={ArrowIosBackIcon} onPress={onBackPress} />
+		<BackButton onPress={onBackPress} />
 	);
 
 	return (

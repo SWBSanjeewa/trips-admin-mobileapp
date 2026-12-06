@@ -2,7 +2,6 @@ import { TopNavigation, TopNavigationAction ,OverflowMenu, MenuItem , Icon, Icon
 import React,{useEffect,useState} from "react";
 import { StyleSheet,View, Alert } from "react-native";
 
-import { ArrowIosBackIcon } from "../../components/icons";
 import { SafeAreaLayout } from "../../components/safe-area-layout.component";
 //import ContentView from "../../layouts/auth/bus";
 
@@ -26,6 +25,7 @@ import {
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 import AntDesign from '@expo/vector-icons/AntDesign';
+import { BackButton } from "../../components/back-button.component";
 
 
 const TopTab = createMaterialTopTabNavigator();
@@ -132,7 +132,7 @@ export const BusScreen = ({ navigation }): React.ReactElement => {
 	  };
 
 	const renderBackAction = (): React.ReactElement => (
-		<TopNavigationAction icon={ArrowIosBackIcon} onPress={onGoBack} />
+		<BackButton onPress={onGoBack} />
 	);
 
 	const onDeletePress = async() => {
