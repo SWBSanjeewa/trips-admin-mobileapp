@@ -1,0 +1,21 @@
+node_modules
+
+# Expo
+.expo/
+dist/
+web-build/
+
+# Secrets: Firebase service account keys and local env files
+*-firebase-adminsdk-*.json
+.env*.local
+
+# macOS
+.DS_Store
+
+# Local backups
+package-lock copy.json
+
+# Logs
+npm-debug.*
+yarn-debug.*
+yarn-error.*
