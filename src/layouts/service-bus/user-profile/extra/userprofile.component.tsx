@@ -15,7 +15,6 @@ import RNFS, { readDirAssets } from 'react-native-fs';
 import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
 
 
-import { Buffer } from "buffer";
 
 
 
@@ -95,6 +94,13 @@ const UserProfileComponent = ({ navigation }): React.ReactElement => {
 	const onClearCache = async() => {
 		console.log("Clear cache");
 		await CacheManager.clearCache();
+
+		// Clear images stored on the device's disk
+		await Image.clearDiskCache();
+
+		// Clear images stored in active RAM
+		await Image.clearMemoryCache();
+
 	};
 
 	/*
