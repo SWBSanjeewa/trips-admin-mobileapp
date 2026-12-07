@@ -37,7 +37,7 @@ import {
 import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 
 import {routeTypes, getRouteColor, vehcileTypes, getVehicleColor}  from "../../../../app/routes-common";
-import { getComfortClassStyle, formatAmount, getPerSeatText, getSeatsText } from "../../../../app/schedule-format";
+import { getComfortClassStyle, formatAmount, getPerSeatText, getSeatsText, getScheduleStatus } from "../../../../app/schedule-format";
 
 import EvilIcons from '@expo/vector-icons/EvilIcons';
 
@@ -255,7 +255,7 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 			appStore.tourSchedules.reset();	        
 			
 			
-			response.data.forEach((element) => appStore.tourSchedules.addTourSchedule(element.id,element.tourId,element.vehicleSeatLayoutId,element.remarks,element.noOfDays,element.startDate,element.startTime,element.tags,element.price,element.minimumSeats,element.maximumSeats,element.comfortClass));
+			response.data.forEach((element) => appStore.tourSchedules.addTourSchedule(element.id,element.tourId,element.vehicleSeatLayoutId,element.remarks,element.noOfDays,element.startDate,element.startTime,element.tags,element.price,element.minimumSeats,element.maximumSeats,element.comfortClass,element.status,(element.bookings || []).length));
 			console.log(">>>"+appStore.tourSchedules.tourSchedules.length);
 			console.log(JSON.stringify(toJS(appStore.tourSchedules)));
 		  } catch(err) {
@@ -273,8 +273,19 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 		const maxSeats = Number(item.maximumSeats) || 0;
 		const showFooter = totalPrice > 0 || maxSeats > 0;
 		const classStyle = item.comfortClass ? getComfortClassStyle(item.comfortClass) : null;
+		const status = getScheduleStatus(item.status);
 		const perSeatText = getPerSeatText(totalPrice, minSeats, maxSeats);
 		const seatsText = getSeatsText(minSeats, maxSeats);
+		const bookedSeats = Number(item.bookedSeats) || 0;
+		const showBooked = maxSeats > 0 || bookedSeats > 0;
+		const minimumReached = minSeats > 0 && bookedSeats >= minSeats;
+		const isFull = maxSeats > 0 && bookedSeats >= maxSeats;
+		const seatsToMinimum = Math.max(minSeats - bookedSeats, 0);
+		const bookedFraction = maxSeats > 0 ? Math.min(bookedSeats / maxSeats, 1) : 0;
+		const bookedNote = isFull ? "Full"
+			: minimumReached ? "Minimum reached"
+			: seatsToMinimum > 0 ? `${seatsToMinimum} to minimum`
+			: "";
 		return (
 			<TouchableOpacity
 				key={"schedule_"+info.index}
@@ -287,6 +298,10 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 				<View style={{ flex: 1 }}>
 				<View style={styles.scheduleBody}>
 					<View style={styles.scheduleInfo}>
+						<View style={[styles.statusPill, { backgroundColor: status.bg, borderColor: status.border }]}>
+							<MaterialIcons name={status.icon} size={13} color={status.fg} />
+							<RNText style={[styles.statusPillText, { color: status.fg }]}>{status.label}</RNText>
+						</View>
 						<View style={styles.startDateChip}>
 							<MaterialIcons name="event" size={18} color="#FFFFFF" />
 							<RNText style={styles.startDateText}>{item.startDate}</RNText>
@@ -361,6 +376,31 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 								<RNText style={[styles.footerValue, { marginLeft: 3 }]} numberOfLines={1}>{seatsText}</RNText>
 							</View>
 						</View>
+					</View>
+				)}
+				{showBooked && (
+					<View
+						style={styles.bookedStrip}
+						accessible
+						accessibilityLabel={`${bookedSeats}${maxSeats > 0 ? ` of ${maxSeats}` : ""} seats booked${bookedNote ? `, ${bookedNote}` : ""}`}>
+						<MaterialIcons name="people" size={15} color={minimumReached ? "#047857" : "#4F46E5"} />
+						<RNText style={styles.bookedStripCount}>
+							{bookedSeats}{maxSeats > 0 ? ` / ${maxSeats}` : ""} booked
+						</RNText>
+						{maxSeats > 0 && (
+							<View style={styles.bookedStripTrack}>
+								<View style={[
+									styles.bookedStripFill,
+									{ width: `${bookedFraction * 100}%` },
+									minimumReached && { backgroundColor: "#047857" },
+								]} />
+							</View>
+						)}
+						{!!bookedNote && (
+							<RNText style={[styles.bookedStripNote, minimumReached && { color: "#047857" }]} numberOfLines={1}>
+								{bookedNote}
+							</RNText>
+						)}
 					</View>
 				)}
 				</View>
@@ -715,6 +755,23 @@ const styles = StyleSheet.create({
 		shadowRadius: 10,
 		elevation: 3,
 	},
+	statusPill: {
+		flexDirection: "row",
+		alignItems: "center",
+		alignSelf: "flex-start",
+		borderWidth: 1,
+		borderRadius: 12,
+		paddingHorizontal: 8,
+		paddingVertical: 3,
+		marginBottom: 8,
+	},
+	statusPillText: {
+		fontSize: 11,
+		fontWeight: "800",
+		marginLeft: 4,
+		letterSpacing: 0.3,
+		textTransform: "uppercase",
+	},
 	vehicleColumn: {
 		width: 100,
 		alignItems: "stretch",
@@ -739,6 +796,39 @@ const styles = StyleSheet.create({
 		fontWeight: "800",
 		marginLeft: 3,
 		letterSpacing: 0.2,
+	},
+	bookedStrip: {
+		flexDirection: "row",
+		alignItems: "center",
+		borderTopWidth: 1,
+		borderTopColor: "#EEF0F5",
+		paddingVertical: 8,
+		paddingHorizontal: 12,
+	},
+	bookedStripCount: {
+		fontSize: 13,
+		fontWeight: "800",
+		color: "#111827",
+		marginLeft: 6,
+	},
+	bookedStripTrack: {
+		flex: 1,
+		height: 6,
+		borderRadius: 3,
+		backgroundColor: "#EEF2FF",
+		marginHorizontal: 10,
+		overflow: "hidden",
+	},
+	bookedStripFill: {
+		height: 6,
+		borderRadius: 3,
+		backgroundColor: "#4F46E5",
+	},
+	bookedStripNote: {
+		marginLeft: "auto",
+		fontSize: 11,
+		fontWeight: "700",
+		color: "#B45309",
 	},
 	scheduleFooter: {
 		flexDirection: "row",

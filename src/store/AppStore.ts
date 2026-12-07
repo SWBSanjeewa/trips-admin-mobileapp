@@ -1103,7 +1103,10 @@ const Tours = types.model({
 
      if(photos != null){
 				photos.forEach((element,index)=> {
-					tour.addPhoto("https://routes.lk:7007/" + element) 
+					// Skip empty paths, which would become a link to the server root.
+					if (element && String(element).trim() !== "") {
+						tour.addPhoto("https://routes.lk:7007/" + element)
+					}
 				});
 		 }
 
@@ -1131,7 +1134,7 @@ const TourSchedules = types.model({
 })
 .actions((self) => ({
   
-  addTourSchedule(id,tourId,vehicleSeatLayoutId,remarks,noOfDays,startDate,startTime,tags,price?,minimumSeats?,maximumSeats?,comfortClass?){
+  addTourSchedule(id,tourId,vehicleSeatLayoutId,remarks,noOfDays,startDate,startTime,tags,price?,minimumSeats?,maximumSeats?,comfortClass?,status?,bookedSeats?){
    
     const tourSchedule =  TourSchedule.create({
       "id":id,
@@ -1144,7 +1147,9 @@ const TourSchedules = types.model({
       "price": Number(price) || 0,
       "minimumSeats": Number(minimumSeats) || 0,
       "maximumSeats": Number(maximumSeats) || 0,
-      "comfortClass": comfortClass || ""
+      "comfortClass": comfortClass || "",
+      "status": status,   // normalised to a current status by the TourSchedule model
+      "bookedSeats": Number(bookedSeats) || 0
      });
 
      if(tags != null){
@@ -1165,7 +1170,21 @@ const TourSchedules = types.model({
   updateTourSchedule(schedule){
     const index = self.tourSchedules.findIndex((s) => s.id === schedule.id);
     if(index >= 0){
-      self.tourSchedules[index] = TourSchedule.create(schedule);
+      // The edit form doesn't carry bookings, so keep the listed count.
+      const bookedSeats = self.tourSchedules[index].bookedSeats;
+      self.tourSchedules[index] = TourSchedule.create({ ...schedule, bookedSeats });
+    }
+  },
+  setTourScheduleStatus(id, status){
+    const schedule = self.tourSchedules.find((s) => s.id === id);
+    if(schedule){
+      schedule.setStatus(status);
+    }
+  },
+  setTourScheduleBookedSeats(id, bookedSeats){
+    const schedule = self.tourSchedules.find((s) => s.id === id);
+    if(schedule){
+      schedule.setBookedSeats(bookedSeats);
     }
   },
   removeTourSchedule(id){

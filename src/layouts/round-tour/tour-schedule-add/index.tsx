@@ -92,20 +92,37 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 		if (!isEdit) return;
 		const layoutId = appStore.tourSchedule.vehicleSeatLayoutId;
 		if (!layoutId) { setLayoutReady(true); return; }
-		const loadLayout = async () => {
+		const config: AxiosRequestConfig = {
+			headers: { 'Accept': 'application/json', 'token': appStore.user.accessToken } as RawAxiosRequestHeaders,
+		};
+		// Servers without GET /vehicleSeatLayouts/:id answer 404, so fall back to the full list and pick it out.
+		const fetchLayout = async (): Promise<any> => {
 			try {
-				const response: AxiosResponse = await client.get(`/vehicleSeatLayouts/` + layoutId, {
-					headers: { 'Accept': 'application/json', 'token': appStore.user.accessToken } as RawAxiosRequestHeaders,
-				});
-				if (response.data && response.data.id) {
-					setInitialLayout(response.data);
-					setSeatCapacity(getSeatLayoutCapacity(response.data));
+				const response: AxiosResponse = await client.get(`/vehicleSeatLayouts/` + layoutId, config);
+				if (response.data && response.data.id) return response.data;
+			} catch (err) {
+				console.log(err);
+			}
+			try {
+				const response: AxiosResponse = await client.get(`/vehicleSeatLayouts/getAll`, config);
+				if (Array.isArray(response.data)) {
+					return response.data.find((layout: any) => layout && layout.id === layoutId) || null;
 				}
 			} catch (err) {
 				console.log(err);
-			} finally {
-				setLayoutReady(true);
 			}
+			return null;
+		};
+		const loadLayout = async () => {
+			const layout = await fetchLayout();
+			if (layout) {
+				setInitialLayout(layout);
+				setSeatCapacity(getSeatLayoutCapacity(layout));
+			} else {
+				// Keep the saved id so saving doesn't drop it, and show something in the picker.
+				setInitialLayout({ id: layoutId, title: "Current seat layout" });
+			}
+			setLayoutReady(true);
 		};
 		loadLayout();
 	}, []);

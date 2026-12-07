@@ -1,6 +1,7 @@
 import { remove } from "mobx";
 import { types } from "mobx-state-tree";
 import { cast } from "mobx-state-tree"
+import { DEFAULT_SCHEDULE_STATUS, normalizeScheduleStatus } from "../app/schedule-format";
 
 
 const Booking = types.model({
@@ -22,7 +23,7 @@ const TourSchedule = types.model({
   tourId: types.optional(types.string, ""),
   vehicleSeatLayoutId: types.optional(types.string, ""), 
   remarks: types.optional(types.string, ""),  
-  status: types.optional(types.string, ""),   // BOOKING, CONFIRMING, ONGOING, CANCELLED
+  status: types.optional(types.string, DEFAULT_SCHEDULE_STATUS),   // Open, Payments, Confirmed, InProgress, Completed, Cancelled
   noOfDays: types.optional(types.string, "1"),
   startDate: types.optional(types.string, ""),
   startTime: types.optional(types.string, ""),
@@ -36,10 +37,15 @@ const TourSchedule = types.model({
   vehicleId: types.optional(types.string, ""),  
   driverMobileNumber: types.optional(types.string, ""), 
   bookings: types.array(Booking),
+  bookedSeats: types.optional(types.number, 0),     // one seat per booking
   transportServiceId: types.optional(types.string, ""),
   transportServiceName: types.optional(types.string, ""),
   transportServiceThemeColor: types.optional(types.string, "#142169")
 })
+// Every way a schedule is created (list load, edit refresh) gets a current status.
+.preProcessSnapshot((snapshot: any) =>
+  snapshot ? { ...snapshot, status: normalizeScheduleStatus(snapshot.status) } : snapshot
+)
 .actions((self) => ({
   reset() {
       console.log("self::"+self);
@@ -53,6 +59,7 @@ const TourSchedule = types.model({
       self.minimumSeats = 0;
       self.maximumSeats = 0;
       self.comfortClass = "";
+      self.status = DEFAULT_SCHEDULE_STATUS;
   },
   setTransportServiceId(transportServiceId) {
       self.transportServiceId = transportServiceId;
@@ -116,6 +123,13 @@ const TourSchedule = types.model({
     self.minimumSeats = Number(schedule.minimumSeats) || 0;
     self.maximumSeats = Number(schedule.maximumSeats) || 0;
     self.comfortClass = schedule.comfortClass || "";
+    self.status = normalizeScheduleStatus(schedule.status);
+  },
+  setBookedSeats(bookedSeats) {
+    self.bookedSeats = Number(bookedSeats) || 0;
+  },
+  setStatus(status) {
+    self.status = normalizeScheduleStatus(status);
   }
 })
 );

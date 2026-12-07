@@ -28,3 +28,47 @@ export const getSeatsText = (minSeats: number, maxSeats: number): string => {
 	if (!(maxSeats > 0)) return "—";
 	return minSeats > 0 ? `${minSeats}–${maxSeats}` : `Up to ${maxSeats}`;
 };
+
+// Lifecycle of a tour schedule, in order. Cancelled is a separate exit, not a step.
+export type ScheduleStatusStyle = { key: string; label: string; description: string; fg: string; bg: string; border: string; icon: any };
+
+export const SCHEDULE_STATUSES: ScheduleStatusStyle[] = [
+	{ key: "Open", label: "Open", description: "Accepting bookings", fg: "#047857", bg: "#ECFDF5", border: "#A7F3D0", icon: "event-available" },
+	{ key: "Payments", label: "Payments", description: "Collecting payments for booked seats", fg: "#B45309", bg: "#FFFBEB", border: "#FDE68A", icon: "payments" },
+	{ key: "Confirmed", label: "Confirmed", description: "Minimum seats reached, the tour will run", fg: "#0E7490", bg: "#ECFEFF", border: "#A5F3FC", icon: "verified" },
+	{ key: "InProgress", label: "In Progress", description: "Tour is running", fg: "#6D28D9", bg: "#F5F3FF", border: "#DDD6FE", icon: "directions-bus" },
+	{ key: "Completed", label: "Completed", description: "Tour finished", fg: "#1F2937", bg: "#F3F4F6", border: "#D1D5DB", icon: "flag" },
+];
+
+export const CANCELLED_STATUS: ScheduleStatusStyle =
+	{ key: "Cancelled", label: "Cancelled", description: "Tour called off", fg: "#B91C1C", bg: "#FEF2F2", border: "#FECACA", icon: "cancel" };
+
+export const DEFAULT_SCHEDULE_STATUS = "Open";
+
+// Maps any stored status to a current one: no status, or a retired one (Draft, Closed), becomes Open.
+export const normalizeScheduleStatus = (status?: string | null): string => {
+	if (status === CANCELLED_STATUS.key) return status;
+	return SCHEDULE_STATUSES.some(s => s.key === status) ? (status as string) : DEFAULT_SCHEDULE_STATUS;
+};
+
+// Schedules with no status, or a retired one (Draft, Closed), are treated as Open.
+export const getScheduleStatus = (status: string): ScheduleStatusStyle => {
+	if (status === CANCELLED_STATUS.key) return CANCELLED_STATUS;
+	return SCHEDULE_STATUSES.find(s => s.key === status) || SCHEDULE_STATUSES[0];
+};
+
+// The stage after the given one, or null once Completed or Cancelled.
+export const getNextScheduleStatus = (status: string): ScheduleStatusStyle | null => {
+	const current = getScheduleStatus(status);
+	if (current.key === CANCELLED_STATUS.key) return null;
+	const index = SCHEDULE_STATUSES.findIndex(s => s.key === current.key);
+	return SCHEDULE_STATUSES[index + 1] || null;
+};
+
+// A tour can be cancelled any time before it starts running.
+export const canCancelSchedule = (status: string): boolean =>
+	["Open", "Payments", "Confirmed"].includes(getScheduleStatus(status).key);
+
+// Seats can be booked while Open, collecting Payments, or Confirmed.
+export const canBookSchedule = (status: string): boolean =>
+	["Open", "Payments", "Confirmed"].includes(getScheduleStatus(status).key);

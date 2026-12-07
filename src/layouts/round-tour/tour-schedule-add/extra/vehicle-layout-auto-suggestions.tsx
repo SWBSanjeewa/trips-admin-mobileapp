@@ -44,6 +44,9 @@ export const VehicleLayoutSuggestions = memo(({ onSeatCapacityChange, initialLay
     setSelectedItem(value || null);
     if(value){
       console.log("VehicleSeatLayoutId::"+value.id);
+      // The dropdown also reports the prefilled layout when it opens in edit mode.
+      // Same layout as the schedule already has: keep its saved seat limits.
+      if(value.id === appStore.tourSchedule.vehicleSeatLayoutId) return;
       appStore.tourSchedule.setVehicleSeatLayoutId(value.id);
       const layout = await loadFullLayout(value);
       onSeatCapacityChange && onSeatCapacityChange(getSeatLayoutCapacity(layout));

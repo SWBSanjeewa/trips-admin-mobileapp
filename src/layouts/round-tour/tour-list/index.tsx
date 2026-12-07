@@ -70,6 +70,11 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 
 	const [loading, setLoading] = useState(true);
 
+	// Photo URLs that failed to load; their cards show the placeholder and can't be tapped.
+	const [failedPhotos, setFailedPhotos] = useState<string[]>([]);
+	const onPhotoError = (url: string) =>
+		setFailedPhotos(prev => (prev.includes(url) ? prev : [...prev, url]));
+
 	const [routeType, setRouteType] = React.useState("");
 
 	const [transportService, setTransportService] = React.useState("");
@@ -270,14 +275,17 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 
 
 	const renderItemHeader = (info: ListRenderItemInfo<Tour>): React.ReactElement => {
-		const photos = info.item.photos ?? [];
+		// Skip blank entries (just the server URL, no file) and photos that failed to load.
+		const photos = (info.item.photos ?? []).filter(
+			(url: string) => !!url && !url.endsWith("/") && !failedPhotos.includes(url)
+		);
 		const nextDate = info.item.schedules?.[0]?.tourStartDate;
 		return (
 			<View style={styles.heroContainer}>
 				{photos.length > 0 ? (
 					<Galeria urls={photos}>
 						<Galeria.Image>
-							<Image contentFit="cover" source={photos[0]} style={styles.heroImage} transition={250} />
+							<Image contentFit="cover" source={photos[0]} style={styles.heroImage} transition={250} onError={() => onPhotoError(photos[0])} />
 						</Galeria.Image>
 					</Galeria>
 				) : (
@@ -837,6 +845,7 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 				style={styles.list}
 				contentContainerStyle={styles.listContent}
 				data={appStore.tours.tours}
+				extraData={failedPhotos}
 				renderItem={renderItem}
 				ListEmptyComponent={renderEmpty}
 			/>

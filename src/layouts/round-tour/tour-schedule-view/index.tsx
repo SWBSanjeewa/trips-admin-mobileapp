@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator } from "react-native";
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator, Modal, TextInput, KeyboardAvoidingView, Platform } from "react-native";
 import { useRoute, useNavigation } from "@react-navigation/native";
 import axios from "axios";
 import { observer } from "mobx-react";
@@ -11,7 +11,7 @@ import { addDays } from "date-fns/addDays";
 
 import AppStore from "../../../store/AppStore";
 import { routeBusTypes } from "../../../app/routes-common";
-import { getComfortClassStyle, formatAmount, getPerSeatText, getSeatsText } from "../../../app/schedule-format";
+import { getComfortClassStyle, formatAmount, getPerSeatText, getSeatsText, getScheduleStatus, getNextScheduleStatus, canCancelSchedule, canBookSchedule, SCHEDULE_STATUSES, CANCELLED_STATUS } from "../../../app/schedule-format";
 
 const PRIMARY = "#4F46E5";
 
@@ -35,6 +35,11 @@ const TourScheduleView = (): React.ReactElement => {
 	const route = useRoute<any>();
 	const navigation = useNavigation<any>();
 	const [deleting, setDeleting] = useState(false);
+	const [changingStatus, setChangingStatus] = useState(false);
+	const [bookingOpen, setBookingOpen] = useState(false);
+	const [booking, setBooking] = useState(false);
+	const [passengerName, setPassengerName] = useState("");
+	const [passengerMobile, setPassengerMobile] = useState("");
 	const schedule: any = appStore.tourSchedules.tourSchedules.find((s: any) => s.id === route.params?.id);
 
 	const onEditPress = () => {
@@ -56,6 +61,88 @@ const TourScheduleView = (): React.ReactElement => {
 			console.log(err);
 			setDeleting(false);
 			Alert.alert("Could not delete schedule", "Please check your connection and try again.");
+		}
+	};
+
+	const changeStatus = async (nextStatus: string) => {
+		setChangingStatus(true);
+		try {
+			await axios.put("https://routes.lk:7007/tourSchedules/" + schedule.id + "/status", { status: nextStatus }, {
+				headers: { "Accept": "application/json", "token": appStore.user.accessToken },
+			});
+			appStore.tourSchedules.setTourScheduleStatus(schedule.id, nextStatus);
+		} catch (err) {
+			console.log(err);
+			Alert.alert("Could not change status", "Please check your connection and try again.");
+		} finally {
+			setChangingStatus(false);
+		}
+	};
+
+	const onAdvanceStatusPress = () => {
+		const next = getNextScheduleStatus(schedule.status);
+		if (!next) return;
+		Alert.alert(
+			`Move to ${next.label}?`,
+			`${next.description}. The schedule will move from ${getScheduleStatus(schedule.status).label} to ${next.label}.`,
+			[
+				{ text: "Cancel", style: "cancel" },
+				{ text: `Move to ${next.label}`, onPress: () => changeStatus(next.key) },
+			]
+		);
+	};
+
+	const onCancelTourPress = () => {
+		Alert.alert(
+			"Cancel this tour?",
+			"The schedule will be marked as Cancelled and can no longer move forward. This can't be undone.",
+			[
+				{ text: "Keep tour", style: "cancel" },
+				{ text: "Cancel tour", style: "destructive", onPress: () => changeStatus(CANCELLED_STATUS.key) },
+			]
+		);
+	};
+
+	const onAddBookingPress = () => {
+		setPassengerName("");
+		setPassengerMobile("");
+		setBookingOpen(true);
+	};
+
+	const submitBooking = async () => {
+		const mobileNumber = passengerMobile.trim();
+		if (!mobileNumber) {
+			Alert.alert("Mobile number needed", "Enter the passenger's mobile number.");
+			return;
+		}
+		setBooking(true);
+		try {
+			const response = await axios.post("https://routes.lk:7007/tourSchedules/" + schedule.id + "/bookings",
+				{ mobileNumber, name: passengerName.trim() },
+				{ headers: { "Accept": "application/json", "token": appStore.user.accessToken } });
+			const previousStatus = schedule.status;
+			const newStatus = response.data?.status;
+			if (newStatus) {
+				appStore.tourSchedules.setTourScheduleStatus(schedule.id, newStatus);
+			}
+			setBookingOpen(false);
+			const count = response.data?.bookingsCount;
+			if (typeof count === "number") {
+				appStore.tourSchedules.setTourScheduleBookedSeats(schedule.id, count);
+			}
+			const movedToPayments = newStatus === "Payments" && getScheduleStatus(previousStatus).key !== "Payments";
+			Alert.alert(
+				"Seat booked",
+				(count ? `${count} ${count === 1 ? "seat is" : "seats are"} now booked.` : "The booking was saved.") +
+				(movedToPayments ? " Minimum seats reached, so the schedule moved to Payments." : "")
+			);
+		} catch (err: any) {
+			console.log(err);
+			// The server explains refusals (fully booked, already booked, not taking bookings).
+			const message = err?.response?.data?.message || "Please check your connection and try again.";
+			Alert.alert("Could not book", message);
+		} finally {
+			setBooking(false);
 		}
 	};
 
@@ -88,11 +175,23 @@ const TourScheduleView = (): React.ReactElement => {
 	const totalPrice = Number(schedule.price) || 0;
 	const minSeats = Number(schedule.minimumSeats) || 0;
 	const maxSeats = Number(schedule.maximumSeats) || 0;
+	const bookedSeats = Number(schedule.bookedSeats) || 0;
+	const seatsToMinimum = Math.max(minSeats - bookedSeats, 0);
+	const bookedFraction = maxSeats > 0 ? Math.min(bookedSeats / maxSeats, 1) : 0;
+	const minimumMarker = maxSeats > 0 && minSeats > 0 && minSeats < maxSeats ? minSeats / maxSeats : null;
+	const isFull = maxSeats > 0 && bookedSeats >= maxSeats;
 
 	const comfortClass: string = schedule.comfortClass || "";
 	const classStyle = comfortClass ? getComfortClassStyle(comfortClass) : null;
 	const classInfo = routeBusTypes.find(t => t.name === comfortClass);
 	const tags: string[] = (schedule.tags || []).slice();
+	const status = getScheduleStatus(schedule.status);
+	const statusIndex = SCHEDULE_STATUSES.findIndex(st => st.key === status.key);
+	const nextStatus = getNextScheduleStatus(schedule.status);
+	const isCancelled = status.key === CANCELLED_STATUS.key;
+	const isCompleted = status.key === "Completed";
+	const showCancel = canCancelSchedule(schedule.status);
+	const showBooking = canBookSchedule(schedule.status);
 
 	return (
 		<View style={styles.screen}>
@@ -109,6 +208,97 @@ const TourScheduleView = (): React.ReactElement => {
 					<View style={[styles.heroBadge, { backgroundColor: classStyle.bg, borderColor: classStyle.border }]}>
 						<MaterialIcons name={classStyle.icon} size={14} color={classStyle.fg} />
 						<Text style={[styles.heroBadgeText, { color: classStyle.fg }]}>{comfortClass}</Text>
+					</View>
+				)}
+			</View>
+
+			{/* Status */}
+			<View style={styles.card}>
+				<View style={styles.statusHeader}>
+					<View style={[styles.statusIcon, { backgroundColor: status.bg, borderColor: status.border }]}>
+						<MaterialIcons name={status.icon} size={20} color={status.fg} />
+					</View>
+					<View style={{ flex: 1 }}>
+						<Text style={styles.smallLabel}>Status</Text>
+						<Text style={[styles.statusTitle, { color: status.fg }]}>{status.label}</Text>
+						<Text style={styles.statusDescription}>{status.description}</Text>
+					</View>
+				</View>
+
+				{isCancelled ? (
+					<View style={[styles.cancelledBanner, { backgroundColor: status.bg, borderColor: status.border }]}>
+						<MaterialIcons name="block" size={16} color={status.fg} />
+						<Text style={[styles.cancelledBannerText, { color: status.fg }]}>This tour was cancelled and will not run.</Text>
+					</View>
+				) : (
+					<View style={styles.stepper} accessible accessibilityLabel={`Status ${status.label}, step ${statusIndex + 1} of ${SCHEDULE_STATUSES.length}`}>
+						{SCHEDULE_STATUSES.map((step, index) => {
+							const done = index < statusIndex;
+							const current = index === statusIndex;
+							const reached = done || current;
+							return (
+								<View key={step.key} style={styles.step}>
+									<View style={styles.stepTrack}>
+										<View style={[styles.stepLine, index === 0 && styles.stepLineHidden, reached && { backgroundColor: status.fg }]} />
+										<View style={[
+											styles.stepDot,
+											reached && { backgroundColor: status.fg, borderColor: status.fg },
+											current && styles.stepDotCurrent,
+										]}>
+											{done && <MaterialIcons name="check" size={10} color="#FFFFFF" />}
+										</View>
+										<View style={[styles.stepLine, index === SCHEDULE_STATUSES.length - 1 && styles.stepLineHidden, done && { backgroundColor: status.fg }]} />
+									</View>
+									<Text
+										style={[styles.stepLabel, current && { color: status.fg, fontWeight: "800" }]}
+										numberOfLines={1}
+										adjustsFontSizeToFit
+										minimumFontScale={0.8}>
+										{step.label}
+									</Text>
+								</View>
+							);
+						})}
+					</View>
+				)}
+
+				{nextStatus && (
+					<TouchableOpacity
+						style={[styles.advanceButton, { backgroundColor: nextStatus.bg, borderColor: nextStatus.border }, changingStatus && { opacity: 0.6 }]}
+						onPress={onAdvanceStatusPress}
+						disabled={changingStatus || deleting}
+						activeOpacity={0.8}
+						accessibilityRole="button"
+						accessibilityLabel={`Move to ${nextStatus.label}`}>
+						{changingStatus ? (
+							<ActivityIndicator size="small" color={nextStatus.fg} />
+						) : (
+							<>
+								<MaterialIcons name={nextStatus.icon} size={18} color={nextStatus.fg} />
+								<Text style={[styles.advanceButtonText, { color: nextStatus.fg }]}>Move to {nextStatus.label}</Text>
+								<MaterialIcons name="arrow-forward" size={18} color={nextStatus.fg} />
+							</>
+						)}
+					</TouchableOpacity>
+				)}
+
+				{showCancel && (
+					<TouchableOpacity
+						style={styles.cancelTourButton}
+						onPress={onCancelTourPress}
+						disabled={changingStatus || deleting}
+						activeOpacity={0.7}
+						accessibilityRole="button"
+						accessibilityLabel="Cancel tour">
+						<MaterialIcons name="cancel" size={16} color="#B91C1C" />
+						<Text style={styles.cancelTourText}>Cancel tour</Text>
+					</TouchableOpacity>
+				)}
+
+				{isCompleted && (
+					<View style={styles.completeNote}>
+						<MaterialIcons name="check-circle" size={16} color="#047857" />
+						<Text style={styles.completeNoteText}>This tour is complete.</Text>
 					</View>
 				)}
 			</View>
@@ -207,6 +397,53 @@ const TourScheduleView = (): React.ReactElement => {
 						</View>
 					</View>
 				</View>
+				{/* Booked seats against the minimum and maximum */}
+				<View style={styles.bookedBlock}>
+					<View style={styles.bookedHeader}>
+						<Text style={styles.smallLabel}>Booked seats</Text>
+						<Text style={styles.bookedCount}>
+							{bookedSeats}
+							{maxSeats > 0 && <Text style={styles.bookedOf}> / {maxSeats}</Text>}
+						</Text>
+					</View>
+					{maxSeats > 0 && (
+						<View
+							style={styles.bookedTrack}
+							accessible
+							accessibilityLabel={`${bookedSeats} of ${maxSeats} seats booked`}>
+							<View style={[
+								styles.bookedFill,
+								{ width: `${bookedFraction * 100}%` },
+								minSeats > 0 && bookedSeats >= minSeats && { backgroundColor: "#047857" },
+							]} />
+							{minimumMarker !== null && (
+								<View style={[styles.minimumMarker, { left: `${minimumMarker * 100}%` }]} />
+							)}
+						</View>
+					)}
+					<Text style={styles.bookedNote}>
+						{isFull
+							? "Fully booked"
+							: minSeats > 0 && seatsToMinimum > 0
+								? `${seatsToMinimum} more ${seatsToMinimum === 1 ? "seat" : "seats"} to reach the minimum of ${minSeats}`
+								: minSeats > 0
+									? "Minimum seats reached"
+									: bookedSeats === 0 ? "No bookings yet" : `${bookedSeats} ${bookedSeats === 1 ? "seat" : "seats"} booked`}
+					</Text>
+				</View>
+
+				{showBooking && (
+					<TouchableOpacity
+						style={styles.bookButton}
+						onPress={onAddBookingPress}
+						disabled={deleting || changingStatus}
+						activeOpacity={0.85}
+						accessibilityRole="button"
+						accessibilityLabel="Add booking">
+						<MaterialIcons name="person-add-alt-1" size={18} color={PRIMARY} />
+						<Text style={styles.bookButtonText}>Add Booking</Text>
+					</TouchableOpacity>
+				)}
 			</View>
 
 			{/* Tags and remarks */}
@@ -262,6 +499,57 @@ const TourScheduleView = (): React.ReactElement => {
 				<Text style={styles.editButtonText}>Edit Schedule</Text>
 			</TouchableOpacity>
 		</View>
+
+		<Modal visible={bookingOpen} transparent animationType="slide" onRequestClose={() => !booking && setBookingOpen(false)}>
+			<KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+				<View style={styles.modalSheet}>
+					<Text style={styles.modalTitle}>Add Booking</Text>
+					<Text style={styles.modalSubtitle}>Books one seat for this passenger.</Text>
+
+					<Text style={styles.inputLabel}>Mobile number</Text>
+					<TextInput
+						style={styles.input}
+						value={passengerMobile}
+						onChangeText={setPassengerMobile}
+						placeholder="07XXXXXXXX"
+						keyboardType="phone-pad"
+						autoFocus
+						editable={!booking}
+					/>
+
+					<Text style={styles.inputLabel}>Name (optional)</Text>
+					<TextInput
+						style={styles.input}
+						value={passengerName}
+						onChangeText={setPassengerName}
+						placeholder="Passenger name"
+						autoCapitalize="words"
+						editable={!booking}
+					/>
+
+					<View style={styles.modalActions}>
+						<TouchableOpacity
+							style={styles.modalCancelButton}
+							onPress={() => setBookingOpen(false)}
+							disabled={booking}
+							accessibilityRole="button">
+							<Text style={styles.modalCancelText}>Cancel</Text>
+						</TouchableOpacity>
+						<TouchableOpacity
+							style={[styles.modalConfirmButton, booking && { opacity: 0.6 }]}
+							onPress={submitBooking}
+							disabled={booking}
+							accessibilityRole="button">
+							{booking ? (
+								<ActivityIndicator size="small" color="#FFFFFF" />
+							) : (
+								<Text style={styles.modalConfirmText}>Book Seat</Text>
+							)}
+						</TouchableOpacity>
+					</View>
+				</View>
+			</KeyboardAvoidingView>
+		</Modal>
 		</View>
 	);
 };
@@ -316,6 +604,132 @@ const styles = StyleSheet.create({
 		shadowOpacity: 0.05,
 		shadowRadius: 8,
 		elevation: 2,
+	},
+	statusHeader: {
+		flexDirection: "row",
+		alignItems: "center",
+	},
+	statusIcon: {
+		width: 40,
+		height: 40,
+		borderRadius: 20,
+		borderWidth: 1,
+		alignItems: "center",
+		justifyContent: "center",
+		marginRight: 12,
+	},
+	statusTitle: {
+		fontSize: 17,
+		fontWeight: "800",
+		marginTop: 1,
+	},
+	statusDescription: {
+		fontSize: 12,
+		color: "#6B7280",
+		marginTop: 2,
+	},
+	cancelledBanner: {
+		flexDirection: "row",
+		alignItems: "center",
+		borderWidth: 1,
+		borderRadius: 12,
+		paddingHorizontal: 12,
+		paddingVertical: 10,
+		marginTop: 14,
+	},
+	cancelledBannerText: {
+		fontSize: 13,
+		fontWeight: "700",
+		marginLeft: 6,
+		flex: 1,
+	},
+	cancelTourButton: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+		alignSelf: "center",
+		paddingVertical: 10,
+		paddingHorizontal: 16,
+		marginTop: 6,
+	},
+	cancelTourText: {
+		fontSize: 14,
+		fontWeight: "700",
+		color: "#B91C1C",
+		marginLeft: 6,
+	},
+	stepper: {
+		flexDirection: "row",
+		marginTop: 16,
+	},
+	step: {
+		flex: 1,
+		alignItems: "center",
+	},
+	stepTrack: {
+		flexDirection: "row",
+		alignItems: "center",
+		alignSelf: "stretch",
+	},
+	stepLine: {
+		flex: 1,
+		height: 2,
+		backgroundColor: "#E5E7EB",
+	},
+	stepLineHidden: {
+		backgroundColor: "transparent",
+	},
+	stepDot: {
+		width: 16,
+		height: 16,
+		borderRadius: 8,
+		borderWidth: 2,
+		borderColor: "#D1D5DB",
+		backgroundColor: "#FFFFFF",
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	stepDotCurrent: {
+		width: 20,
+		height: 20,
+		borderRadius: 10,
+		borderWidth: 4,
+		backgroundColor: "#FFFFFF",
+	},
+	stepLabel: {
+		fontSize: 10,
+		fontWeight: "600",
+		color: "#9CA3AF",
+		marginTop: 6,
+	},
+	advanceButton: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+		minHeight: 46,
+		borderRadius: 12,
+		borderWidth: 1,
+		marginTop: 16,
+	},
+	advanceButtonText: {
+		fontSize: 15,
+		fontWeight: "800",
+		marginHorizontal: 8,
+	},
+	completeNote: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+		marginTop: 16,
+		paddingVertical: 10,
+		borderRadius: 12,
+		backgroundColor: "#ECFDF5",
+	},
+	completeNoteText: {
+		fontSize: 13,
+		fontWeight: "700",
+		color: "#047857",
+		marginLeft: 6,
 	},
 	dateTitle: {
 		fontSize: 20,
@@ -501,6 +915,143 @@ const styles = StyleSheet.create({
 		fontSize: 14,
 		color: "#374151",
 		lineHeight: 20,
+	},
+	bookedBlock: {
+		marginTop: 14,
+		paddingTop: 14,
+		borderTopWidth: 1,
+		borderTopColor: "#EEF0F5",
+	},
+	bookedHeader: {
+		flexDirection: "row",
+		alignItems: "baseline",
+		justifyContent: "space-between",
+		marginBottom: 8,
+	},
+	bookedCount: {
+		fontSize: 22,
+		fontWeight: "800",
+		color: "#111827",
+	},
+	bookedOf: {
+		fontSize: 15,
+		fontWeight: "700",
+		color: "#9CA3AF",
+	},
+	bookedTrack: {
+		height: 10,
+		borderRadius: 5,
+		backgroundColor: "#EEF2FF",
+		overflow: "visible",
+	},
+	bookedFill: {
+		height: 10,
+		borderRadius: 5,
+		backgroundColor: PRIMARY,
+	},
+	minimumMarker: {
+		position: "absolute",
+		top: -3,
+		width: 2,
+		height: 16,
+		marginLeft: -1,
+		borderRadius: 1,
+		backgroundColor: "#B45309",
+	},
+	bookedNote: {
+		fontSize: 13,
+		fontWeight: "600",
+		color: "#6B7280",
+		marginTop: 8,
+	},
+	bookButton: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+		minHeight: 46,
+		borderRadius: 12,
+		borderWidth: 1,
+		borderColor: "#C7D2FE",
+		backgroundColor: "#EEF2FF",
+		marginTop: 14,
+	},
+	bookButtonText: {
+		color: PRIMARY,
+		fontSize: 15,
+		fontWeight: "800",
+		marginLeft: 8,
+	},
+	modalBackdrop: {
+		flex: 1,
+		justifyContent: "flex-end",
+		backgroundColor: "rgba(17,24,39,0.45)",
+	},
+	modalSheet: {
+		backgroundColor: "#FFFFFF",
+		borderTopLeftRadius: 20,
+		borderTopRightRadius: 20,
+		padding: 20,
+		paddingBottom: 32,
+	},
+	modalTitle: {
+		fontSize: 18,
+		fontWeight: "800",
+		color: "#111827",
+	},
+	modalSubtitle: {
+		fontSize: 13,
+		color: "#6B7280",
+		marginTop: 4,
+		marginBottom: 12,
+	},
+	inputLabel: {
+		fontSize: 12,
+		fontWeight: "700",
+		color: "#6B7280",
+		marginTop: 10,
+		marginBottom: 6,
+	},
+	input: {
+		borderWidth: 1,
+		borderColor: "#E5E7EB",
+		borderRadius: 12,
+		paddingHorizontal: 14,
+		paddingVertical: 12,
+		fontSize: 16,
+		color: "#111827",
+		backgroundColor: "#F9FAFB",
+	},
+	modalActions: {
+		flexDirection: "row",
+		marginTop: 20,
+	},
+	modalCancelButton: {
+		minHeight: 48,
+		paddingHorizontal: 20,
+		borderRadius: 12,
+		borderWidth: 1,
+		borderColor: "#E5E7EB",
+		alignItems: "center",
+		justifyContent: "center",
+		marginRight: 10,
+	},
+	modalCancelText: {
+		fontSize: 15,
+		fontWeight: "700",
+		color: "#374151",
+	},
+	modalConfirmButton: {
+		flex: 1,
+		minHeight: 48,
+		borderRadius: 12,
+		backgroundColor: PRIMARY,
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	modalConfirmText: {
+		fontSize: 16,
+		fontWeight: "700",
+		color: "#FFFFFF",
 	},
 	footer: {
 		flexDirection: "row",
