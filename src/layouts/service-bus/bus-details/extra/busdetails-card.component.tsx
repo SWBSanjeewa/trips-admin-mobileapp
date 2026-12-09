@@ -7,6 +7,8 @@ import { useStore } from "mobx-store-provider";
 import { Passenger,Owner } from "./data";
 
 import { CachedImage } from '@georstat/react-native-image-cache';
+import { Image as ExpoImage } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 
 import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
 
@@ -86,12 +88,25 @@ export const BusDetailsCard = React.forwardRef(({navigation},refStandard) => {
 
 	
 
+	// First stop of a journey, used to centre maps; buses without stops fall back to the other journey.
+	const journeyStart = () => appStore.bus.journey.stoppings[0] || appStore.bus.returnJourney.stoppings[0];
+	const returnJourneyStart = () => appStore.bus.returnJourney.stoppings[0] || appStore.bus.journey.stoppings[0];
+	const mapParams = (stop: any) => ({ id: appStore.bus.id, latitude: stop?.latitude, longitude: stop?.longitude });
+
 	const onJourneyLivePressed = async () => {	
-		navigation && navigation.navigate("BusLive", { id: appStore.bus.id ,latitude: appStore.bus.journey.stoppings[0].latitude,  longitude: appStore.bus.journey.stoppings[0].longitude, live: true});
+		if (!appStore.bus.journey.stoppings[0]) {
+			Alert.alert("No stops yet", "Add stops to the journey before going live.");
+			return;
+		}
+		navigation && navigation.navigate("BusLive", { ...mapParams(appStore.bus.journey.stoppings[0]), live: true });
 	};
 
 	const onReturnJourneyLivePressed = async () => {	
-		navigation && navigation.navigate("BusLive", { id: appStore.bus.id ,latitude: appStore.bus.returnJourney.stoppings[0].latitude,  longitude: appStore.bus.returnJourney.stoppings[0].longitude, live: true});
+		if (!appStore.bus.returnJourney.stoppings[0]) {
+			Alert.alert("No stops yet", "Add stops to the return journey before going live.");
+			return;
+		}
+		navigation && navigation.navigate("BusLive", { ...mapParams(appStore.bus.returnJourney.stoppings[0]), live: true });
 	};
 
 	const onImagePressed = (): void => {
@@ -257,7 +272,7 @@ export const BusDetailsCard = React.forwardRef(({navigation},refStandard) => {
 		  };
 		  try {
 			console.log("Calling delete rest..."+route.params.id); 
-			const response: AxiosResponse = await client.delete(`/buses/`+route.params.id );
+			const response: AxiosResponse = await client.delete(`/buses/`+route.params.id, config);
 			console.log(response.status);
 			console.log(response.data.json); 
 			console.log("Submitting..."); 
@@ -265,6 +280,7 @@ export const BusDetailsCard = React.forwardRef(({navigation},refStandard) => {
 			navigation && navigation.navigate("BusHome", {reload: true});
 		  } catch(err) {
 			console.log(err);
+			Alert.alert("Could not delete bus", "Please check your connection and try again.");
 		  }  
 		
 	};
@@ -285,281 +301,863 @@ export const BusDetailsCard = React.forwardRef(({navigation},refStandard) => {
 	
 
 	if (loading) {
-		return <ActivityIndicator />;
+		return (
+			<View style={styles.loadingBox}>
+				<ActivityIndicator size="large" color={PRIMARY} />
+				<RNText style={styles.loadingText}>Loading bus…</RNText>
+			</View>
+		);
 	}
 
+	const bus = appStore.bus;
+	const photos: string[] = (bus.photos || []).filter((url: string) => !!url);
+	const photo = photos[imageIndex] || photos[0];
+	const routeColor = getRouteColor(bus.routeType) || PRIMARY;
+	const serviceColor = bus.transportServiceThemeColor || "#142169";
+	const stoppings: any[] = bus.stoppings || [];
+	const passengerCount = (bus.passengers || []).length;
+	const driverCount = (bus.drivers || []).length;
+
+	const renderJourney = (
+		title: string,
+		journey: any,
+		endPlace: string,
+		endTime: string,
+		onLivePress: () => void,
+		onStopsPress: () => void,
+	) => {
+		const start = journey.stoppings[0];
+		const stopCount = journey.stoppings.length;
+		const days = parseRunningDays(journey.runningDays);
+		return (
+			<View style={styles.card}>
+				<View style={styles.cardHeader}>
+					<View style={styles.cardHeaderIcon}>
+						<MaterialIcons name={title === "Journey" ? "east" : "west"} size={18} color={PRIMARY} />
+					</View>
+					<RNText style={styles.cardTitle}>{title}</RNText>
+					{journey.live ? (
+						<View style={styles.livePill} accessibilityLabel={`${title} is live`}>
+							<View style={styles.liveDot} />
+							<RNText style={styles.livePillText}>LIVE</RNText>
+						</View>
+					) : (
+						<TouchableOpacity
+							style={styles.goLiveButton}
+							onPress={onLivePress}
+							activeOpacity={0.85}
+							accessibilityRole="button"
+							accessibilityLabel={`Go live on ${title}`}>
+							<MaterialIcons name="sensors" size={16} color="#FFFFFF" />
+							<RNText style={styles.goLiveText}>Go Live</RNText>
+						</TouchableOpacity>
+					)}
+				</View>
+
+				{start ? (
+					<View style={styles.timeline}>
+						<View style={styles.timelineRow}>
+							<View style={styles.timelineRail}>
+								<View style={[styles.timelineDot, { backgroundColor: "#059669" }]} />
+								<View style={styles.timelineLine} />
+							</View>
+							<View style={styles.timelineBody}>
+								<RNText style={[styles.timelineLabel, { color: "#059669" }]}>START</RNText>
+								<RNText style={styles.timelinePlace} numberOfLines={2}>{start.place}</RNText>
+							</View>
+							{!!start.time && (
+								<View style={styles.timeChip}>
+									<MaterialIcons name="schedule" size={13} color="#0E7490" />
+									<RNText style={styles.timeChipText}>{start.time}</RNText>
+								</View>
+							)}
+						</View>
+						{stopCount > 2 && (
+							<View style={styles.timelineRow}>
+								<View style={styles.timelineRail}>
+									<View style={styles.timelineLineFull} />
+								</View>
+								<RNText style={styles.timelineMiddle}>{stopCount - 2} {stopCount - 2 === 1 ? "stop" : "stops"} in between</RNText>
+							</View>
+						)}
+						<View style={styles.timelineRow}>
+							<View style={styles.timelineRail}>
+								<View style={styles.timelineLineTop} />
+								<View style={[styles.timelineDot, { backgroundColor: "#DC2626" }]} />
+							</View>
+							<View style={styles.timelineBody}>
+								<RNText style={[styles.timelineLabel, { color: "#DC2626" }]}>END</RNText>
+								<RNText style={styles.timelinePlace} numberOfLines={2}>{endPlace || "—"}</RNText>
+							</View>
+							{!!endTime && (
+								<View style={styles.timeChip}>
+									<MaterialIcons name="schedule" size={13} color="#0E7490" />
+									<RNText style={styles.timeChipText}>{endTime}</RNText>
+								</View>
+							)}
+						</View>
+					</View>
+				) : (
+					<RNText style={styles.mutedText}>No stops added yet.</RNText>
+				)}
+
+				<RNText style={styles.smallLabel}>Running days</RNText>
+				<View style={styles.daysRow} accessible accessibilityLabel={`Runs on ${WEEKDAYS.filter((_, i) => days.includes(i + 1)).join(", ") || "no days"}`}>
+					{WEEKDAYS.map((day, i) => {
+						const active = days.includes(i + 1);
+						return (
+							<View key={day} style={[styles.dayChip, active && styles.dayChipActive]}>
+								<RNText style={[styles.dayChipText, active && styles.dayChipTextActive]}>{day}</RNText>
+							</View>
+						);
+					})}
+				</View>
+
+				<TouchableOpacity style={styles.linkRow} onPress={onStopsPress} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`${title} stops`}>
+					<MaterialIcons name="place" size={18} color={PRIMARY} />
+					<RNText style={styles.linkRowText}>Stops</RNText>
+					<RNText style={styles.linkRowCount}>{stopCount}</RNText>
+					<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+				</TouchableOpacity>
+			</View>
+		);
+	};
+
 	return (
-		<SafeAreaLayout style={{ flex: 1}} insets="bottom">
-		<ScrollView style={{ flex: 1}}>
-		<Card style={styles.itemPhotos}>
-			<View style={{padding: 5,flexDirection: "row", justifyContent: "flex-end"}}>
-				<Button size="small" style={{ backgroundColor: getRouteColor(appStore.bus.routeType) ,borderColor: getRouteColor(appStore.bus.routeType)}} >{appStore.bus?.routeType}</Button>
-			</View>
-			<TouchableOpacity onPress={onImagePressed}>
-				<CachedImage			
-					resizeMode="cover"
-					source={appStore.bus.photos[imageIndex]}
-					style={styles.itemHeader}/>
+		<SafeAreaLayout style={styles.screen} insets="bottom">
+		<ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+
+			{/* Photo, tap to see the next one */}
+			<TouchableOpacity
+				style={styles.hero}
+				onPress={onImagePressed}
+				activeOpacity={photos.length > 1 ? 0.9 : 1}
+				disabled={photos.length < 2}
+				accessibilityRole="imagebutton"
+				accessibilityLabel={photos.length > 1 ? `Photo ${imageIndex + 1} of ${photos.length}, tap for next` : "Bus photo"}>
+				{photo ? (
+					<ExpoImage contentFit="cover" source={photo} style={styles.heroImage} transition={200} />
+				) : (
+					<View style={[styles.heroImage, styles.heroPlaceholder]}>
+						<MaterialIcons name="directions-bus" size={64} color="#A5B4FC" />
+					</View>
+				)}
+				<LinearGradient colors={["transparent", "rgba(17,24,39,0.85)"]} style={styles.heroGradient} pointerEvents="none" />
+
+				{!!bus.routeType && (
+					<View style={styles.routeTypeBadge} pointerEvents="none">
+						<View style={[styles.routeTypeDot, { backgroundColor: routeColor }]} />
+						<RNText style={styles.routeTypeText}>{bus.routeType}</RNText>
+					</View>
+				)}
+
+				<View style={styles.heroBottom} pointerEvents="none">
+					<RNText style={styles.heroTitle} numberOfLines={2}>{bus.title || "Untitled bus"}</RNText>
+					{!!bus.registrationNumber && (
+						<View style={styles.plate}>
+							<RNText style={styles.plateText}>{bus.registrationNumber}</RNText>
+						</View>
+					)}
+				</View>
+
+				{photos.length > 1 && (
+					<View style={styles.photoDots} pointerEvents="none">
+						{photos.map((_, i) => (
+							<View key={"dot_" + i} style={[styles.photoDot, i === imageIndex && styles.photoDotActive]} />
+						))}
+					</View>
+				)}
 			</TouchableOpacity>
-			<View style={{padding: 5,flexDirection: "row", justifyContent: "space-between"}}>
-				<Button appearance='ghost'  size="small"  style={{ borderColor:"#142169", borderWidth: 2}} >{appStore.bus.registrationNumber}</Button>
-				<Button size="small" style={{ backgroundColor: appStore.bus.transportServiceThemeColor,borderColor: appStore.bus.transportServiceThemeColor}} >{appStore.bus.transportServiceName}</Button>		
-			</View>
-			</Card>
-		<Card style={styles.item}>
-			<Text category="h5">{appStore.bus.title}</Text>			
-			<View style={{flexDirection: "row"}}>
-				<Text>
-			{appStore.bus.stoppings.map(function(stopping, index){	
-				if(index==0 ){
-					return <Text style={{ color: "grey"}}>{stopping.place}</Text>	
-				}else{
-					return <Text style={{ color: "grey"}}>- {stopping.place}</Text>	
-				}							
-			})}	
-				</Text>
-			</View>
-		</Card>
 
-		<Card style={styles.item}>
-			<View style={{flex: 1, flexDirection: "row", justifyContent: "space-between"}}>
-				<Text style={{ flex: 1 , margin: 5}} category="h6">Journey</Text>
-				<View>
-					{!appStore.bus.journey.live && 
-					<TouchableOpacity  onPress={onJourneyLivePressed}>
-						<Image source={require("./../../../../assets/images/routeslk/go_live_stopped.png")} />
+			{/* Overview */}
+			<View style={styles.card}>
+				<View style={styles.chipRow}>
+					{!!bus.transportServiceName && (
+						<View style={[styles.serviceChip, { backgroundColor: serviceColor + "14", borderColor: serviceColor + "55" }]}>
+							<View style={[styles.serviceDot, { backgroundColor: serviceColor }]} />
+							<RNText style={[styles.serviceChipText, { color: serviceColor }]} numberOfLines={1}>{bus.transportServiceName}</RNText>
+						</View>
+					)}
+					{!!bus.vehicleType && (
+						<View style={styles.vehicleChip}>
+							<MaterialIcons name="airport-shuttle" size={13} color="#0E7490" />
+							<RNText style={styles.vehicleChipText}>{bus.vehicleType}</RNText>
+						</View>
+					)}
+					{!!bus.noOfSeats && (
+						<View style={styles.seatsChip}>
+							<MaterialIcons name="event-seat" size={13} color="#047857" />
+							<RNText style={styles.seatsChipText}>{bus.noOfSeats} seats</RNText>
+						</View>
+					)}
+				</View>
+
+				{stoppings.length > 0 && (
+					<View style={styles.routeRow}>
+						<MaterialIcons name="route" size={16} color={PRIMARY} style={{ marginTop: 2 }} />
+						<RNText style={styles.routeText}>
+							{stoppings.map((stopping, i) => (
+								<RNText key={"stop_" + i}>
+									{i > 0 && <RNText style={styles.routeArrow}>  →  </RNText>}
+									<RNText style={i === 0 || i === stoppings.length - 1 ? styles.routeEndpoint : undefined}>
+										{stopping.place}
+									</RNText>
+								</RNText>
+							))}
+						</RNText>
+					</View>
+				)}
+
+				{!!bus.description && <RNText style={styles.description}>{bus.description}</RNText>}
+			</View>
+
+			{renderJourney("Journey", bus.journey, journeyEndLocation, journeyEndTime, onJourneyLivePressed,
+				() => navigation.navigate("BusJourneyStoppings", mapParams(journeyStart())))}
+
+			{renderJourney("Return Journey", bus.returnJourney, returnJourneyEndLocation, returnJourneyEndTime, onReturnJourneyLivePressed,
+				() => navigation.navigate("BusReturnJourneyStoppings", mapParams(returnJourneyStart())))}
+
+			{/* People */}
+			<View style={styles.card}>
+				<TouchableOpacity
+					style={styles.peopleRow}
+					onPress={() => navigation.navigate("BusPassengers", { ...mapParams(journeyStart()), readOnly: true })}
+					activeOpacity={0.8}
+					accessibilityRole="button"
+					accessibilityLabel={`Passengers, ${passengerCount}`}>
+					<View style={[styles.peopleIcon, { backgroundColor: "#EEF2FF" }]}>
+						<MaterialIcons name="groups" size={20} color={PRIMARY} />
+					</View>
+					<View style={{ flex: 1 }}>
+						<RNText style={styles.peopleTitle}>Passengers</RNText>
+						<RNText style={styles.peopleSubtitle}>{passengerCount === 0 ? "None yet" : `${passengerCount} registered`}</RNText>
+					</View>
+					<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+				</TouchableOpacity>
+				<View style={styles.peopleDivider} />
+				<TouchableOpacity
+					style={styles.peopleRow}
+					onPress={() => navigation.navigate("BusDriversList", { ...mapParams(journeyStart()), readOnly: true })}
+					activeOpacity={0.8}
+					accessibilityRole="button"
+					accessibilityLabel={`Drivers, ${driverCount}`}>
+					<View style={[styles.peopleIcon, { backgroundColor: "#FEF3C7" }]}>
+						<MaterialIcons name="badge" size={20} color="#B45309" />
+					</View>
+					<View style={{ flex: 1 }}>
+						<RNText style={styles.peopleTitle}>Drivers</RNText>
+						<RNText style={styles.peopleSubtitle}>{driverCount === 0 ? "None yet" : `${driverCount} assigned`}</RNText>
+					</View>
+					<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+				</TouchableOpacity>
+			</View>
+
+			{/* Actions sheet, opened from the ⋮ menu */}
+			<RBSheet draggable dragOnContent key="busActions" ref={refStandard} height={230}
+				customStyles={{ container: styles.sheet }}>
+				<View style={styles.sheetBody}>
+					<RNText style={styles.sheetTitle}>Actions</RNText>
+					<TouchableOpacity onPress={onEditPress} style={styles.sheetRow} activeOpacity={0.8} accessibilityRole="button">
+						<View style={[styles.sheetIcon, { backgroundColor: "#EEF2FF" }]}>
+							<MaterialIcons name="edit" size={18} color={PRIMARY} />
+						</View>
+						<RNText style={styles.sheetRowText}>Edit bus</RNText>
+						<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
 					</TouchableOpacity>
-					}
-					{appStore.bus.journey.live && 
-					<Image source={require("./../../../../assets/images/routeslk/go_live_started.png")}/>
-					}
+					<TouchableOpacity onPress={onDeletePress} style={styles.sheetRow} activeOpacity={0.8} accessibilityRole="button">
+						<View style={[styles.sheetIcon, { backgroundColor: "#FEF2F2" }]}>
+							<MaterialIcons name="delete-outline" size={18} color="#DC2626" />
+						</View>
+						<RNText style={[styles.sheetRowText, { color: "#DC2626" }]}>Delete bus</RNText>
+						<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+					</TouchableOpacity>
 				</View>
-			</View>
-			
-			
-			<View style={{flex: 1, flexDirection: "row", justifyContent: "space-between"}}>
-				<View style={{flex: 1, flexDirection: "row", justifyContent: "flex-start"}}>
-					<EvilIcons style={{ marginTop: 5}} name="location" size={30} color="green" />
-					<Text style={{  marginTop: 5,color: 'green'}} >START</Text>
-				</View>
-				<Text style={{ flex: 1 , margin: 5}} >{appStore.bus.journey.stoppings[0]?.place}</Text>
-				<Text style={{ flex: 1 , margin: 5}} >{appStore.bus.journey.stoppings[0]?.time}</Text>
-			</View>
-			<View style={{flex: 1 ,flexDirection: "row", justifyContent: "space-between"}}>
-				<View style={{flex: 1, flexDirection: "row", justifyContent: "flex-start"}}>
-					<EvilIcons style={{  marginTop: 5}} name="location" size={30} color="red" />
-					<Text style={{  marginTop: 5,color: 'red'}} >END</Text>
-				</View>
-				<Text style={{ flex: 1 , margin: 5}}>{journeyEndLocation}</Text>
-				<Text style={{ flex: 1 , margin: 5}}>{journeyEndTime}</Text>
-			</View>
-			<View style={{ borderWidth: 1 , borderColor: "#eee" }}>
-				<Text style={{ flex: 1 , margin: 5 }}>Running Days</Text>
-				<DayPicker
-							weekdays={
-								appStore.bus.journey.runningDays.split(',').map(function(item) {
-									return parseInt(item, 10);
-							})}
-							setWeekdays={setJourneyWeekdays}
-							activeColor='#142169'
-							textColor='white'
-							inactiveColor='grey'
-							wrapperStyles={{ marginTop: 0}}/>
-			</View>
-			<Card style={{ marginTop: 10, borderRadius:10}} onPress={() => navigation.navigate("BusJourneyStoppings", {id: appStore.bus.id, latitude: appStore.bus.journey.stoppings[0].latitude,  longitude: appStore.bus.journey.stoppings[0].longitude})}>
-				<View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-					<Text>Stoppings</Text>
-					<MDIcon name="arrow-forward" style={styles.itemContentIcon} onPress={() => navigation.navigate("BusJourneyStoppings",{id: appStore.bus.id, latitude: appStore.bus.journey.stoppings[0].latitude,  longitude: appStore.bus.journey.stoppings[0].longitude})}/>
-				</View>
-			</Card>
-			
-		</Card>
 
-		<Card style={styles.item}>
-			<View style={{flex: 1, flexDirection: "row", justifyContent: "space-between"}}>
-				<Text style={{ flex: 1 , margin: 5}} category="h6">Return Journey</Text>
-				
-			<View>
-				{!appStore.bus.returnJourney.live && 
-				<TouchableOpacity  onPress={onReturnJourneyLivePressed}>
-					<Image source={require("./../../../../assets/images/routeslk/go_live_stopped.png")} />
-				</TouchableOpacity>
-				}
-				{appStore.bus.returnJourney.live && 
-				<Image source={require("./../../../../assets/images/routeslk/go_live_started.png")}/>
-				}
-			</View>
-			
-			
-			</View>
-			<Divider />
-			<View style={{flex: 1, flexDirection: "row", justifyContent: "space-between"}}>
-				<View style={{flex: 1, flexDirection: "row", justifyContent: "flex-start"}}>
-					<EvilIcons style={{ marginTop: 5}} name="location" size={30} color="green" />
-					<Text style={{  marginTop: 5,color: 'green'}} >START</Text>
-				</View>
-				<Text style={{ flex: 1 , margin: 5}} >{appStore.bus.returnJourney.stoppings[0]?.place}</Text>
-				<Text style={{ flex: 1 , margin: 5}} >{appStore.bus.returnJourney.stoppings[0]?.time}</Text>
-			</View>
-			<View style={{flex: 1 ,flexDirection: "row", justifyContent: "space-between"}}>
-				<View style={{flex: 1, flexDirection: "row", justifyContent: "flex-start"}}>
-					<EvilIcons style={{  marginTop: 5}} name="location" size={30} color="red" />
-					<Text style={{  marginTop: 5,color: 'red'}} >END</Text>
-				</View>
-				<Text style={{ flex: 1 , margin: 5}}>{returnJourneyEndLocation}</Text>
-				<Text style={{ flex: 1 , margin: 5}}>{returnJourneyEndTime}</Text>
-			</View>
-			<View style={{ borderWidth: 1 , borderColor: "#eee" }}>
-				<Text style={{ flex: 1 , margin: 5 }}>Running Days</Text>
-				<DayPicker
-							weekdays={
-								appStore.bus.returnJourney.runningDays.split(',').map(function(item) {
-									return parseInt(item, 10);
-							})}
-							setWeekdays={setReturnJourneyWeekdays}
-							activeColor='#142169'
-							textColor='white'
-							inactiveColor='grey'
-							wrapperStyles={{ marginTop: 0}}
-							/>
-			</View>
-			<Card style={{ marginTop: 10, borderRadius:10}} onPress={() => navigation.navigate("BusReturnJourneyStoppings", {id: appStore.bus.id, latitude: appStore.bus.journey.stoppings[0].latitude,  longitude: appStore.bus.journey.stoppings[0].longitude})}>
-				<View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-					<Text>Stoppings</Text>
-					<MDIcon name="arrow-forward" style={styles.itemContentIcon} onPress={() => navigation.navigate("BusReturnJourneyStoppings",{id: appStore.bus.id, latitude: appStore.bus.journey.stoppings[0].latitude,  longitude: appStore.bus.journey.stoppings[0].longitude})}/>
-				</View>
-			</Card>
-		
-		</Card>
-
-		<Card style={styles.item} onPress={() => navigation.navigate("BusPassengers", {id: appStore.bus.id, readOnly: true,latitude: appStore.bus.journey.stoppings[0].latitude,  longitude: appStore.bus.journey.stoppings[0].longitude})}>
-			<View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-				<Text>Passengers</Text>
-				<MDIcon name="arrow-forward" style={styles.itemContentIcon} onPress={() => navigation.navigate("BusPassengers",{id: appStore.bus.id, readOnly: true, latitude: appStore.bus.journey.stoppings[0].latitude,  longitude: appStore.bus.journey.stoppings[0].longitude})}/>
-			</View>
-		</Card>
-
-		<Card style={styles.item} onPress={() => navigation.navigate("BusDriversList", {id: appStore.bus.id, readOnly: true, latitude: appStore.bus.journey.stoppings[0].latitude,  longitude: appStore.bus.journey.stoppings[0].longitude})}>
-			<View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-				<Text>Drivers</Text>
-				<MDIcon name="arrow-forward" style={styles.itemContentIcon} onPress={() => navigation.navigate("BusDriversList",{id: appStore.bus.id, readOnly: true, latitude: appStore.bus.journey.stoppings[0].latitude,  longitude: appStore.bus.journey.stoppings[0].longitude})}/>
-			</View>
-		</Card>
-
-		<RBSheet draggable dragOnContent key="busActions" ref={refStandard} height={250}>
-			<View style={{ paddingHorizontal: 10}}>
-				<View style={{ flexDirection: "row",  justifyContent: 'center' , padding: 5, margin: 5}}>
-					<RNText style={{ fontWeight: "500", fontSize: 18}}>Actions</RNText>
-				</View>
-				<TouchableOpacity onPress={onEditPress} style={{ flexDirection: "row",  justifyContent: 'space-between' , margin: 5, padding: 10, borderColor: "grey", borderWidth: 1, borderRadius: 5 }}>
-					<MDIcon name="edit" style={styles.editItemContentIcon}/>
-					<Text>Edit</Text>
-					<MDIcon name="arrow-forward" style={styles.itemContentIcon} onPress={onEditPress}/>
-				</TouchableOpacity>
-
-				<TouchableOpacity onPress={onDeletePress} style={{ flexDirection: "row",  justifyContent: 'space-between' , margin: 5, padding: 10, borderColor: "grey", borderWidth: 1, borderRadius: 5 }}>
-					<MDIcon name="delete" style={styles.deleteItemContentIcon}/>
-					<Text>Delete</Text>
-					<MDIcon name="arrow-forward" style={styles.itemContentIcon} onPress={onEditPress}/>
-				</TouchableOpacity>
-				
-			</View>
-
-			<RBSheet draggable dragOnContent key="busDeleteConfirmation" ref={refStandardConfirmation} height={300}>
-				<View style={{ paddingHorizontal: 10}}>
-					<View style={{ flexDirection: "row",  justifyContent: 'center' , padding: 5, margin: 5}}>
-						<RNText style={{ fontWeight: "500", fontSize: 18}}>Confirmation</RNText>
+				<RBSheet draggable dragOnContent key="busDeleteConfirmation" ref={refStandardConfirmation} height={260}
+					customStyles={{ container: styles.sheet }}>
+					<View style={styles.sheetBody}>
+						<View style={styles.confirmIcon}>
+							<MaterialIcons name="warning-amber" size={28} color="#DC2626" />
+						</View>
+						<RNText style={styles.confirmTitle}>Delete this bus?</RNText>
+						<RNText style={styles.confirmText}>{bus.title || "This bus"} will be removed permanently. This can't be undone.</RNText>
+						<View style={styles.confirmActions}>
+							<TouchableOpacity style={styles.confirmCancel} onPress={deleteBusCancelled} activeOpacity={0.8} accessibilityRole="button">
+								<RNText style={styles.confirmCancelText}>Cancel</RNText>
+							</TouchableOpacity>
+							<TouchableOpacity style={styles.confirmDelete} onPress={deleteBusPress} activeOpacity={0.85} accessibilityRole="button">
+								<MaterialIcons name="delete-outline" size={18} color="#FFFFFF" />
+								<RNText style={styles.confirmDeleteText}>Delete</RNText>
+							</TouchableOpacity>
+						</View>
 					</View>
-					
-					<Text style={{ padding: 5 }}>Are you sure?  You want to delete Bus</Text>
-						
-					<View style={{flex: 1,flexDirection: "row", justifyContent: "space-between"}}>
-							<Button size="large" style={{ flex: 3 , margin: 5, backgroundColor: "#D69200" , borderRadius:50, margin: 10, borderColor: "#D69200" }} onPress={deleteBusCancelled} >Cancel</Button>
-							<Button size="large" style={{ flex: 3 , margin: 5, backgroundColor: "#B12048", borderRadius:50, margin: 10, borderColor: "#B12048"}} onPress={deleteBusPress}>Delete</Button>
-					</View>
-				</View>
+				</RBSheet>
 			</RBSheet>
-		</RBSheet>
-		
+
 		</ScrollView>
 		</SafeAreaLayout>
-		
 	);
 });
 
+const PRIMARY = "#4F46E5";
+
+// Running days are stored as "2,3,4,5,6" with 1 = Sunday.
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const parseRunningDays = (value?: string): number[] =>
+	(value || "").split(",").map(d => parseInt(d, 10)).filter(d => d >= 1 && d <= 7);
+
 const styles = StyleSheet.create({
-	
-	listContent: {
-		paddingHorizontal: 32,
-		paddingVertical: 8,
-	},
-	containerContent: {
-		flexDirection: "column",
-		justifyContent: 'flex-start'
-	},
-	itemPhotos: {
-		marginVertical: 0,
-		margin: 5
-	},
-	item: {
-		marginVertical: 8,
-		margin: 5
-	},
-	itemHeader: {
-		height: 220,
-	},
-	itemContent: {
-		marginVertical: 2,
-	},
-	itemFooter: {
-		flexDirection: "row",
-		marginHorizontal: -8,
-	},
-	iconButton: {
-		paddingHorizontal: 0,
-	},
-	itemAuthoringContainer: {
+	screen: {
 		flex: 1,
+		backgroundColor: "#F5F7FF",
+	},
+	content: {
+		padding: 14,
+		paddingBottom: 32,
+	},
+	loadingBox: {
+		flex: 1,
+		alignItems: "center",
 		justifyContent: "center",
-		marginHorizontal: 16,
+		paddingVertical: 40,
+		backgroundColor: "#F5F7FF",
 	},
-	itemContentIcon: {
-		fontSize: 20,
-		color: '#666',
+	loadingText: {
+		marginTop: 10,
+		color: "#6B7280",
+		fontSize: 14,
 	},
-	editItemContentIcon: {
-		fontSize: 20,
-		color: '#D69200',
+
+	// Hero
+	hero: {
+		height: 240,
+		borderRadius: 22,
+		overflow: "hidden",
+		backgroundColor: "#E0E7FF",
+		marginBottom: 12,
 	},
-	deleteItemContentIcon: {
-		fontSize: 20,
-		color: '#B12048',
+	heroImage: {
+		width: "100%",
+		height: 240,
 	},
-	listContainer: {
+	heroPlaceholder: {
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	heroGradient: {
+		position: "absolute",
+		left: 0,
+		right: 0,
+		bottom: 0,
+		height: 130,
+	},
+	routeTypeBadge: {
+		position: "absolute",
+		top: 12,
+		left: 12,
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "rgba(255,255,255,0.95)",
+		paddingVertical: 5,
+		paddingHorizontal: 10,
+		borderRadius: 14,
+	},
+	routeTypeDot: {
+		width: 8,
+		height: 8,
+		borderRadius: 4,
+		marginRight: 6,
+	},
+	routeTypeText: {
+		fontSize: 12,
+		fontWeight: "700",
+		color: "#1E1B4B",
+		textTransform: "capitalize",
+	},
+	heroBottom: {
+		position: "absolute",
+		left: 16,
+		right: 16,
+		bottom: 22,
+		flexDirection: "row",
+		alignItems: "flex-end",
+		justifyContent: "space-between",
+	},
+	heroTitle: {
 		flex: 1,
-		padding: 25,
+		color: "#FFFFFF",
+		fontSize: 22,
+		fontWeight: "800",
+		marginRight: 10,
+		textShadowColor: "rgba(0,0,0,0.35)",
+		textShadowOffset: { width: 0, height: 1 },
+		textShadowRadius: 4,
 	},
-	  listTitle: {
-		fontSize: 16,
-		marginBottom: 20,
-		color: 'black',
-	  },
-	  listButton: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		paddingVertical: 10,
-	  },
-	  listIcon: {
-		fontSize: 26,
-		color: '#666',
-		width: 60,
-	  },
-	  listDeleteIcon: {
-		fontSize: 26,
-		color: 'red',
-		width: 60,
-	  },
-	  listLabel: {
-		fontSize: 16,
-	  },
+	plate: {
+		backgroundColor: "#FDE047",
+		borderColor: "#1F2937",
+		borderWidth: 1.5,
+		borderRadius: 6,
+		paddingVertical: 3,
+		paddingHorizontal: 8,
+	},
+	plateText: {
+		color: "#111827",
+		fontSize: 13,
+		fontWeight: "800",
+		letterSpacing: 0.8,
+	},
+	photoDots: {
+		position: "absolute",
+		bottom: 8,
+		left: 0,
+		right: 0,
+		flexDirection: "row",
+		justifyContent: "center",
+	},
+	photoDot: {
+		width: 6,
+		height: 6,
+		borderRadius: 3,
+		backgroundColor: "rgba(255,255,255,0.5)",
+		marginHorizontal: 3,
+	},
+	photoDotActive: {
+		width: 16,
+		backgroundColor: "#FFFFFF",
+	},
+
+	// Cards
+	card: {
+		backgroundColor: "#FFFFFF",
+		borderRadius: 18,
+		padding: 16,
+		marginBottom: 12,
+		shadowColor: "#312E81",
+		shadowOffset: { width: 0, height: 4 },
+		shadowOpacity: 0.08,
+		shadowRadius: 10,
+		elevation: 3,
+	},
+	cardHeader: {
+		flexDirection: "row",
+		alignItems: "center",
+		marginBottom: 14,
+	},
+	cardHeaderIcon: {
+		width: 32,
+		height: 32,
+		borderRadius: 10,
+		backgroundColor: "#EEF2FF",
+		alignItems: "center",
+		justifyContent: "center",
+		marginRight: 10,
+	},
+	cardTitle: {
+		flex: 1,
+		fontSize: 17,
+		fontWeight: "800",
+		color: "#1E1B4B",
+	},
+	chipRow: {
+		flexDirection: "row",
+		flexWrap: "wrap",
+	},
+	serviceChip: {
+		flexDirection: "row",
+		alignItems: "center",
+		borderWidth: 1,
+		borderRadius: 12,
+		paddingVertical: 4,
+		paddingHorizontal: 10,
+		marginRight: 6,
+		marginBottom: 6,
+		maxWidth: "100%",
+	},
+	serviceDot: {
+		width: 6,
+		height: 6,
+		borderRadius: 3,
+		marginRight: 6,
+	},
+	serviceChipText: {
+		fontSize: 12,
+		fontWeight: "700",
+	},
+	vehicleChip: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#ECFEFF",
+		borderColor: "#A5F3FC",
+		borderWidth: 1,
+		borderRadius: 12,
+		paddingVertical: 4,
+		paddingHorizontal: 10,
+		marginRight: 6,
+		marginBottom: 6,
+	},
+	vehicleChipText: {
+		marginLeft: 4,
+		fontSize: 12,
+		fontWeight: "700",
+		color: "#0E7490",
+	},
+	seatsChip: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#ECFDF5",
+		borderColor: "#A7F3D0",
+		borderWidth: 1,
+		borderRadius: 12,
+		paddingVertical: 4,
+		paddingHorizontal: 10,
+		marginRight: 6,
+		marginBottom: 6,
+	},
+	seatsChipText: {
+		marginLeft: 4,
+		fontSize: 12,
+		fontWeight: "700",
+		color: "#047857",
+	},
+	routeRow: {
+		flexDirection: "row",
+		alignItems: "flex-start",
+		marginTop: 8,
+	},
+	routeText: {
+		flex: 1,
+		marginLeft: 8,
+		fontSize: 14,
+		lineHeight: 20,
+		color: "#6B7280",
+	},
+	routeEndpoint: {
+		color: "#1F2937",
+		fontWeight: "700",
+	},
+	routeArrow: {
+		color: "#A5B4FC",
+		fontWeight: "700",
+	},
+	description: {
+		marginTop: 10,
+		fontSize: 14,
+		lineHeight: 20,
+		color: "#4B5563",
+	},
+	mutedText: {
+		color: "#9CA3AF",
+		fontSize: 14,
+		marginBottom: 12,
+	},
+	smallLabel: {
+		fontSize: 11,
+		fontWeight: "700",
+		color: "#9CA3AF",
+		textTransform: "uppercase",
+		letterSpacing: 0.5,
+		marginTop: 4,
+		marginBottom: 8,
+	},
+
+	// Live
+	goLiveButton: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#059669",
+		paddingVertical: 7,
+		paddingHorizontal: 12,
+		borderRadius: 16,
+	},
+	goLiveText: {
+		color: "#FFFFFF",
+		fontSize: 13,
+		fontWeight: "800",
+		marginLeft: 5,
+	},
+	livePill: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#FEF2F2",
+		borderColor: "#FECACA",
+		borderWidth: 1,
+		paddingVertical: 6,
+		paddingHorizontal: 12,
+		borderRadius: 16,
+	},
+	liveDot: {
+		width: 8,
+		height: 8,
+		borderRadius: 4,
+		backgroundColor: "#DC2626",
+		marginRight: 6,
+	},
+	livePillText: {
+		color: "#DC2626",
+		fontSize: 12,
+		fontWeight: "800",
+		letterSpacing: 0.8,
+	},
+
+	// Timeline
+	timeline: {
+		marginBottom: 10,
+	},
+	timelineRow: {
+		flexDirection: "row",
+		alignItems: "center",
+		minHeight: 44,
+	},
+	timelineRail: {
+		width: 20,
+		alignSelf: "stretch",
+		alignItems: "center",
+		justifyContent: "center",
+		marginRight: 10,
+	},
+	timelineDot: {
+		width: 12,
+		height: 12,
+		borderRadius: 6,
+		borderWidth: 2,
+		borderColor: "#FFFFFF",
+	},
+	timelineLine: {
+		position: "absolute",
+		top: "50%",
+		bottom: 0,
+		width: 2,
+		backgroundColor: "#E0E7FF",
+	},
+	timelineLineTop: {
+		position: "absolute",
+		top: 0,
+		bottom: "50%",
+		width: 2,
+		backgroundColor: "#E0E7FF",
+	},
+	timelineLineFull: {
+		position: "absolute",
+		top: 0,
+		bottom: 0,
+		width: 2,
+		backgroundColor: "#E0E7FF",
+	},
+	timelineBody: {
+		flex: 1,
+		paddingVertical: 4,
+	},
+	timelineLabel: {
+		fontSize: 10,
+		fontWeight: "800",
+		letterSpacing: 0.6,
+	},
+	timelinePlace: {
+		fontSize: 15,
+		fontWeight: "700",
+		color: "#111827",
+		marginTop: 1,
+	},
+	timelineMiddle: {
+		fontSize: 12,
+		color: "#9CA3AF",
+		fontStyle: "italic",
+	},
+	timeChip: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#CFFAFE",
+		borderColor: "#67E8F9",
+		borderWidth: 1,
+		borderRadius: 14,
+		paddingVertical: 4,
+		paddingHorizontal: 8,
+		marginLeft: 8,
+	},
+	timeChipText: {
+		marginLeft: 4,
+		fontSize: 12,
+		fontWeight: "700",
+		color: "#0E7490",
+	},
+
+	// Running days
+	daysRow: {
+		flexDirection: "row",
+		justifyContent: "space-between",
+	},
+	dayChip: {
+		flex: 1,
+		alignItems: "center",
+		paddingVertical: 7,
+		marginHorizontal: 2,
+		borderRadius: 10,
+		backgroundColor: "#F3F4F6",
+	},
+	dayChipActive: {
+		backgroundColor: PRIMARY,
+	},
+	dayChipText: {
+		fontSize: 12,
+		fontWeight: "700",
+		color: "#9CA3AF",
+	},
+	dayChipTextActive: {
+		color: "#FFFFFF",
+	},
+	linkRow: {
+		flexDirection: "row",
+		alignItems: "center",
+		marginTop: 14,
+		paddingTop: 12,
+		borderTopWidth: 1,
+		borderTopColor: "#EEF2FF",
+	},
+	linkRowText: {
+		flex: 1,
+		marginLeft: 8,
+		fontSize: 15,
+		fontWeight: "700",
+		color: "#1F2937",
+	},
+	linkRowCount: {
+		fontSize: 13,
+		fontWeight: "700",
+		color: PRIMARY,
+		backgroundColor: "#EEF2FF",
+		borderRadius: 10,
+		paddingHorizontal: 8,
+		paddingVertical: 2,
+		overflow: "hidden",
+		marginRight: 4,
+	},
+
+	// People
+	peopleRow: {
+		flexDirection: "row",
+		alignItems: "center",
+		paddingVertical: 4,
+	},
+	peopleIcon: {
+		width: 40,
+		height: 40,
+		borderRadius: 12,
+		alignItems: "center",
+		justifyContent: "center",
+		marginRight: 12,
+	},
+	peopleTitle: {
+		fontSize: 15,
+		fontWeight: "700",
+		color: "#1F2937",
+	},
+	peopleSubtitle: {
+		fontSize: 13,
+		color: "#6B7280",
+		marginTop: 1,
+	},
+	peopleDivider: {
+		height: 1,
+		backgroundColor: "#EEF2FF",
+		marginVertical: 10,
+		marginLeft: 52,
+	},
+
+	// Sheets
+	sheet: {
+		borderTopLeftRadius: 20,
+		borderTopRightRadius: 20,
+	},
+	sheetBody: {
+		paddingHorizontal: 18,
+		paddingTop: 4,
+	},
+	sheetTitle: {
+		fontSize: 17,
+		fontWeight: "800",
+		color: "#1E1B4B",
+		textAlign: "center",
+		marginBottom: 10,
+	},
+	sheetRow: {
+		flexDirection: "row",
+		alignItems: "center",
+		paddingVertical: 12,
+		paddingHorizontal: 12,
+		borderRadius: 14,
+		borderWidth: 1,
+		borderColor: "#EEF0F5",
+		marginBottom: 10,
+	},
+	sheetIcon: {
+		width: 34,
+		height: 34,
+		borderRadius: 10,
+		alignItems: "center",
+		justifyContent: "center",
+		marginRight: 12,
+	},
+	sheetRowText: {
+		flex: 1,
+		fontSize: 15,
+		fontWeight: "700",
+		color: "#1F2937",
+	},
+	confirmIcon: {
+		alignSelf: "center",
+		width: 52,
+		height: 52,
+		borderRadius: 26,
+		backgroundColor: "#FEF2F2",
+		alignItems: "center",
+		justifyContent: "center",
+		marginBottom: 10,
+	},
+	confirmTitle: {
+		fontSize: 18,
+		fontWeight: "800",
+		color: "#111827",
+		textAlign: "center",
+	},
+	confirmText: {
+		fontSize: 14,
+		color: "#6B7280",
+		textAlign: "center",
+		marginTop: 6,
+	},
+	confirmActions: {
+		flexDirection: "row",
+		marginTop: 20,
+	},
+	confirmCancel: {
+		flex: 1,
+		minHeight: 48,
+		borderRadius: 14,
+		borderWidth: 1,
+		borderColor: "#E5E7EB",
+		alignItems: "center",
+		justifyContent: "center",
+		marginRight: 10,
+	},
+	confirmCancelText: {
+		fontSize: 15,
+		fontWeight: "700",
+		color: "#374151",
+	},
+	confirmDelete: {
+		flex: 1,
+		minHeight: 48,
+		borderRadius: 14,
+		backgroundColor: "#DC2626",
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	confirmDeleteText: {
+		fontSize: 15,
+		fontWeight: "700",
+		color: "#FFFFFF",
+		marginLeft: 6,
+	},
 });

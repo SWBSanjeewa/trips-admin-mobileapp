@@ -1,13 +1,8 @@
 import React from "react";
+import BusEditCard from "./extra/busdetails-card.component";
 
-import BusDetailsCard  from "./extra/busdetails-card.component";
-import { observer, inject} from "mobx-react";
+const BusEdit = ({ navigation }): React.ReactElement => (
+	<BusEditCard navigation={navigation} />
+);
 
-const BusDetails = React.forwardRef(({ navigation }, ref) => {
-
-	return (
-		<BusDetailsCard navigation={navigation} ref={ref}/>
-	);
-});
-
-export default observer(BusDetails);
+export default BusEdit;

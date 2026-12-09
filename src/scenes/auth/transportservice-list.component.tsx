@@ -28,7 +28,6 @@ export const TransportServiceListScreen = ({ navigation }): React.ReactElement =
 	
 	const renderAddAction = (): React.ReactElement => (
 		<>
-		<TopNavigationAction icon={BusSearchIcon} onPress={onTranportServiceSearchPress} />
 		<TopNavigationAction icon={PlusOutlineIcon} onPress={onTransportServiceAddPress} />
 		</>		
 	);

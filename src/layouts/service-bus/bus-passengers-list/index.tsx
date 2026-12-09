@@ -1,79 +1,49 @@
-import { Button, Card, Layout, List, Select, SelectItem, Text,Avatar, TopNavigation, TopNavigationAction, Input } from "@ui-kitten/components";
-import React,{useState,useEffect,useRef} from "react";
-import { useRoute } from "@react-navigation/native"
-import { StyleSheet, View ,ScrollView, Text as RNText, TouchableOpacity, Platform,PermissionsAndroid} from "react-native";
-import { Passenger,Owner } from "./extra/data";
+import { TopNavigation, TopNavigationAction } from "@ui-kitten/components";
+import React, { useState, useRef } from "react";
+import { useRoute } from "@react-navigation/native";
+import { StyleSheet, View, ScrollView, Text as RNText, TouchableOpacity, TextInput, Linking } from "react-native";
 import AppStore from "../../../store/AppStore";
-import { observer, inject} from "mobx-react";
+import { observer } from "mobx-react";
 import { useStore } from "mobx-store-provider";
-import { CachedImage } from '@georstat/react-native-image-cache';
-import { toJS } from "mobx";
-import { SafeAreaLayout } from "../../../components/safe-area-layout.component";
 import RBSheet from 'react-native-raw-bottom-sheet';
-import {
-	MaterialIcons as MDIcon,
-	Ionicons as Ionicons,
-} from '@expo/vector-icons';
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { PlusOutlineIcon } from "../../../components/icons";
-import AntDesign from '@expo/vector-icons/AntDesign';
-
-import { RoutesValidationService } from "../../../services/routes-validation.service";
-import ImageLoad from "../image-load/index";
 //Dont update  "* as Contacts" to "Contacts"
 import * as Contacts from 'expo-contacts';
 import { BackButton } from "../../../components/back-button.component";
+import { PersonAvatar } from "../../../components/person-avatar.component";
+
+const PRIMARY = "#4F46E5";
+
+// Running days are stored as "2,3,4,5,6" with 1 = Sunday.
+const WEEKDAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
+const WEEKDAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const parseDays = (value?: string): number[] =>
+	(value || "").split(",").map(d => parseInt(d, 10)).filter(d => d >= 1 && d <= 7);
 
 const BusPassengersList = ({ navigation }): React.ReactElement => {
 
-	const route = useRoute();
+	const route = useRoute<any>();
+	const readOnly = !!route.params?.readOnly;
 
-	const refRBSheetAdd = useRef();
-
-	const refRBSheetAddManually = useRef();
-
-	const refRBSheetEdit = useRef();
+	const refRBSheetAdd = useRef<any>();
+	const refRBSheetAddManually = useRef<any>();
 
 	const [name, setName] = useState('');
 	const [mobileNumber, setMobileNumber] = useState('');
+	const [query, setQuery] = useState('');
 
 	const appStore = useStore(AppStore);
 
 	const [nameErrorMessage, setNameErrorMessage] = React.useState<string>("");
-
 	const [mobileNumberErrorMessage, setMobileNumberErrorMessage] = React.useState<string>("");
-	
-	
+
 	const resetValues = (): void => {
 		setName("");
 		setMobileNumber("");
+		setNameErrorMessage("");
+		setMobileNumberErrorMessage("");
 	};
-
-	useEffect(() => {
-		console.log("passengersReadOnly::"+route.params.passengersReadOnly);
-	
-	});
-
-	async function getPhoneNumber() {
-	  openContactPicker();
-		/*
-		if (Platform.OS === 'android') {
-			console.log("On android");
-			PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.READ_CONTACTS, {
-			  title: 'Contacts',
-			  message: 'Routes Pulse app would like to access your contacts.',
-			  buttonPositive: 'Accept',
-			}).then(value => {
-			console.log("Granted!!!");
-			  if (value === 'granted') {
-				getPhoneNumberInternal();
-			}
-			});
-		} else {
-			
-			getPhoneNumberInternal();
-		}
-		*/
-	}
 
 	async function openContactPicker() {
 		const { status } = await Contacts.requestPermissionsAsync();
@@ -81,49 +51,43 @@ const BusPassengersList = ({ navigation }): React.ReactElement => {
 		if (status === 'granted') {
 			const contact = await Contacts.presentContactPickerAsync();
 			if (contact) {
-				
-				var phNo = contact.phoneNumbers[0]?.number?.replace(/[^+\d]+/g, "").replace(/^0+/, '');
+				var phNo = contact.phoneNumbers?.[0]?.number?.replace(/[^+\d]+/g, "").replace(/^0+/, '') || "";
+				if(!phNo){
+					return;
+				}
 				if(!phNo.startsWith("+")){
 					phNo = appStore.bus.countryCode+""+phNo;
 				}
-				console.log('Selected contact:', contact);
 				let fullName = contact.name;
 
-				// 2. Fallback approach if 'name' is missing
+				// Fallback when 'name' is missing
 				if (!fullName) {
 					const first = contact.firstName || '';
 					const middle = contact.middleName ? ` ${contact.middleName}` : '';
 					const last = contact.lastName || '';
-					
 					fullName = `${first}${middle} ${last}`.trim().replace(/\s+/g, ' ');
 				}
 				appStore.bus.addPassenger(fullName,phNo);
-			} else {
-				console.log('Selection canceled.');
+				refRBSheetAdd.current?.close();
 			}
 		}
-		}
-
-		
+	}
 
 	const onAddContactListShowPress = () => {
-		//refRBSheetAdd.current.close();
-		//navigation.navigate("ContactList", { "action": "add-passenger"});
-		getPhoneNumber();
+		openContactPicker();
 	};
 
-	const onAddManuallyPress = async () => {
-		// refRBSheetOwnerAdd.current.close();
-		refRBSheetAddManually.current.open();
+	const onAddManuallyPress = () => {
+		resetValues();
+		refRBSheetAddManually.current?.open();
 	};
-
 
 	const renderBackAction = (): React.ReactElement => (
 		<BackButton onPress={navigation.goBack} />
 	);
 
 	const onAddPress = (): void => {
-		refRBSheetAdd.current.open();
+		refRBSheetAdd.current?.open();
 	};
 
 	const renderAddAction = (): React.ReactElement => (
@@ -132,213 +96,601 @@ const BusPassengersList = ({ navigation }): React.ReactElement => {
 
 	const onAddButtonPress = (): void => {
 		if(isValidValues()){
-			appStore.bus.addPassenger(name, mobileNumber);
+			appStore.bus.addPassenger(name.trim(), mobileNumber.trim());
 			resetValues();
-			refRBSheetAddManually.current.close();
+			refRBSheetAddManually.current?.close();
+			refRBSheetAdd.current?.close();
 		}
 	};
 
-	const onNameChange = (value): void => {
-		setName(value);
-	};
-
-	const onMobileNumberChange = (value): void => {
-		setMobileNumber(value);
-	};
-
-
 	const onActionsPress = (info): void => {
-		//setName(info.name);
-		//setMobileNumber(info.mobileNumber);
-		//refRBSheetEdit.current.open()
-		console.log("info.journeyWeekdays::"+info.journeyWeekdays);
 		appStore.wipPassenger.addPassenger(info.name, info.mobileNumber, info.journeyStart, info.journeyStartLatitude, info.journeyStartLongitude,info.journeyEnd,info.journeyEndLatitude, info.journeyEndLongitude,info.returnJourneyStart, info.returnJourneyStartLatitude, info.returnJourneyStartLongitude,info.returnJourneyEnd,info.returnJourneyEndLatitude, info.returnJourneyEndLongitude,info.journeyWeekdays,info.returnJourneyWeekdays);
-		if(route.params?.readOnly){
+		if(readOnly){
 			navigation && navigation.navigate("BusPassenger", {id: "passenger-edit", mobileNumber: info.mobileNumber});
 		}else{
 			navigation && navigation.navigate("BusPassengerEditScreen", {id: "passenger-edit", mobileNumber: info.mobileNumber});
 		}
 	};
 
-	const onDeletePress = (): void => {
-		appStore.bus.passengers.deletePassenger(mobileNumber);
-		resetValues();
-		refRBSheetEdit.current.close()
+	const onCallPress = (number: string) => {
+		Linking.openURL("tel:" + number).catch(() => {});
 	};
 
-	const onEditPress = (): void => {
-		if(isValidValues()){
-			appStore.bus.updatePassenger(name, mobileNumber);
-			resetValues();
-			refRBSheetEdit.current.close()
+	const isValidValues = (): boolean => {
+		let inputValid = true;
+		if(!name.trim()){
+			setNameErrorMessage("Enter the passenger's name");
+			inputValid = false;
+		} else {
+			setNameErrorMessage("");
 		}
-	};
-
-	const isValidValues = (): any => {
-		
-		var inputValid =true;
-
-		if(!name){
-			setNameErrorMessage("Name is mandatory");	
-			inputValid =false;
+		if(!mobileNumber.trim()){
+			setMobileNumberErrorMessage("Enter a mobile number");
+			inputValid = false;
+		} else if(appStore.bus.passengers.some((p: any) => p.mobileNumber === mobileNumber.trim())){
+			setMobileNumberErrorMessage("This number is already a passenger");
+			inputValid = false;
+		} else {
+			setMobileNumberErrorMessage("");
 		}
-
-		if(!mobileNumber){
-			setMobileNumberErrorMessage("Mobile number is mandatory");
-			inputValid =false;	
-		}
-
 		return inputValid;
-	}
+	};
 
-	const renderItem = (info): React.ReactElement => (
-		<Card key={info.mobileNumber} style={styles.item} onPress={()=>onActionsPress(info)}>
-			<View style={{ flexDirection: "row",  justifyContent: 'flex-start', margin: 2}}>
-					<View style={{ padding: 5, width: 45, height: 45}}>
-					<ImageLoad
-							style={{ width: 45, height: 45 }}
-							loadingStyle={{ size: 'large', color: 'blue' }}
-							source={"https://routes.lk:7007/users/"+info.mobileNumber+"/profile-photo.jpg" }
-							name={info.name}/>
-					</View>
-					<View style={{ padding: 5}}>
-						<Text>{info.name}</Text>
-						<Text>{info.mobileNumber}</Text>
+	const passengers: any[] = appStore.bus.passengers.slice();
+	const q = query.trim().toLowerCase();
+	const shown = q
+		? passengers.filter(p =>
+			(p.name || "").toLowerCase().includes(q) ||
+			(p.mobileNumber || "").includes(q) ||
+			(p.journeyStart || "").toLowerCase().includes(q) ||
+			(p.journeyEnd || "").toLowerCase().includes(q))
+		: passengers;
+
+	const renderLeg = (icon: string, label: string, from: string, to: string, days: string) => {
+		if (!from && !to) return null;
+		const dayNumbers = parseDays(days);
+		return (
+			<View style={styles.leg}>
+				<View style={styles.legHeader}>
+					<MaterialIcons name={icon as any} size={13} color="#6B7280" />
+					<RNText style={styles.legLabel}>{label}</RNText>
+					<View style={styles.legDays} accessible accessibilityLabel={`Travels ${WEEKDAY_NAMES.filter((_, i) => dayNumbers.includes(i + 1)).join(", ") || "no days"}`}>
+						{WEEKDAY_LETTERS.map((letter, i) => {
+							const active = dayNumbers.includes(i + 1);
+							return (
+								<View key={label + i} style={[styles.dayDot, active && styles.dayDotActive]}>
+									<RNText style={[styles.dayDotText, active && styles.dayDotTextActive]}>{letter}</RNText>
+								</View>
+							);
+						})}
 					</View>
 				</View>
-		</Card>
-	);
+				<View style={styles.legRoute}>
+					<View style={[styles.legPin, { backgroundColor: "#059669" }]} />
+					<RNText style={styles.legPlace} numberOfLines={1}>{from || "—"}</RNText>
+					<MaterialIcons name="arrow-forward" size={14} color="#A5B4FC" style={{ marginHorizontal: 6 }} />
+					<View style={[styles.legPin, { backgroundColor: "#DC2626" }]} />
+					<RNText style={styles.legPlace} numberOfLines={1}>{to || "—"}</RNText>
+				</View>
+			</View>
+		);
+	};
 
+	const renderItem = (info: any) => {
+		const watcherCount = (info.watchers || []).length;
+		const hasLegs = !!(info.journeyStart || info.journeyEnd || info.returnJourneyStart || info.returnJourneyEnd);
+		return (
+			<TouchableOpacity
+				key={info.mobileNumber}
+				style={styles.card}
+				onPress={() => onActionsPress(info)}
+				activeOpacity={0.88}
+				accessibilityRole="button"
+				accessibilityLabel={`${info.name}, ${info.mobileNumber}`}>
+				<View style={styles.cardTop}>
+					<View style={styles.avatarWrap}>
+						<PersonAvatar name={info.name} mobileNumber={info.mobileNumber} />
+					</View>
+					<View style={{ flex: 1 }}>
+						<RNText style={styles.name} numberOfLines={1}>{info.name || "Unnamed passenger"}</RNText>
+						<RNText style={styles.phone}>{info.mobileNumber}</RNText>
+					</View>
+					{watcherCount > 0 && (
+						<View style={styles.watcherChip} accessibilityLabel={`${watcherCount} watching`}>
+							<MaterialIcons name="visibility" size={12} color="#6D28D9" />
+							<RNText style={styles.watcherChipText}>{watcherCount}</RNText>
+						</View>
+					)}
+					{!!info.mobileNumber && (
+						<TouchableOpacity
+							style={styles.callButton}
+							onPress={() => onCallPress(info.mobileNumber)}
+							hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+							accessibilityRole="button"
+							accessibilityLabel={`Call ${info.name}`}>
+							<MaterialIcons name="call" size={18} color="#047857" />
+						</TouchableOpacity>
+					)}
+				</View>
+
+				{hasLegs ? (
+					<View style={styles.legs}>
+						{renderLeg("east", "Journey", info.journeyStart, info.journeyEnd, info.journeyWeekdays)}
+						{renderLeg("west", "Return", info.returnJourneyStart, info.returnJourneyEnd, info.returnJourneyWeekdays)}
+					</View>
+				) : (
+					<View style={styles.noLegs}>
+						<MaterialIcons name="info-outline" size={14} color="#B45309" />
+						<RNText style={styles.noLegsText}>Pickup and drop-off not set yet</RNText>
+					</View>
+				)}
+			</TouchableOpacity>
+		);
+	};
 
 	return (
-		
-		<ScrollView>
-			{ route.params.readOnly  && (
-	
-			<TopNavigation title={props => (
-					
-				<RNText {...props} style={{fontWeight: "500", fontSize: 18}}>
-				Passengers
-				</RNText>)} accessoryLeft={renderBackAction}  />
-			)}
-
-			{ !route.params.readOnly && (
-				
-				<TopNavigation title={props => (
-						
-					<RNText {...props} style={{fontWeight: "500", fontSize: 18}}>
-					Passengers
-					</RNText>)} accessoryLeft={renderBackAction} accessoryRight={renderAddAction} />
+		<View style={styles.screen}>
+			<TopNavigation
+				title={props => (
+					<RNText {...props} style={{fontWeight: "500", fontSize: 18}}>Passengers</RNText>
 				)}
-				<View style={{ paddingHorizontal: 10 }}>
-				{appStore.bus.passengers.map(function(info, index){
-				return renderItem(info);		
-				})}	
+				accessoryLeft={renderBackAction}
+				accessoryRight={readOnly ? undefined : renderAddAction} />
+
+			<ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+				{/* Summary */}
+				<View style={styles.summary}>
+					<View style={styles.summaryIcon}>
+						<MaterialIcons name="groups" size={22} color={PRIMARY} />
+					</View>
+					<View style={{ flex: 1 }}>
+						<RNText style={styles.summaryValue}>{passengers.length} {passengers.length === 1 ? "passenger" : "passengers"}</RNText>
+						{!!appStore.bus.title && <RNText style={styles.summaryLabel} numberOfLines={1}>{appStore.bus.title}</RNText>}
+					</View>
+					{!readOnly && (
+						<TouchableOpacity style={styles.addButton} onPress={onAddPress} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Add passenger">
+							<MaterialIcons name="person-add-alt-1" size={18} color="#FFFFFF" />
+							<RNText style={styles.addButtonText}>Add</RNText>
+						</TouchableOpacity>
+					)}
 				</View>
-				
-				<RBSheet draggable dragOnContent key="busDriverAdd" ref={refRBSheetAdd} height={300}>
-					<View style={{ paddingHorizontal: 10}}>
-						<View style={{ flexDirection: "row",  justifyContent: 'center' , padding: 5, margin: 5}}>
-							<RNText style={{ fontWeight: "500", fontSize: 18}}>Add Passenger</RNText>
-						</View>
-						<TouchableOpacity onPress={onAddContactListShowPress} style={{ flexDirection: "row",  justifyContent: 'space-between' , margin: 5, padding: 10, borderColor: "grey", borderWidth: 1, borderRadius: 5 }}>
-							<Text>Phone Book</Text>
-							<MDIcon name="arrow-forward" style={styles.itemContentIcon} onPress={onAddContactListShowPress}/>
-						</TouchableOpacity>
 
-						<TouchableOpacity onPress={onAddManuallyPress} style={{ flexDirection: "row",  justifyContent: 'space-between' , margin: 5, padding: 10, borderColor: "grey", borderWidth: 1, borderRadius: 5 }}>
-							<Text>Add Manually</Text>
-							<AntDesign name="plus" style={styles.itemContentIcon} onPress={onAddManuallyPress}/>
-						</TouchableOpacity>
-						
+				{passengers.length > 3 && (
+					<View style={styles.searchBox}>
+						<MaterialIcons name="search" size={20} color="#9CA3AF" />
+						<TextInput
+							style={styles.searchInput}
+							value={query}
+							onChangeText={setQuery}
+							placeholder="Search name, number or place"
+							placeholderTextColor="#9CA3AF"
+							autoCorrect={false}
+							autoCapitalize="none"
+							accessibilityLabel="Search passengers"
+						/>
+						{!!query && (
+							<TouchableOpacity onPress={() => setQuery("")} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityLabel="Clear search">
+								<MaterialIcons name="cancel" size={18} color="#9CA3AF" />
+							</TouchableOpacity>
+						)}
 					</View>
+				)}
 
-					<RBSheet draggable dragOnContent key="busDriverAddManually" ref={refRBSheetAddManually} height={300}>
-					<View>	
-						<View style={{ flexDirection: "row",  justifyContent: 'center' , padding: 5, margin: 5}}>
-							<Text style={{ fontWeight: "500", fontSize: 18}}>Add Manually</Text>
+				{shown.map(renderItem)}
+
+				{passengers.length === 0 && (
+					<View style={styles.emptyState}>
+						<View style={styles.emptyIcon}>
+							<MaterialIcons name="groups" size={40} color={PRIMARY} />
 						</View>
-						
-						<Input	
-							style={{paddingHorizontal: 10, paddingVertical: 10}}
-							placeholder="Name"
-							selectionColor="#142169"
-							cursorColor="#142169"
-							onChangeText={(value)=>onNameChange(value)}
+						<RNText style={styles.emptyTitle}>No passengers yet</RNText>
+						<RNText style={styles.emptySubtitle}>
+							{readOnly ? "Passengers added to this bus will show here." : "Tap Add to pick from your phone book or enter one manually."}
+						</RNText>
+					</View>
+				)}
+
+				{passengers.length > 0 && shown.length === 0 && (
+					<View style={styles.emptyState}>
+						<RNText style={styles.emptyTitle}>No matches</RNText>
+						<RNText style={styles.emptySubtitle}>No passenger matches “{query}”.</RNText>
+					</View>
+				)}
+			</ScrollView>
+
+			{/* Add passenger: choose how */}
+			<RBSheet draggable dragOnContent key="busPassengerAdd" ref={refRBSheetAdd} height={250} customStyles={{ container: styles.sheet }}>
+				<View style={styles.sheetBody}>
+					<RNText style={styles.sheetTitle}>Add Passenger</RNText>
+					<TouchableOpacity onPress={onAddContactListShowPress} style={styles.sheetRow} activeOpacity={0.8} accessibilityRole="button">
+						<View style={[styles.sheetIcon, { backgroundColor: "#EEF2FF" }]}>
+							<MaterialIcons name="contacts" size={18} color={PRIMARY} />
+						</View>
+						<View style={{ flex: 1 }}>
+							<RNText style={styles.sheetRowText}>From phone book</RNText>
+							<RNText style={styles.sheetRowHint}>Pick a contact</RNText>
+						</View>
+						<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+					</TouchableOpacity>
+					<TouchableOpacity onPress={onAddManuallyPress} style={styles.sheetRow} activeOpacity={0.8} accessibilityRole="button">
+						<View style={[styles.sheetIcon, { backgroundColor: "#ECFDF5" }]}>
+							<MaterialIcons name="edit" size={18} color="#047857" />
+						</View>
+						<View style={{ flex: 1 }}>
+							<RNText style={styles.sheetRowText}>Enter manually</RNText>
+							<RNText style={styles.sheetRowHint}>Type a name and number</RNText>
+						</View>
+						<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+					</TouchableOpacity>
+				</View>
+
+				{/* Add passenger: manual form */}
+				<RBSheet draggable dragOnContent key="busPassengerAddManually" ref={refRBSheetAddManually} height={360} customStyles={{ container: styles.sheet }}>
+					<View style={styles.sheetBody}>
+						<RNText style={styles.sheetTitle}>Enter Passenger</RNText>
+
+						<RNText style={styles.inputLabel}>Name</RNText>
+						<TextInput
+							style={[styles.input, !!nameErrorMessage && styles.inputError]}
+							placeholder="Passenger name"
+							placeholderTextColor="#9CA3AF"
+							selectionColor={PRIMARY}
+							autoCapitalize="words"
+							onChangeText={(value) => { setName(value); if (nameErrorMessage) setNameErrorMessage(""); }}
 							value={name}/>
-						
-						<Input	
-							style={{paddingHorizontal: 10, paddingVertical: 10}}
-							placeholder="MobileNumber"
-							selectionColor="#142169"
-							cursorColor="#142169"
-							onChangeText={(value)=>onMobileNumberChange(value)}
+						{!!nameErrorMessage && <RNText style={styles.errorText}>{nameErrorMessage}</RNText>}
+
+						<RNText style={styles.inputLabel}>Mobile number</RNText>
+						<TextInput
+							style={[styles.input, !!mobileNumberErrorMessage && styles.inputError]}
+							placeholder="+94XXXXXXXXX"
+							placeholderTextColor="#9CA3AF"
+							selectionColor={PRIMARY}
+							keyboardType="phone-pad"
+							onChangeText={(value) => { setMobileNumber(value); if (mobileNumberErrorMessage) setMobileNumberErrorMessage(""); }}
 							value={mobileNumber}/>
-						
-						<View style={{flex: 1,flexDirection: "row", justifyContent: "space-between"}}>
-						<Button style={{ flex: 1, borderRadius:50, margin: 10, backgroundColor: "green", borderColor: "green"}} size="giant" onPress={onAddButtonPress} >Add</Button>
-						</View>
-					</View>
-			</RBSheet>
+						{!!mobileNumberErrorMessage && <RNText style={styles.errorText}>{mobileNumberErrorMessage}</RNText>}
 
-			</RBSheet>
-			
-			
-			<RBSheet draggable dragOnContent key="busDriverEdit" ref={refRBSheetEdit} height={300}>
-					<View>
-						<Input	
-							style={{paddingHorizontal: 10, paddingVertical: 10}}
-							placeholder="Name"
-							selectionColor="#142169"
-							cursorColor="#142169"
-							onChangeText={setName} 
-							value={name}/>
-						<View style={{flex: 1,flexDirection: "row", justifyContent: "space-between"}}>
-							<Button size="giant" style={{ flex: 3 , margin: 5, backgroundColor: "#D69200" , borderRadius:50, margin: 10, borderColor: "#D69200" }} onPress={()=>onEditPress()} >Update</Button>
-							<Button size="giant" style={{ flex: 3 , margin: 5, backgroundColor: "#B12048", borderRadius:50, margin: 10, borderColor: "#B12048"}} onPress={()=>onDeletePress()}>Delete</Button>
-						</View>
+						<TouchableOpacity style={styles.primaryButton} onPress={onAddButtonPress} activeOpacity={0.85} accessibilityRole="button">
+							<MaterialIcons name="person-add-alt-1" size={18} color="#FFFFFF" />
+							<RNText style={styles.primaryButtonText}>Add Passenger</RNText>
+						</TouchableOpacity>
 					</View>
+				</RBSheet>
 			</RBSheet>
-		</ScrollView>	
-		
+		</View>
 	);
 };
 
 const styles = StyleSheet.create({
-	errorLabel: {
-		color: "#8B0000", 
-		fontSize:12,
-		padding: 10
-	},
-	container: {
+	screen: {
 		flex: 1,
+		backgroundColor: "#F5F7FF",
 	},
-	listContent: {
-		paddingHorizontal: 32,
-		paddingVertical: 8,
+	content: {
+		padding: 14,
+		paddingBottom: 32,
 	},
-	button: {
-		marginVertical: 8,
+
+	// Summary
+	summary: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#FFFFFF",
+		borderRadius: 18,
+		padding: 14,
+		marginBottom: 12,
+		shadowColor: "#312E81",
+		shadowOffset: { width: 0, height: 4 },
+		shadowOpacity: 0.08,
+		shadowRadius: 10,
+		elevation: 3,
+	},
+	summaryIcon: {
+		width: 44,
+		height: 44,
+		borderRadius: 14,
+		backgroundColor: "#EEF2FF",
+		alignItems: "center",
+		justifyContent: "center",
+		marginRight: 12,
+	},
+	summaryValue: {
+		fontSize: 17,
+		fontWeight: "800",
+		color: "#1E1B4B",
+	},
+	summaryLabel: {
+		fontSize: 13,
+		color: "#6B7280",
+		marginTop: 1,
 	},
 	addButton: {
-		marginVertical: 8,
-		alignSelf: "flex-end"
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: PRIMARY,
+		paddingVertical: 9,
+		paddingHorizontal: 14,
+		borderRadius: 12,
+	},
+	addButtonText: {
+		color: "#FFFFFF",
+		fontSize: 14,
+		fontWeight: "700",
+		marginLeft: 6,
 	},
 
-	item: {
-		marginVertical: 8,
-		padding: 0,
+	// Search
+	searchBox: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#FFFFFF",
+		borderRadius: 14,
+		borderWidth: 1,
+		borderColor: "#E4E9F2",
+		paddingHorizontal: 12,
+		minHeight: 44,
+		marginBottom: 4,
+	},
+	searchInput: {
+		flex: 1,
+		fontSize: 15,
+		color: "#111827",
+		marginLeft: 8,
+		paddingVertical: 8,
+	},
 
+	// Passenger card
+	card: {
+		backgroundColor: "#FFFFFF",
+		borderRadius: 18,
+		padding: 14,
+		marginTop: 10,
+		shadowColor: "#312E81",
+		shadowOffset: { width: 0, height: 4 },
+		shadowOpacity: 0.08,
+		shadowRadius: 10,
+		elevation: 3,
 	},
-	
-	itemContent: {
-		marginVertical: 8,
+	cardTop: {
+		flexDirection: "row",
+		alignItems: "center",
 	},
-	itemContentIcon: {
-		fontSize: 20,
-		color: '#666',
-	}
-	
+	avatarWrap: {
+		marginRight: 12,
+	},
+	name: {
+		fontSize: 16,
+		fontWeight: "800",
+		color: "#111827",
+	},
+	phone: {
+		fontSize: 13,
+		color: "#6B7280",
+		marginTop: 2,
+		letterSpacing: 0.3,
+	},
+	watcherChip: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#F5F3FF",
+		borderColor: "#DDD6FE",
+		borderWidth: 1,
+		borderRadius: 12,
+		paddingVertical: 3,
+		paddingHorizontal: 8,
+		marginRight: 8,
+	},
+	watcherChipText: {
+		marginLeft: 4,
+		fontSize: 12,
+		fontWeight: "800",
+		color: "#6D28D9",
+	},
+	callButton: {
+		width: 36,
+		height: 36,
+		borderRadius: 18,
+		backgroundColor: "#ECFDF5",
+		borderWidth: 1,
+		borderColor: "#A7F3D0",
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	legs: {
+		marginTop: 12,
+		paddingTop: 10,
+		borderTopWidth: 1,
+		borderTopColor: "#EEF2FF",
+	},
+	leg: {
+		marginBottom: 8,
+	},
+	legHeader: {
+		flexDirection: "row",
+		alignItems: "center",
+		marginBottom: 5,
+	},
+	legLabel: {
+		flex: 1,
+		marginLeft: 4,
+		fontSize: 11,
+		fontWeight: "800",
+		color: "#6B7280",
+		textTransform: "uppercase",
+		letterSpacing: 0.5,
+	},
+	legDays: {
+		flexDirection: "row",
+	},
+	dayDot: {
+		width: 18,
+		height: 18,
+		borderRadius: 9,
+		backgroundColor: "#F3F4F6",
+		alignItems: "center",
+		justifyContent: "center",
+		marginLeft: 3,
+	},
+	dayDotActive: {
+		backgroundColor: PRIMARY,
+	},
+	dayDotText: {
+		fontSize: 9,
+		fontWeight: "800",
+		color: "#9CA3AF",
+	},
+	dayDotTextActive: {
+		color: "#FFFFFF",
+	},
+	legRoute: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#F8FAFF",
+		borderRadius: 10,
+		paddingVertical: 8,
+		paddingHorizontal: 10,
+	},
+	legPin: {
+		width: 8,
+		height: 8,
+		borderRadius: 4,
+		marginRight: 6,
+	},
+	legPlace: {
+		flexShrink: 1,
+		fontSize: 14,
+		fontWeight: "600",
+		color: "#1F2937",
+	},
+	noLegs: {
+		flexDirection: "row",
+		alignItems: "center",
+		marginTop: 12,
+		paddingVertical: 8,
+		paddingHorizontal: 10,
+		borderRadius: 10,
+		backgroundColor: "#FFFBEB",
+	},
+	noLegsText: {
+		marginLeft: 6,
+		fontSize: 13,
+		fontWeight: "600",
+		color: "#B45309",
+	},
+
+	// Empty
+	emptyState: {
+		alignItems: "center",
+		paddingVertical: 50,
+		paddingHorizontal: 30,
+	},
+	emptyIcon: {
+		width: 80,
+		height: 80,
+		borderRadius: 40,
+		backgroundColor: "#EEF2FF",
+		alignItems: "center",
+		justifyContent: "center",
+		marginBottom: 16,
+	},
+	emptyTitle: {
+		fontSize: 18,
+		fontWeight: "800",
+		color: "#1E1B4B",
+	},
+	emptySubtitle: {
+		marginTop: 6,
+		fontSize: 14,
+		color: "#6B7280",
+		textAlign: "center",
+	},
+
+	// Sheets
+	sheet: {
+		borderTopLeftRadius: 20,
+		borderTopRightRadius: 20,
+	},
+	sheetBody: {
+		paddingHorizontal: 18,
+		paddingTop: 4,
+	},
+	sheetTitle: {
+		fontSize: 17,
+		fontWeight: "800",
+		color: "#1E1B4B",
+		textAlign: "center",
+		marginBottom: 12,
+	},
+	sheetRow: {
+		flexDirection: "row",
+		alignItems: "center",
+		paddingVertical: 12,
+		paddingHorizontal: 12,
+		borderRadius: 14,
+		borderWidth: 1,
+		borderColor: "#EEF0F5",
+		marginBottom: 10,
+	},
+	sheetIcon: {
+		width: 36,
+		height: 36,
+		borderRadius: 10,
+		alignItems: "center",
+		justifyContent: "center",
+		marginRight: 12,
+	},
+	sheetRowText: {
+		fontSize: 15,
+		fontWeight: "700",
+		color: "#1F2937",
+	},
+	sheetRowHint: {
+		fontSize: 12,
+		color: "#6B7280",
+		marginTop: 1,
+	},
+	inputLabel: {
+		fontSize: 12,
+		fontWeight: "700",
+		color: "#6B7280",
+		marginTop: 6,
+		marginBottom: 6,
+	},
+	input: {
+		borderWidth: 1,
+		borderColor: "#E5E7EB",
+		borderRadius: 12,
+		paddingHorizontal: 14,
+		paddingVertical: 12,
+		fontSize: 16,
+		color: "#111827",
+		backgroundColor: "#F9FAFB",
+	},
+	inputError: {
+		borderColor: "#FCA5A5",
+		backgroundColor: "#FEF2F2",
+	},
+	errorText: {
+		color: "#B91C1C",
+		fontSize: 12,
+		marginTop: 4,
+	},
+	primaryButton: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+		minHeight: 50,
+		borderRadius: 14,
+		backgroundColor: PRIMARY,
+		marginTop: 18,
+	},
+	primaryButtonText: {
+		color: "#FFFFFF",
+		fontSize: 16,
+		fontWeight: "700",
+		marginLeft: 8,
+	},
 });
 
 export default observer(BusPassengersList);

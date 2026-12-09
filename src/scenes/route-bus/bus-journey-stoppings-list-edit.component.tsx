@@ -26,10 +26,10 @@ export const RouteBusJourneyStoppingsListEditScreen = ({ navigation }): React.Re
 		<TopNavigation title={props => (
 			<Text {...props} style={{fontWeight: "500", fontSize: 18}}>
 				{route.params?.journeyType == "RouteBusReturnJourney" && (
-					<>Edit - Return Journey Stoppings</>
+					<>Edit Return Journey Stops</>
 				)}
 				{route.params?.journeyType == "RouteBusJourney" && (
-					<>Edit - Journey Stoppings</>
+					<>Edit Journey Stops</>
 				)}
 			</Text>)} accessoryLeft={renderBackAction} />
 		<ContentView navigation={navigation} />
@@ -40,5 +40,6 @@ export const RouteBusJourneyStoppingsListEditScreen = ({ navigation }): React.Re
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
+		backgroundColor: "#F5F7FF",
 	},
 });

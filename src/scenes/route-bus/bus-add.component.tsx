@@ -39,5 +39,6 @@ export const RouteBusAddScreen = ({ navigation }): React.ReactElement => {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
+		backgroundColor: "#F5F7FF",
 	},
 });

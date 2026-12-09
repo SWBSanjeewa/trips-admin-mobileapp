@@ -190,7 +190,7 @@ export default observer(React.forwardRef(({ navigation,addCallback, add },ref) =
 			try {	
 				const response: AxiosResponse = await client.get(`/vehicleSeatLayouts/transportService/`+appStore.transportService.id+`/getAll` , config);
 				console.log(response.data);
-				setVehicleSeatLayouts(response.data);  
+				setVehicleSeatLayouts(Array.isArray(response.data) ? response.data : []);
 			} catch(err) {
 				console.log(err);
 				

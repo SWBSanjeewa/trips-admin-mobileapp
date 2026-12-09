@@ -1,858 +1,633 @@
-import { Select, TopNavigationAction, IndexPath,SelectItem } from "@ui-kitten/components";
-import { Button, Card, CheckBox, List, Divider,Input } from "@ui-kitten/components";
-import React,{useState,useEffect,useRef} from "react";
-import { useRoute } from "@react-navigation/native"
-import { StyleSheet, View , ListRenderItemInfo,Image, TouchableOpacity,Pressable, Text} from "react-native";
-import { Stopping } from "./extra/data";
-import AppStore from "../../../store/AppStore";
-import { observer, inject} from "mobx-react";
+import React, { useState, useRef, useEffect } from "react";
+import { StyleSheet, View, ScrollView, Text as RNText, TouchableOpacity, Alert } from "react-native";
+import { useRoute } from "@react-navigation/native";
+import { observer } from "mobx-react";
 import { useStore } from "mobx-store-provider";
-import { toJS } from "mobx";
-
-import { ScrollView } from 'react-native-virtualized-view';
-import { DayPicker } from '@routeslk/react-native-picker-weekday'
-
-import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
-
-import {routeBusTimetableTypes, transportAuthorityTypes}  from "../../../app/routes-common";
-import AntDesign from '@expo/vector-icons/AntDesign';
-import { PlusOutlineIcon } from "../../../components/icons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import DateTimePickerModal from "react-native-modal-datetime-picker";
-import { format } from 'date-fns';
+import RBSheet from "react-native-raw-bottom-sheet";
+import { format, parse, isValid } from "date-fns";
+import AppStore from "../../../store/AppStore";
+import { routeBusTimetableTypes } from "../../../app/routes-common";
 
-import RBSheet from 'react-native-raw-bottom-sheet';
+const PRIMARY = "#4F46E5";
 
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+// Running days are stored as "2,3,4,5,6" with 1 = Sunday.
+const WEEKDAYS = [
+	{ day: 1, letter: "S", name: "Sun" },
+	{ day: 2, letter: "M", name: "Mon" },
+	{ day: 3, letter: "T", name: "Tue" },
+	{ day: 4, letter: "W", name: "Wed" },
+	{ day: 5, letter: "T", name: "Thu" },
+	{ day: 6, letter: "F", name: "Fri" },
+	{ day: 7, letter: "S", name: "Sat" },
+];
+const DEFAULT_DAYS = [2, 3, 4, 5, 6];
 
+const TYPE_META: Record<string, { icon: keyof typeof MaterialIcons.glyphMap; fg: string; bg: string; hint: string }> = {
+	"Everyday": { icon: "all-inclusive", fg: "#047857", bg: "#D1FAE5", hint: "Every day of the week" },
+	"Weekdays": { icon: "work-outline", fg: "#4338CA", bg: "#EEF2FF", hint: "Monday to Friday" },
+	"Weekends": { icon: "weekend", fg: "#B45309", bg: "#FEF3C7", hint: "Saturday and Sunday" },
+	"Selected Days": { icon: "view-week", fg: "#0E7490", bg: "#CFFAFE", hint: "Pick the days it runs" },
+	"Selected Dates": { icon: "event", fg: "#BE185D", bg: "#FCE7F3", hint: "Specific dates, e.g. holidays" },
+};
+const typeMeta = (t?: string) => TYPE_META[t || ""] || { icon: "schedule" as const, fg: "#4B5563", bg: "#F3F4F6", hint: "" };
 
+const parseDays = (value?: string): number[] =>
+	(value || "").split(",").map(d => parseInt(d, 10)).filter(d => d >= 1 && d <= 7);
 
+const daysForType = (type: string, runningDays?: string): number[] => {
+	switch (type) {
+		case "Everyday": return [1, 2, 3, 4, 5, 6, 7];
+		case "Weekdays": return [2, 3, 4, 5, 6];
+		case "Weekends": return [1, 7];
+		case "Selected Days": return parseDays(runningDays);
+		default: return [];
+	}
+};
 
+const parseYmd = (s?: string) => {
+	const d = s ? parse(s, "yyyy-MM-dd", new Date()) : null;
+	return d && isValid(d) ? d : null;
+};
+const prettyDate = (s?: string) => {
+	const d = parseYmd(s);
+	return d ? format(d, "d MMM yyyy") : s || "";
+};
+const shortDate = (s?: string) => {
+	const d = parseYmd(s);
+	return d ? format(d, "EEE d MMM") : s || "";
+};
+const minutesOf = (hhmm?: string) => {
+	const [h, m] = (hhmm || "").split(":").map(n => parseInt(n, 10));
+	return isNaN(h) ? -1 : h * 60 + (isNaN(m) ? 0 : m);
+};
+const plural = (n: number, one: string) => `${n} ${n === 1 ? one : one + "s"}`;
 
+type Picker = { kind: "turn" | "date"; timetableIndex: number } | null;
 
-//const RouteBusJourneyDetails = ({ navigation }): React.ReactElement => {
-export default observer(React.forwardRef(({ navigation,addCallback, add },ref) => {
+const RouteBusJourneyTimetablesList = ({ navigation }): React.ReactElement => {
 
-	const route = useRoute();
-
-	const [data, setData] = useState([]);
-
-	const [edit, setEdit] = useState(false);
-
-	const [displaySelectedDays, setDisplaySelectedDays] = useState(false);
-
-	const [runningDays, setRunningDays] = React.useState([2,3,4,5,6])
-	
+	const route = useRoute<any>();
 	const appStore = useStore(AppStore);
+	const isReturn = route.params?.journeyType === "RouteBusReturnJourney";
+	const scheduleIndex: number = route.params?.scheduleIndex ?? 0;
+	const journey = isReturn ? appStore.routeBus.returnJourney : appStore.routeBus.journey;
+	const schedule = journey?.schedules?.[scheduleIndex];
+	const timetables: any[] = schedule?.timetables?.slice() || [];
 
-	const [initialized, setInitialized] = React.useState(false);
+	// null = no form, -1 = adding, >= 0 = editing that timetable
+	const [formIndex, setFormIndex] = useState<number | null>(null);
+	const [formType, setFormType] = useState<string>(routeBusTimetableTypes[0]);
+	const [formDays, setFormDays] = useState<number[]>(DEFAULT_DAYS);
+	const [formError, setFormError] = useState("");
 
-	const [selectedId, setSelectedId] = useState(null);
+	const [picker, setPicker] = useState<Picker>(null);
+	const [pickerDate, setPickerDate] = useState<Date>(new Date());
 
-	const [selectedDaysSelected, setSelectedDaysSelected] = React.useState(false);
+	const [selectedIndex, setSelectedIndex] = useState(-1);
+	const [confirmDelete, setConfirmDelete] = useState(false);
+	const refActions = useRef<any>();
 
-	const [selectedDatesSelected, setSelectedDatesSelected] = React.useState(false);
-
-	//const [selectedDaysSelectedEdit, setSelectedDaysSelectedEdit] = React.useState(false);
-
-	const [selectedTurn, setSelectedTurn] = React.useState<number>(-1);
-
-	const [selectedDate, setSelectedDate] = React.useState<number>(-1);
-
-	const [defaultDate, setDefaultDate] = React.useState<Date>(new Date());
-
-	const [timetableIndex, setTimetableIndex] = React.useState<number>(-1);
-
-	const refRBSheetActions = useRef();
-
-	const refRBSheetDeleteConfirm = useRef();
-
-	
-	const [selectedIndex, setSelectedIndex] = useState(new IndexPath(0));
-  	const displayValue = routeBusTimetableTypes[selectedIndex.row];
-
-	const [selectedIndexEdit, setSelectedIndexEdit] = useState(new IndexPath(0));
-  	const displayValueEdit = routeBusTimetableTypes[selectedIndexEdit.row];
-
-	const [isDatePickerVisible, setDatePickerVisibility] = useState(false);
-
-	const [isEditModeDatePickerVisible, setEditModeDatePickerVisibility] = useState(false);
-	
-
-
-
-	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
-	});
-
-	const onAddClosePress = (): void => {	
-		
-		addCallback(false);
-		
+	const openAdd = () => {
+		const used = timetables.map(t => t.type);
+		setFormType(routeBusTimetableTypes.find(t => !used.includes(t)) || routeBusTimetableTypes[0]);
+		setFormDays(DEFAULT_DAYS);
+		setFormError("");
+		setFormIndex(-1);
 	};
 
-	
-	const onTimetableDetailsPress = async (timetable,index) => {
-		setTimetableIndex(index);
-		refRBSheetActions.current.open();
+	const openEdit = (index: number) => {
+		const t = timetables[index];
+		if (!t) return;
+		setFormType(t.type || routeBusTimetableTypes[0]);
+		const days = parseDays(t.runningDays);
+		setFormDays(days.length ? days : DEFAULT_DAYS);
+		setFormError("");
+		setFormIndex(index);
 	};
 
-	const onDeleteTurn = (tIndex: number,index: number) => () =>  {
-		if(route.params?.journeyType=="RouteBusJourney"){
-			appStore.routeBus.journey.schedules[route.params?.scheduleIndex].deleteTurnByIndex(tIndex,index);
-		}else if(route.params?.journeyType=="RouteBusReturnJourney"){
-			appStore.routeBus.returnJourney.schedules[route.params?.scheduleIndex].deleteTurnByIndex(tIndex,index);
+	// The header's + button asks for the add form through a route param.
+	useEffect(() => {
+		if (route.params?.addRequest && schedule) openAdd();
+	}, [route.params?.addRequest]);
+
+	const toggleDay = (day: number) => {
+		setFormError("");
+		setFormDays(prev => prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day].sort());
+	};
+
+	const onSaveForm = () => {
+		if (formType === "Selected Days" && formDays.length === 0) {
+			setFormError("Pick at least one day");
+			return;
 		}
-		setSelectedTurn(-1);
-	}
-
-	const onEditModeAddDate = (tIndex: number) => () =>  {
-		setDatePickerVisibility(true);
-		setTimetableIndex(tIndex);
-		if(selectedDate == -1 || timetableIndex != tIndex)
-			setSelectedDate(appStore.routeBus.journey.schedules[route.params?.scheduleIndex].timetables[tIndex].dates.length-1);
-	}
-	
-	const onEditModeAddTurn = (tIndex: number) => () =>  {
-       console.log("tIndex:"+tIndex+" selectedTurn:"+selectedTurn);
-
-	   if(route.params?.journeyType=="RouteBusJourney"){
-		if(tIndex > -1){
-				
-				if(selectedTurn > -1){
-					const [hours, minutes] = appStore.routeBus.journey.schedules[route.params?.scheduleIndex].timetables[timetableIndex].turns[selectedTurn].startTime.split(':');
-					console.log("hours>>"+hours);
-					defaultDate.setHours(hours, minutes, 0, 0); 
-				}else{
-					var turnsSize=appStore.routeBus.journey.schedules[route.params?.scheduleIndex].timetables[timetableIndex]?.turns.length;
-					if(turnsSize>0){
-						const [hours, minutes] = appStore.routeBus.journey.schedules[route.params?.scheduleIndex].timetables[timetableIndex]?.turns[turnsSize-1].startTime.split(':');
-						console.log("hours>>"+hours);
-						defaultDate.setHours(hours, minutes, 0, 0); 
-					}
-
-				}
-			}
-
-		setEditModeDatePickerVisibility(true);
-		setTimetableIndex(tIndex);
-		if(selectedTurn == -1 || timetableIndex != tIndex)
-			setSelectedTurn(appStore.routeBus.journey.schedules[route.params?.scheduleIndex].timetables[tIndex].turns.length-1);
-	
-	   }else if(route.params?.journeyType=="RouteBusReturnJourney"){
-			if(tIndex > -1){
-				
-				if(selectedTurn > -1){
-					const [hours, minutes] = appStore.routeBus.returnJourney.schedules[route.params?.scheduleIndex].timetables[timetableIndex].turns[selectedTurn].startTime.split(':');
-					console.log("hours>>"+hours);
-					defaultDate.setHours(hours, minutes, 0, 0); 
-				}else{
-					var turnsSize=appStore.routeBus.returnJourney.schedules[route.params?.scheduleIndex].timetables[timetableIndex]?.turns.length;
-					if(turnsSize>0){
-						const [hours, minutes] = appStore.routeBus.returnJourney.schedules[route.params?.scheduleIndex].timetables[timetableIndex]?.turns[turnsSize-1].startTime.split(':');
-						console.log("hours>>"+hours);
-						defaultDate.setHours(hours, minutes, 0, 0); 
-					}
-
-				}
-			}
-
-		setEditModeDatePickerVisibility(true);
-		setTimetableIndex(tIndex);
-		if(selectedTurn == -1 || timetableIndex != tIndex)
-			setSelectedTurn(appStore.routeBus.returnJourney.schedules[route.params?.scheduleIndex].timetables[tIndex].turns.length-1);
-	   }
-	   
-    };
-
-	
-	const hideDatePicker = () => {
-		setDatePickerVisibility(false);
+		const runningDays = formType === "Selected Days" ? formDays.join(",") : "";
+		if (formIndex === -1) {
+			schedule.addTimetable(formType, runningDays);
+		} else if (formIndex !== null) {
+			const t = schedule.timetables[formIndex];
+			t.setTimetableType(formType);
+			t.setRunningDays(runningDays);
+		}
+		setFormIndex(null);
 	};
 
-	const hideEditModeDatePicker = () => {
-		setEditModeDatePickerVisibility(false);
-	};
-
-	
-	/*
-	const onTimetableAddPress1 = async() => {
-		console.log("onTimetableAddPress");
-		setTimetableIndex(-1);
-		setSelectedTurn(-1);
-		console.log("appStore.routeBusTimetable.type:"+appStore.routeBusTimetable.type);
-		if(appStore.routeBusTimetable.type == ""){
-			appStore.routeBusTimetable.setTimetableType(routeBusTimetableTypes[0]);
-		}
-		if(appStore.routeBusTimetable.type == "Selected Days"){
-			if(appStore.routeBusTimetable.runningDays == ""){
-			appStore.routeBusTimetable.setRunningDays(runningDays?.toString());
-			}
-		}
-		console.log(">>"+JSON.stringify(toJS(appStore.routeBusTimetable)));	
-		console.log(">>>>"+JSON.stringify(toJS(appStore.routeBusTimetable.type+","+appStore.routeBusTimetable.runningDays.toString())));	
-	   
-		addCallback(false);
-		console.log("Routebus:"+appStore.routeBus);
-		console.log("::"+JSON.stringify(toJS(appStore.routeBus)));	
-		setRunningDays([2,3,4,5,6]);
-		setSelectedIndex(new IndexPath(0));
-		setSelectedDaysSelected(false);
-		console.log("Adding:"+appStore.routeBusTimetable.type+" - "+appStore.routeBusTimetable.runningDays?.toString())
-		appStore.routeBus.journey.schedules[route.params?.scheduleIndex].addTimetable(appStore.routeBusTimetable.type, appStore.routeBusTimetable.runningDays.toString());
-
-	}
-	*/
-
-	const onTimetableAddPress = async() => {
-		console.log("onTimetableAddPress");
-		if(appStore.routeBusTimetable.type == ""){
-			appStore.routeBusTimetable.setTimetableType(routeBusTimetableTypes[0]);
-		}
-		if(appStore.routeBusTimetable.type == "Selected Days"){
-			if(appStore.routeBusTimetable.runningDays == ""){
-				appStore.routeBusTimetable.setRunningDays(runningDays.toString());
-			}
-		}
-		console.log("route.params?.journeyType::"+route.params?.journeyType);
-		console.log("route.params?.scheduleIndex::"+route.params?.scheduleIndex);
-		console.log(appStore.routeBusTimetable.type+"::"+appStore.routeBusTimetable.runningDays.toString());
-		if(route.params?.journeyType=="RouteBusJourney"){
-		    appStore.routeBus.journey.schedules[route.params?.scheduleIndex].addTimetable(appStore.routeBusTimetable.type, appStore.routeBusTimetable.runningDays.toString());
-		}else if(route.params?.journeyType=="RouteBusReturnJourney"){
-			appStore.routeBus.returnJourney.schedules[route.params?.scheduleIndex].addTimetable(appStore.routeBusTimetable.type, appStore.routeBusTimetable.runningDays.toString());
-		}
-		console.log("*****");
-		setDefaultDate(new Date());
-		setTimetableIndex(-1);
-		addCallback(false);
-	}
-
-	
-	const onTimetableEditPress = (): void => {	
-		let timetable;
-		if(route.params?.journeyType=="RouteBusJourney"){
-		    timetable = appStore.routeBus.journey.timetables[timetableIndex];
-		}else if(route.params?.journeyType=="RouteBusReturnJourney"){
-			timetable = appStore.routeBus.returnJourney.timetables[timetableIndex];
-		}
-		 
-	
-		timetable?.setTimetableType(routeBusTimetableTypes[selectedIndexEdit-1]);
-		if(timetable?.type == "Selected Days"){
-			timetable.setRunningDays(runningDays.toString());
-		}
-		setTimetableIndex(-1);
-		setSelectedTurn(-1);
-		setEdit(false);
-	}
-
-	
-
-	const onDeletePress = (): void => {
-		refRBSheetDeleteConfirm.current.open()
-	};
-
-	const onDeleteConfirmCancelPress = (): void => {
-		refRBSheetDeleteConfirm.current.close()
-	};
-
-	const onDeleteConfirmPress = (): void => {
-		refRBSheetDeleteConfirm.current.close()
-	};
-
-	
-
-	const getIndexNumber = (timetableType): number => {	
-		var myindex = 0;
-		routeBusTimetableTypes.map(function(element, index){
-			if(element == timetableType){
-				myindex=index;
-			}
-		});
-		return myindex;
-	};
-	
-	const onEditPress = async() => {
-		//addCallback();
-		
-		var timetableRunningDays;
-
-		//console.log(">"+appStore.routeBusTimetable.type);
-		//console.log("Timetable Index:"+getIndexNumber(appStore.routeBus.journey.timetables.at(timetableIndex)?.type));
-		if(route.params?.journeyType=="RouteBusJourney"){
-			setSelectedIndex(new IndexPath(getIndexNumber(appStore.routeBus.journey.timetables.at(timetableIndex)?.type)));
-			if(appStore.routeBus.journey.timetables.at(timetableIndex)?.type == "Selected Days"){
-				setSelectedDaysSelected(true);
-			}else{
-				setSelectedDaysSelected(false);
-			}
-		    timetableRunningDays = appStore.routeBus.journey.timetables.at(timetableIndex)?.runningDays.split(',').map(function(item) {
-				return parseInt(item, 10);
-			});
-		}else if(route.params?.journeyType=="RouteBusReturnJourney"){
-			setSelectedIndex(new IndexPath(getIndexNumber(appStore.routeBus.returnJourney.timetables.at(timetableIndex)?.type)));
-			if(appStore.routeBus.returnJourney.timetables.at(timetableIndex)?.type == "Selected Days"){
-				setSelectedDaysSelected(true);
-			}else{
-				setSelectedDaysSelected(false);
-			}
-			timetableRunningDays = appStore.routeBus.returnJourney.timetables.at(timetableIndex)?.runningDays.split(',').map(function(item) {
-				return parseInt(item, 10);
-			});
-		}
-		if(timetableRunningDays){
-			setRunningDays(timetableRunningDays);
-		}
-		setEdit(true);
-		
-	};
-	
-	const setSelectedDaysRunningDays = (value) => {
-		setRunningDays(value);
-		appStore.routeBusTimetable.setRunningDays(value.toString());
-	}
-
-	const handleEditModeConfirm = (date) => {	
-			hideEditModeDatePicker();  
-			setSelectedTurn(selectedTurn+1); 
-			console.warn("A date has been actualDate: ", date);
-			console.warn("A date has been actualDate: ", format(date, 'p'));
-			if(route.params?.journeyType=="RouteBusJourney"){
-				appStore.routeBus.journey.schedules[route.params?.scheduleIndex].addTurnAfterIndex(timetableIndex,selectedTurn,"",format(date, 'HH:mm'),"",[],"","");
-			}else if(route.params?.journeyType=="RouteBusReturnJourney"){
-				appStore.routeBus.returnJourney.schedules[route.params?.scheduleIndex].addTurnAfterIndex(timetableIndex,selectedTurn,"",format(date, 'HH:mm'),"",[],"","");
-			}
-			
-			//appStore.routeBusTimetable.addTurn("",format(date, 'HH:mm'),"",[],[]);	
-	};
-
-	
-
-
-	const onRouteEditTimetableTypeSelect = async (index) => {
-		console.log("#####");
-		setSelectedIndexEdit(index);
-		
-		
-
-	}
-
-	const onEditClosePress = (): void => {	
-		setSelectedIndex(new IndexPath(0));
-		setSelectedDaysSelected(false);
-		setSelectedDatesSelected(false);
-		setRunningDays([2,3,4,5,6]);
-		setEdit(false);
-	};
-
-	
-	const onRouteTimetableTypeSelect = (index): void => {
+	const onMorePress = (index: number) => {
 		setSelectedIndex(index);
-		if(routeBusTimetableTypes[index-1] == "Selected Days"){
-			console.log("&&&&"+routeBusTimetableTypes[index-1]);
-			setSelectedDaysSelected(true);
-		}else{
-			setSelectedDaysSelected(false);
-		}
-		if(routeBusTimetableTypes[index-1] == "Selected Dates"){
-			setSelectedDatesSelected(true);
-		}else{
-			setSelectedDatesSelected(false);
-		}
-		console.log("routeBusTimetableTypes[index-1]:"+routeBusTimetableTypes[index-1]);
-		appStore.routeBusTimetable.setTimetableType(routeBusTimetableTypes[index-1]);
+		setConfirmDelete(false);
+		refActions.current?.open();
 	};
 
-	const handleDateConfirm = (date) => {	
-		hideDatePicker();  
-		console.warn("From date has been actualDate: ", format(date, 'yyyy-MM-dd'));
-		//setSelectedTurn(selectedTurn+1); 
-		console.warn("A date has been actualDate: ", date);
-		console.warn("timetableIndex: ", timetableIndex);
-		if(route.params?.journeyType=="RouteBusJourney"){
-			appStore.routeBus.journey.schedules[route.params?.scheduleIndex].timetables[timetableIndex].addDate(selectedDate, format(date, 'yyyy-MM-dd'));
-		}else if(route.params?.journeyType=="RouteBusReturnJourney"){
-			appStore.routeBus.returnJourney.schedules[route.params?.scheduleIndex].timetables[timetableIndex].addDate(selectedDate,format(date, 'yyyy-MM-dd'));
-		}
-		setSelectedDate(selectedDate+1); 
-		
-		/*
-		if(route.params?.journeyType=="RouteBusJourney"){
-			appStore.routeBus.journey.schedules[route.params?.scheduleIndex].addTurnAfterIndex(timetableIndex,selectedTurn,"",format(date, 'HH:mm'),"",[],"","");
-		}else if(route.params?.journeyType=="RouteBusReturnJourney"){
-			appStore.routeBus.returnJourney.schedules[route.params?.scheduleIndex].addTurnAfterIndex(timetableIndex,selectedTurn,"",format(date, 'HH:mm'),"",[],"","");
-		}
-		*/
+	const onDeleteTimetable = () => {
+		schedule.deleteTimetable(selectedIndex);
+		refActions.current?.close();
+		if (formIndex === selectedIndex) setFormIndex(null);
+		setSelectedIndex(-1);
 	};
 
-	const onDeleteDate = (tIndex: number,index: number) => () =>  {
-		if(route.params?.journeyType=="RouteBusJourney"){
-			appStore.routeBus.journey.schedules[route.params?.scheduleIndex]?.timetables[tIndex]?.deleteDateByIndex(index);
-		}else if(route.params?.journeyType=="RouteBusReturnJourney"){
-			appStore.routeBus.returnJourney.schedules[route.params?.scheduleIndex]?.timetables[tIndex]?.deleteDateByIndex(index);
+	// ---------- turns and dates ----------
+
+	const openTurnPicker = (timetableIndex: number) => {
+		const turns = timetables[timetableIndex]?.turns || [];
+		const last = turns[turns.length - 1]?.startTime;
+		const d = new Date();
+		const mins = minutesOf(last);
+		if (mins >= 0) d.setHours(Math.floor(mins / 60), mins % 60, 0, 0);
+		else d.setHours(6, 0, 0, 0);
+		setPickerDate(d);
+		setPicker({ kind: "turn", timetableIndex });
+	};
+
+	const openDatePicker = (timetableIndex: number) => {
+		const dates = timetables[timetableIndex]?.dates || [];
+		setPickerDate(parseYmd(dates[dates.length - 1]) || parseYmd(schedule?.fromDate) || new Date());
+		setPicker({ kind: "date", timetableIndex });
+	};
+
+	const onPickerConfirm = (date: Date) => {
+		const p = picker;
+		setPicker(null);
+		if (!p) return;
+		const t = schedule.timetables[p.timetableIndex];
+		if (!t) return;
+		if (p.kind === "turn") {
+			const time = format(date, "HH:mm");
+			if (t.turns.some((x: any) => x.startTime === time)) {
+				Alert.alert("Already added", `There is already a turn at ${time}.`);
+				return;
+			}
+			// Keep turns in time order.
+			const mins = minutesOf(time);
+			let at = t.turns.findIndex((x: any) => minutesOf(x.startTime) > mins);
+			if (at < 0) at = t.turns.length;
+			schedule.addTurnAfterIndex(p.timetableIndex, at - 1, "", time, "", [], "", "");
+		} else {
+			const value = format(date, "yyyy-MM-dd");
+			if (t.dates.includes(value)) return;
+			let at = t.dates.findIndex((x: string) => x > value);
+			if (at < 0) at = t.dates.length;
+			t.addDate(at - 1, value);
 		}
-		setSelectedDate(-1);
+	};
+
+	const onTurnPress = (timetableIndex: number, turnIndex: number) =>
+		navigation.navigate("RouteBusJourneyTurnEdit", {
+			scheduleIndex,
+			timetableIndex,
+			turnIndex,
+			journeyType: route.params?.journeyType,
+		});
+
+	const onTurnLongPress = (timetableIndex: number, turnIndex: number, time: string) =>
+		Alert.alert(`Remove the ${time} turn?`, "Its stop times and buses will be removed too.", [
+			{ text: "Cancel", style: "cancel" },
+			{ text: "Remove", style: "destructive", onPress: () => schedule.deleteTurnByIndex(timetableIndex, turnIndex) },
+		]);
+
+	// ---------- render ----------
+
+	const renderDayDots = (days: number[]) => (
+		<View style={styles.dayDots}>
+			{WEEKDAYS.map(w => {
+				const on = days.includes(w.day);
+				return (
+					<View key={w.day} style={[styles.dayDot, on && styles.dayDotOn]}>
+						<RNText style={[styles.dayDotText, on && styles.dayDotTextOn]}>{w.letter}</RNText>
+					</View>
+				);
+			})}
+		</View>
+	);
+
+	const renderForm = () => (
+		<View style={styles.formCard}>
+			<View style={styles.formHeader}>
+				<RNText style={styles.formTitle}>{formIndex === -1 ? "New timetable" : "Edit timetable"}</RNText>
+				<TouchableOpacity onPress={() => setFormIndex(null)} style={styles.closeButton} accessibilityLabel="Close">
+					<MaterialIcons name="close" size={18} color="#374151" />
+				</TouchableOpacity>
+			</View>
+			<RNText style={styles.formSubtitle}>When does this timetable run?</RNText>
+
+			<View style={styles.typeGrid}>
+				{routeBusTimetableTypes.map(t => {
+					const meta = typeMeta(t);
+					const active = formType === t;
+					return (
+						<TouchableOpacity
+							key={t}
+							style={[styles.typeOption, active && { borderColor: meta.fg, backgroundColor: meta.bg }]}
+							onPress={() => { setFormType(t); setFormError(""); }}
+							activeOpacity={0.85}
+							accessibilityRole="radio"
+							accessibilityState={{ selected: active }}>
+							<MaterialIcons name={meta.icon} size={18} color={active ? meta.fg : "#9CA3AF"} />
+							<View style={{ flex: 1, marginLeft: 10 }}>
+								<RNText style={[styles.typeName, active && { color: meta.fg }]}>{t}</RNText>
+								<RNText style={styles.typeHint} numberOfLines={1}>{meta.hint}</RNText>
+							</View>
+							<MaterialIcons name={active ? "radio-button-checked" : "radio-button-unchecked"} size={20} color={active ? meta.fg : "#D1D5DB"} />
+						</TouchableOpacity>
+					);
+				})}
+			</View>
+
+			{formType === "Selected Days" && (
+				<View style={styles.dayPicker}>
+					{WEEKDAYS.map(w => {
+						const on = formDays.includes(w.day);
+						return (
+							<TouchableOpacity
+								key={w.day}
+								style={[styles.dayToggle, on && styles.dayToggleOn]}
+								onPress={() => toggleDay(w.day)}
+								accessibilityRole="checkbox"
+								accessibilityState={{ checked: on }}
+								accessibilityLabel={w.name}>
+								<RNText style={[styles.dayToggleText, on && styles.dayToggleTextOn]}>{w.name}</RNText>
+							</TouchableOpacity>
+						);
+					})}
+				</View>
+			)}
+			{formType === "Selected Dates" && (
+				<RNText style={styles.formNote}>Add the dates on the timetable card after saving.</RNText>
+			)}
+			{!!formError && <RNText style={styles.errorText}>{formError}</RNText>}
+
+			<TouchableOpacity style={styles.primaryButton} onPress={onSaveForm} activeOpacity={0.85} accessibilityRole="button">
+				<MaterialIcons name={formIndex === -1 ? "add" : "check"} size={20} color="#FFFFFF" />
+				<RNText style={styles.primaryButtonText}>{formIndex === -1 ? "Add Timetable" : "Save Changes"}</RNText>
+			</TouchableOpacity>
+		</View>
+	);
+
+	const renderTimetable = (t: any, tIndex: number) => {
+		const meta = typeMeta(t.type);
+		const turns: any[] = t.turns?.slice() || [];
+		const dates: string[] = t.dates?.slice() || [];
+		const days = daysForType(t.type, t.runningDays);
+		const isDates = t.type === "Selected Dates";
+		const editing = formIndex === tIndex;
+
+		return (
+			<View key={tIndex} style={[styles.card, editing && styles.cardEditing]}>
+				<View style={styles.cardHeader}>
+					<View style={[styles.typeIcon, { backgroundColor: meta.bg }]}>
+						<MaterialIcons name={meta.icon} size={20} color={meta.fg} />
+					</View>
+					<View style={{ flex: 1 }}>
+						<RNText style={styles.cardTitle}>{t.type || "Timetable"}</RNText>
+						<RNText style={styles.cardSubtitle}>
+							{plural(turns.length, "turn")}
+							{turns.length > 0 ? ` · ${turns[0].startTime} – ${turns[turns.length - 1].startTime}` : ""}
+						</RNText>
+					</View>
+					<TouchableOpacity
+						onPress={() => onMorePress(tIndex)}
+						style={styles.moreButton}
+						hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+						accessibilityLabel={`Actions for ${t.type} timetable`}>
+						<MaterialIcons name="more-vert" size={20} color="#6B7280" />
+					</TouchableOpacity>
+				</View>
+
+				{!isDates && days.length > 0 && renderDayDots(days)}
+				{t.type === "Selected Days" && days.length === 0 && (
+					<RNText style={styles.warnText}>No days picked. Edit this timetable to choose them.</RNText>
+				)}
+
+				{isDates && (
+					<View style={styles.block}>
+						<RNText style={styles.blockLabel}>DATES</RNText>
+						<View style={styles.chipWrap}>
+							{dates.map((d, i) => (
+								<View key={d + i} style={styles.dateChip}>
+									<RNText style={styles.dateChipText}>{shortDate(d)}</RNText>
+									<TouchableOpacity
+										onPress={() => t.deleteDateByIndex(i)}
+										hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+										accessibilityLabel={`Remove ${prettyDate(d)}`}>
+										<MaterialIcons name="close" size={14} color="#BE185D" />
+									</TouchableOpacity>
+								</View>
+							))}
+							<TouchableOpacity style={styles.addChip} onPress={() => openDatePicker(tIndex)} accessibilityRole="button">
+								<MaterialIcons name="add" size={16} color={PRIMARY} />
+								<RNText style={styles.addChipText}>Date</RNText>
+							</TouchableOpacity>
+						</View>
+					</View>
+				)}
+
+				<View style={styles.block}>
+					<RNText style={styles.blockLabel}>DEPARTURES</RNText>
+					<View style={styles.chipWrap}>
+						{turns.map((turn, i) => (
+							<TouchableOpacity
+								key={i + "_" + turn.startTime}
+								style={styles.turnChip}
+								onPress={() => onTurnPress(tIndex, i)}
+								onLongPress={() => onTurnLongPress(tIndex, i, turn.startTime)}
+								delayLongPress={350}
+								activeOpacity={0.8}
+								accessibilityLabel={`Turn at ${turn.startTime}${turn.runningNo ? ", running number " + turn.runningNo : ""}. Long press to remove`}>
+								<RNText style={styles.turnTime}>{turn.startTime || "--:--"}</RNText>
+								{!!turn.runningNo && <RNText style={styles.turnNo} numberOfLines={1}>{turn.runningNo}</RNText>}
+							</TouchableOpacity>
+						))}
+						<TouchableOpacity style={[styles.addChip, styles.addTurnChip]} onPress={() => openTurnPicker(tIndex)} accessibilityRole="button">
+							<MaterialIcons name="add" size={16} color={PRIMARY} />
+							<RNText style={styles.addChipText}>Turn</RNText>
+						</TouchableOpacity>
+					</View>
+					{turns.length === 0 && (
+						<RNText style={styles.blockHint}>Add the times the bus leaves the first stop.</RNText>
+					)}
+				</View>
+			</View>
+		);
+	};
+
+	if (!schedule) {
+		return (
+			<View style={[styles.screen, styles.emptyState]}>
+				<View style={styles.emptyIcon}>
+					<MaterialIcons name="error-outline" size={40} color={PRIMARY} />
+				</View>
+				<RNText style={styles.emptyTitle}>Schedule not found</RNText>
+				<RNText style={styles.emptySubtitle}>Go back and open a schedule again.</RNText>
+			</View>
+		);
 	}
 
-	
+	const totalTurns = timetables.reduce((n, t) => n + (t.turns?.length || 0), 0);
+	const selected = selectedIndex >= 0 ? timetables[selectedIndex] : null;
+
 	return (
-	
-		<ScrollView>
-			{add && (
-			<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-			    <View style={{  padding: 1, margin: 5 ,flexDirection: "row", justifyContent: "flex-end"}}>	
-					<AntDesign style={{top: 4}} name="close" size={18} color="#444" onPress={onAddClosePress} />
-				</View>
-				<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-					<Text style={{ padding: 5, paddingLeft: 10}}>Timetable Type</Text>
-					<View style={{ margin: 10}}>
-						
-						<Select
-							selectedIndex={selectedIndex}
-							onSelect={(index) => onRouteTimetableTypeSelect(index)}
-							value={displayValue}>
-							{routeBusTimetableTypes.map((title, index) => (
-							<SelectItem key={index} title={title} />
-							))}
-						</Select>
+		<View style={styles.screen}>
+			<ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+				<View style={styles.banner}>
+					<View style={[styles.bannerIcon, { backgroundColor: isReturn ? "#CFFAFE" : "#D1FAE5" }]}>
+						<MaterialIcons name="date-range" size={20} color={isReturn ? "#0E7490" : "#047857"} />
 					</View>
-					{selectedDaysSelected && (
-					<DayPicker
-						weekdays={runningDays}
-						setWeekdays={setSelectedDaysRunningDays}
-						activeColor='#142169'
-						textColor='white'
-						inactiveColor='grey'
-						
-						/>
+					<View style={{ flex: 1 }}>
+						<RNText style={styles.bannerTag}>{isReturn ? "RETURN JOURNEY" : "JOURNEY"} · SCHEDULE {scheduleIndex + 1}</RNText>
+						<RNText style={styles.bannerTitle} numberOfLines={1}>
+							{prettyDate(schedule.fromDate) || "No start"}  →  {prettyDate(schedule.toDate) || "Ongoing"}
+						</RNText>
+						<RNText style={styles.bannerSubtitle}>
+							{plural(timetables.length, "timetable")} · {plural(totalTurns, "turn")}
+						</RNText>
+					</View>
+					{formIndex === null && (
+						<TouchableOpacity style={styles.bannerAdd} onPress={openAdd} activeOpacity={0.85} accessibilityRole="button">
+							<MaterialIcons name="add" size={18} color="#FFFFFF" />
+							<RNText style={styles.bannerAddText}>Add</RNText>
+						</TouchableOpacity>
 					)}
-					
 				</View>
-				
-				<View style={{flex: 1,flexDirection: "row", justifyContent: "space-between"}}>
-					<Button style={{ flex: 1 , margin: 2, borderRadius:50, margin: 10 }} onPress={()=>onTimetableAddPress()} >Add Timetable</Button>
-				</View>
-			</View>
-			
-			)}
 
-			{edit && (
-			<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-			    <View style={{  padding: 1, margin: 5 ,flexDirection: "row", justifyContent: "flex-end"}}>	
-					<AntDesign style={{top: 4}} name="close" size={18} color="#444" onPress={onEditClosePress} />
-				</View>
-				<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-					<Text style={{ padding: 5, paddingLeft: 10}}>Timetable Type</Text>
-					<View style={{ margin: 10}}>
-						
-						<Select
-							selectedIndex={selectedIndexEdit}
-							onSelect={(index) => onRouteEditTimetableTypeSelect(index)}
-							value={displayValueEdit}>
-							{routeBusTimetableTypes.map((title, index) => (
-							<SelectItem key={index} title={title} />
-							))}
-						</Select>
-					</View>
-					{selectedDaysSelected && (
-					<DayPicker
-						weekdays={runningDays}
-						setWeekdays={setSelectedDaysRunningDays}
-						activeColor='#142169'
-						textColor='white'
-						inactiveColor='grey'
-						
-						/>
-					)}
-					
-				</View>
-				
-				<View style={{flex: 1,flexDirection: "row", justifyContent: "space-between"}}>
-					<Button style={{ flex: 1 , margin: 2, borderRadius:50, margin: 10 }} onPress={()=>onTimetableEditPress()} >Edit Timetable</Button>
-				</View>
-			</View>
-			
-			)}
+				{formIndex !== null && renderForm()}
 
-			{route.params?.journeyType == "RouteBusJourney" && (
-			<View>	
-				{appStore.routeBus.journey.schedules[route.params?.scheduleIndex]?.timetables.map((timetable,timetable_index) => (
-					
-					<Card key={timetable_index} 
-					style={[
-					timetableIndex == timetable_index? styles.item : styles.itemSelected
-					]}
-					//style={styles.itemSelected} 
-					onPress={()=>onTimetableDetailsPress(timetable,timetable_index)}>
-						<Text style={{ padding: 5, paddingLeft: 10}}>Timetable Type</Text>
-						<View>
-							<Select value={timetable.type}>
-							</Select>
+				{timetables.map(renderTimetable)}
+
+				{timetables.length === 0 && formIndex === null && (
+					<View style={styles.emptyState}>
+						<View style={styles.emptyIcon}>
+							<MaterialIcons name="view-agenda" size={40} color={PRIMARY} />
 						</View>
-						{timetable.runningDays && (
-							
-							<DayPicker
-								weekdays={
-									timetable.runningDays.split(',').map(function(item) {
-										return parseInt(item, 10);
-								})}
-								setWeekdays={setSelectedDaysRunningDays}
-								activeColor='#142169'
-								textColor='white'
-								inactiveColor='grey'
-								itemStyles={{width: 35, height:35, color: "red", paddingHorizontal: 0, marginHorizontal: 5 ,marginVertical : 5}}
-								dayTextStyle={{ fontSize: 10 }}
-								wrapperStyles={{ marginVertical: 10, justifyContent: 'space-left' }}
-							/>
-						)}
-
-						{timetable.type == "Selected Dates" && (
-						<>
-						<Text style={{ padding: 5, paddingLeft: 10}}>Dates</Text>
-						<View style={styles.inputContainer}>
-							<View style={{flexDirection: "row", flexWrap: "wrap"}}>
-								
-							{timetable.dates.map(function(date, index){
-								
-								if(index == selectedDate && timetable_index == timetableIndex){
-									return <Pressable 
-											style={{borderWidth: 1, padding: 2, margin: 2, borderColor: "#000"}}
-											onPress={({ nativeEvent }) => {
-													console.log('On Press action:', nativeEvent.event);
-													}}
-											onLongPress={({ nativeEvent }) => {
-												// setSelectedTurn(turn);
-												console.log("selectedDate:"+selectedDate);
-													console.log("index:"+index);
-													if(selectedDate == index){
-														setSelectedDate(-1);
-													}
-													
-													console.log('On Long Press action:', nativeEvent.event);
-													}}
-											delayLongPress={300} //  <TouchableOpacity style={{flexDirection: "row" ,borderWidth: 1, padding: 2, margin: 2, borderColor: "#bbb"}} onPress={onAddTurn(turn.startTime)}>
-											>
-												<View style={{flexDirection: "row", flexWrap: "wrap"}}>
-												<Text style={{padding: 2,paddingHorizontal: 10}}>{date}</Text>
-												<AntDesign style={{top: 4}} name="close" size={18} color="red" onPress={onDeleteDate(timetable_index,index)} />
-												</View>
-										</Pressable>
-								}else{
-									return <Pressable 
-											style={{borderWidth: 1, padding: 2, margin: 2, borderColor: "#bbb"}}
-											onPress={({ nativeEvent }) => {
-													console.log('On Press action:', nativeEvent.event);
-													//navigation && navigation.navigate("RouteBusJourneyTurnEdit",{"scheduleIndex": route.params?.scheduleIndex,  "timetableIndex": timetable_index, "turnIndex": index, "journeyType": route.params?.journeyType});
-													}}
-											onLongPress={({ nativeEvent }) => {
-													setSelectedDate(index);
-													setTimetableIndex(timetable_index);
-													console.log("##"+date);
-													console.log('On Long Press action:', nativeEvent.event);
-													}}
-											delayLongPress={300} //  <TouchableOpacity style={{flexDirection: "row" ,borderWidth: 1, padding: 2, margin: 2, borderColor: "#bbb"}} onPress={onAddTurn(turn.startTime)}>
-											>
-												<Text style={{padding: 2, paddingHorizontal: 10}}>{date}</Text>
-										</Pressable>
-								}
-								
-							})}	
-							
-							
-							<AntDesign style={{top: 0}} name="plus" size={30} color="black" onPress={onEditModeAddDate(timetable_index)} />
-							
-						</View>
-
-						
+						<RNText style={styles.emptyTitle}>No timetables yet</RNText>
+						<RNText style={styles.emptySubtitle}>
+							Add a timetable for when the bus runs, such as Weekdays, then add its departure times.
+						</RNText>
+						<TouchableOpacity style={[styles.primaryButton, { paddingHorizontal: 22 }]} onPress={openAdd} activeOpacity={0.85}>
+							<MaterialIcons name="add" size={20} color="#FFFFFF" />
+							<RNText style={styles.primaryButtonText}>Add Timetable</RNText>
+						</TouchableOpacity>
 					</View>
-					</>
-					)}
+				)}
 
-					<Text style={{ padding: 5, paddingLeft: 10}}>Turns</Text>
-						<View style={styles.inputContainer}>
-							<View style={{flexDirection: "row", flexWrap: "wrap"}}>
-								
-							{timetable.turns.map(function(turn, index){
-								
-								if(index == selectedTurn && timetable_index == timetableIndex){
-									return <Pressable 
-											style={{borderWidth: 1, padding: 2, margin: 2, borderColor: "#000"}}
-											onPress={({ nativeEvent }) => {
-													console.log('On Press action:', nativeEvent.event);
-													}}
-											onLongPress={({ nativeEvent }) => {
-												// setSelectedTurn(turn);
-												console.log("selectedTurn:"+selectedTurn);
-													console.log("index:"+index);
-													if(selectedTurn == index){
-														setSelectedTurn(-1);
-													}
-													
-													console.log('On Long Press action:', nativeEvent.event);
-													}}
-											delayLongPress={300} //  <TouchableOpacity style={{flexDirection: "row" ,borderWidth: 1, padding: 2, margin: 2, borderColor: "#bbb"}} onPress={onAddTurn(turn.startTime)}>
-											>
-												<View style={{flexDirection: "row", flexWrap: "wrap"}}>
-												<Text style={{padding: 2,paddingHorizontal: 10}}>{turn.startTime}</Text>
-												<AntDesign style={{top: 4}} name="close" size={18} color="red" onPress={onDeleteTurn(timetable_index,index)} />
-												</View>
-										</Pressable>
-								}else{
-									return <Pressable 
-											style={{borderWidth: 1, padding: 2, margin: 2, borderColor: "#bbb"}}
-											onPress={({ nativeEvent }) => {
-													console.log('On Press action:', nativeEvent.event);
-													navigation && navigation.navigate("RouteBusJourneyTurnEdit",{"scheduleIndex": route.params?.scheduleIndex,  "timetableIndex": timetable_index, "turnIndex": index, "journeyType": route.params?.journeyType});
-													}}
-											onLongPress={({ nativeEvent }) => {
-													setSelectedTurn(index);
-													setTimetableIndex(timetable_index);
-													console.log("##"+turn.startTime);
-													console.log('On Long Press action:', nativeEvent.event);
-													}}
-											delayLongPress={300} //  <TouchableOpacity style={{flexDirection: "row" ,borderWidth: 1, padding: 2, margin: 2, borderColor: "#bbb"}} onPress={onAddTurn(turn.startTime)}>
-											>
-												<Text style={{padding: 2, paddingHorizontal: 10}}>{turn.startTime}</Text>
-										</Pressable>
-								}
-								
-							})}	
-							
-							
-							<AntDesign style={{top: 0}} name="plus" size={30} color="black" onPress={onEditModeAddTurn(timetable_index)} />
-							
-						</View>
-
-						
-					</View>
-					
-					</Card>
-				))}
-
-				 
-
-			
-			</View>
-			)}
-
-			{route.params?.journeyType == "RouteBusReturnJourney" && (
-			<View>	
-				{appStore.routeBus.returnJourney.timetables.map((timetable,timetable_index) => (
-					
-					<Card key={timetable_index} 
-					style={[
-					timetableIndex == timetable_index? styles.item : styles.itemSelected
-					]}
-					//style={styles.itemSelected} 
-					onPress={()=>onTimetableDetailsPress(timetable,timetable_index)}>
-						<Text style={{ padding: 5, paddingLeft: 10}}>Timetable Type</Text>
-						<View>
-							<Select value={timetable.type}>
-							</Select>
-						</View>
-						{timetable.runningDays && (
-							
-							<DayPicker
-								weekdays={
-									timetable.runningDays.split(',').map(function(item) {
-										return parseInt(item, 10);
-								})}
-								setWeekdays={setSelectedDaysRunningDays}
-								activeColor='#142169'
-								textColor='white'
-								inactiveColor='grey'
-								itemStyles={{width: 35, height:35, color: "red", paddingHorizontal: 0, marginHorizontal: 5 ,marginVertical : 5}}
-								dayTextStyle={{ fontSize: 10 }}
-								wrapperStyles={{ marginVertical: 10, justifyContent: 'space-left' }}
-							/>
-						)}
-						<Text style={{ padding: 5, paddingLeft: 10}}>Turns</Text>
-					<View style={styles.inputContainer}>
-						<View style={{flexDirection: "row", flexWrap: "wrap"}}>
-							
-						{timetable.turns.map(function(turn, index){
-							
-							if(index == selectedTurn && timetable_index == timetableIndex){
-								return <Pressable 
-								         style={{borderWidth: 1, padding: 2, margin: 2, borderColor: "#000"}}
-										onPress={({ nativeEvent }) => {
-												console.log('On Press action:', nativeEvent.event);
-												}}
-										onLongPress={({ nativeEvent }) => {
-											   // setSelectedTurn(turn);
-											   console.log("selectedTurn:"+selectedTurn);
-												console.log("index:"+index);
-												if(selectedTurn == index){
-													setSelectedTurn(-1);
-												}
-												
-												console.log('On Long Press action:', nativeEvent.event);
-												}}
-										delayLongPress={300} //  <TouchableOpacity style={{flexDirection: "row" ,borderWidth: 1, padding: 2, margin: 2, borderColor: "#bbb"}} onPress={onAddTurn(turn.startTime)}>
-										>
-											<View style={{flexDirection: "row", flexWrap: "wrap"}}>
-											<Text style={{padding: 2,paddingHorizontal: 10}}>{turn.startTime}</Text>
-											<AntDesign style={{top: 4}} name="close" size={18} color="red" onPress={onDeleteTurn(timetable_index,index)} />
-											</View>
-									</Pressable>
-							}else{
-								return <Pressable 
-								        style={{borderWidth: 1, padding: 2, margin: 2, borderColor: "#bbb"}}
-										onPress={({ nativeEvent }) => {
-												console.log('On Press action:', nativeEvent.event);
-												navigation && navigation.navigate("RouteBusJourneyTurnEdit",{ "timetableIndex": timetable_index, "turnIndex": index,"journeyType": route.params?.journeyType});
-												}}
-										onLongPress={({ nativeEvent }) => {
-												setSelectedTurn(index);
-												setTimetableIndex(timetable_index);
-												console.log("##"+turn.startTime);
-												console.log('On Long Press action:', nativeEvent.event);
-												}}
-										delayLongPress={300} //  <TouchableOpacity style={{flexDirection: "row" ,borderWidth: 1, padding: 2, margin: 2, borderColor: "#bbb"}} onPress={onAddTurn(turn.startTime)}>
-										>
-											<Text style={{padding: 2, paddingHorizontal: 10}}>{turn.startTime}</Text>
-									</Pressable>
-							}
-							
-						})}	
-						
-						
-						<AntDesign style={{top: 0}} name="plus" size={30} color="black" onPress={onEditModeAddTurn(timetable_index)} />
-						
-						
-					</View>
-					</View>
-					
-					</Card>
-				))}
-
-				 
-
-			
-			</View>
-			)}
-
-	
-			<DateTimePickerModal
-				isVisible= {isDatePickerVisible}
-				date={defaultDate}
-				mode="date"
-				display="inline"
-				onConfirm={handleDateConfirm}
-				onCancel={hideDatePicker}/>	
+				{totalTurns > 0 && (
+					<RNText style={styles.hint}>Tap a departure to set its stop times and bus. Long press to remove it.</RNText>
+				)}
+			</ScrollView>
 
 			<DateTimePickerModal
-							isVisible={isEditModeDatePickerVisible}
-							mode="time"
-							date={defaultDate} 
-							timeZoneName={'Asia/Colombo'} 
-							onConfirm={handleEditModeConfirm}
-							onCancel={hideEditModeDatePicker}/>	
+				isVisible={picker !== null}
+				mode={picker?.kind === "date" ? "date" : "time"}
+				display={picker?.kind === "date" ? "inline" : undefined}
+				date={pickerDate}
+				minimumDate={picker?.kind === "date" ? parseYmd(schedule.fromDate) || undefined : undefined}
+				maximumDate={picker?.kind === "date" ? parseYmd(schedule.toDate) || undefined : undefined}
+				timeZoneName="Asia/Colombo"
+				onConfirm={onPickerConfirm}
+				onCancel={() => setPicker(null)} />
 
-
-					
-					<RBSheet ref={refRBSheetActions} draggable dragOnContent height={200}>
-					<View style={styles.listContainer}>
-						<View>
-								<TouchableOpacity
-								key="photo-camera"
-								style={styles.listButton}
-								onPress={() => onEditPress()}>
-									<AntDesign name="edit" size={24} color="black" style={styles.listIconEdit}/>
-								
-								<Text style={styles.listLabel}>Update</Text>
-							</TouchableOpacity>
-							<TouchableOpacity
-								key="upload"
-								style={styles.listButton}
-								onPress={() => onDeletePress()}>
-								<MaterialIcons name="delete" size={24} color="red" style={styles.listIconDelete} />
-								<Text style={styles.listLabel}>Delete</Text>
-							</TouchableOpacity>
+			<RBSheet
+				ref={refActions}
+				draggable
+				height={confirmDelete ? 300 : 230}
+				onClose={() => setConfirmDelete(false)}
+				customStyles={{ container: styles.sheet, draggableIcon: styles.sheetHandle }}>
+				{selected && (
+					<View style={styles.sheetBody}>
+						{confirmDelete ? (
+							<View style={{ alignItems: "center" }}>
+								<View style={styles.dangerIcon}>
+									<MaterialIcons name="warning-amber" size={28} color="#DC2626" />
+								</View>
+								<RNText style={styles.sheetTitle}>Delete the {selected.type} timetable?</RNText>
+								<RNText style={styles.confirmText}>
+									{(selected.turns?.length || 0) > 0
+										? `Its ${plural(selected.turns.length, "turn")} will be deleted too.`
+										: "It has no turns yet."}
+								</RNText>
+								<View style={styles.buttonRow}>
+									<TouchableOpacity style={[styles.secondaryButton, { flex: 1 }]} onPress={() => setConfirmDelete(false)}>
+										<RNText style={styles.secondaryButtonText}>Cancel</RNText>
+									</TouchableOpacity>
+									<TouchableOpacity style={[styles.dangerButton, { flex: 1, marginLeft: 10 }]} onPress={onDeleteTimetable}>
+										<RNText style={styles.dangerButtonText}>Delete</RNText>
+									</TouchableOpacity>
+								</View>
 							</View>
-						</View>
-					<RBSheet draggable dragOnContent key="busTimetableDeleteConfirmActions" ref={refRBSheetDeleteConfirm} height={200}>
-						<View>
-							<Text style={{ fontSize: 15, padding: 15}} >Are you sure, you want to delete Timetable and content ?</Text>
-							<View style={{flex: 1,flexDirection: "row", justifyContent: "space-between"}}>
-								<Button size="giant" style={{ flex: 3 , margin: 5, backgroundColor: "#D69200" , borderRadius:50, margin: 10, borderColor: "#D69200" }} onPress={()=>onDeleteConfirmCancelPress()} >No</Button>
-								<Button size="giant" style={{ flex: 3 , margin: 5, backgroundColor: "#B12048", borderRadius:50, margin: 10, borderColor: "#B12048"}} onPress={()=>onDeleteConfirmPress()}>Delete</Button>
-							</View>
-						</View>
-					</RBSheet>
-					
-
+						) : (
+							<>
+								<RNText style={styles.sheetTitle}>{selected.type || "Timetable"}</RNText>
+								<RNText style={styles.sheetSubtitle}>{plural(selected.turns?.length || 0, "turn")}</RNText>
+								<TouchableOpacity style={styles.actionRow} onPress={() => { refActions.current?.close(); openEdit(selectedIndex); }}>
+									<View style={[styles.actionIcon, { backgroundColor: "#EEF2FF" }]}>
+										<MaterialIcons name="edit" size={18} color={PRIMARY} />
+									</View>
+									<RNText style={styles.actionText}>Change running days</RNText>
+									<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+								</TouchableOpacity>
+								<TouchableOpacity style={styles.actionRow} onPress={() => setConfirmDelete(true)}>
+									<View style={[styles.actionIcon, { backgroundColor: "#FEE2E2" }]}>
+										<MaterialIcons name="delete-outline" size={18} color="#DC2626" />
+									</View>
+									<RNText style={[styles.actionText, { color: "#DC2626" }]}>Delete timetable</RNText>
+									<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+								</TouchableOpacity>
+							</>
+						)}
+					</View>
+				)}
 			</RBSheet>
-		
-		  
-			
-		</ScrollView>
-		
-		
-		
+		</View>
 	);
-}));
+};
+
+const shadow = {
+	shadowColor: "#312E81",
+	shadowOffset: { width: 0, height: 4 },
+	shadowOpacity: 0.08,
+	shadowRadius: 10,
+	elevation: 3,
+};
 
 const styles = StyleSheet.create({
+	screen: { flex: 1, backgroundColor: "#F5F7FF" },
+	content: { padding: 14, paddingBottom: 40 },
 
-	
-	listContent: {
-		paddingHorizontal: 32,
-		paddingVertical: 8,
+	banner: { flexDirection: "row", alignItems: "center", backgroundColor: "#FFFFFF", borderRadius: 18, padding: 14, ...shadow },
+	bannerIcon: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", marginRight: 12 },
+	bannerTag: { fontSize: 10, fontWeight: "800", color: "#9CA3AF", letterSpacing: 0.8 },
+	bannerTitle: { fontSize: 15, fontWeight: "800", color: "#1E1B4B", marginTop: 2 },
+	bannerSubtitle: { fontSize: 12, color: "#6B7280", marginTop: 1 },
+	bannerAdd: {
+		flexDirection: "row", alignItems: "center", backgroundColor: PRIMARY,
+		paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, marginLeft: 8,
 	},
-	listContainer: {
-		flex: 1,
-		padding: 25,
-	},
-	button: {
-		marginVertical: 8,
-	},
-	listButton: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		paddingVertical: 10,
-	  },
-	  listLabel: {
-		fontSize: 16,
-	  },
-	listIconDelete: {
-		fontSize: 26,
-		color: '#710e07',
-		width: 60,
-	},
-	listIconEdit: {
-		fontSize: 26,
-		color: '#6a5703',
-		width: 60,
-	},
+	bannerAddText: { color: "#FFFFFF", fontWeight: "700", fontSize: 14, marginLeft: 2 },
 
-	itemSelected: {
-		marginVertical: 8,
-		marginHorizontal: 10,
-		borderWidth: 1,
-		borderColor: "#aaa"
+	// Form
+	formCard: {
+		backgroundColor: "#FFFFFF", borderRadius: 18, padding: 16, marginTop: 12,
+		borderWidth: 1.5, borderColor: "#C7D2FE", ...shadow,
 	},
+	formHeader: { flexDirection: "row", alignItems: "center" },
+	formTitle: { flex: 1, fontSize: 17, fontWeight: "800", color: "#1E1B4B" },
+	formSubtitle: { fontSize: 13, color: "#6B7280", marginTop: 2, marginBottom: 10 },
+	formNote: { fontSize: 12, color: "#6B7280", marginTop: 4 },
+	closeButton: { width: 32, height: 32, borderRadius: 16, backgroundColor: "#F3F4F6", alignItems: "center", justifyContent: "center" },
+	typeGrid: {},
+	typeOption: {
+		flexDirection: "row", alignItems: "center", borderWidth: 1.5, borderColor: "#E5E7EB",
+		borderRadius: 14, paddingVertical: 10, paddingHorizontal: 12, marginBottom: 8,
+	},
+	typeName: { fontSize: 15, fontWeight: "700", color: "#111827" },
+	typeHint: { fontSize: 12, color: "#6B7280", marginTop: 1 },
+	dayPicker: { flexDirection: "row", justifyContent: "space-between", marginTop: 4 },
+	dayToggle: {
+		flex: 1, marginHorizontal: 2, paddingVertical: 9, borderRadius: 10, alignItems: "center",
+		borderWidth: 1, borderColor: "#E5E7EB", backgroundColor: "#F9FAFB",
+	},
+	dayToggleOn: { backgroundColor: "#0E7490", borderColor: "#0E7490" },
+	dayToggleText: { fontSize: 12, fontWeight: "700", color: "#6B7280" },
+	dayToggleTextOn: { color: "#FFFFFF" },
+	errorText: { color: "#DC2626", fontSize: 12, marginTop: 8 },
+	warnText: { color: "#B45309", fontSize: 12, marginTop: 10 },
 
-	item: {
-		marginVertical: 8,
-		marginHorizontal: 10,
-		borderWidth: 1,
-		borderColor: "#000"
+	// Timetable card
+	card: { backgroundColor: "#FFFFFF", borderRadius: 18, padding: 14, marginTop: 12, ...shadow },
+	cardEditing: { borderWidth: 1.5, borderColor: PRIMARY },
+	cardHeader: { flexDirection: "row", alignItems: "center" },
+	typeIcon: { width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center", marginRight: 12 },
+	cardTitle: { fontSize: 16, fontWeight: "800", color: "#111827" },
+	cardSubtitle: { fontSize: 13, color: "#6B7280", marginTop: 1 },
+	moreButton: { padding: 4 },
+	dayDots: { flexDirection: "row", marginTop: 12 },
+	dayDot: {
+		width: 26, height: 26, borderRadius: 13, backgroundColor: "#F3F4F6",
+		alignItems: "center", justifyContent: "center", marginRight: 6,
 	},
-	
-	itemContent: {
-		marginVertical: 8,
+	dayDotOn: { backgroundColor: "#1E1B4B" },
+	dayDotText: { fontSize: 11, fontWeight: "800", color: "#9CA3AF" },
+	dayDotTextOn: { color: "#FDE047" },
+
+	block: { marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: "#F3F4F6" },
+	blockLabel: { fontSize: 10, fontWeight: "800", color: "#9CA3AF", letterSpacing: 1, marginBottom: 8 },
+	blockHint: { fontSize: 12, color: "#9CA3AF", marginTop: 6 },
+	chipWrap: { flexDirection: "row", flexWrap: "wrap", marginHorizontal: -3 },
+	turnChip: {
+		minWidth: 64, alignItems: "center", backgroundColor: "#EEF2FF", borderRadius: 10,
+		paddingVertical: 7, paddingHorizontal: 10, margin: 3,
 	},
-	inputContainer: {
-		flex: 1,
-		flexDirection: "row", 
-		justifyContent: "space-between",
-		borderColor: "#ddd",
-        borderWidth: 1, // Create border
-        borderRadius: 8, // Not needed. Just make it look nicer.
-        padding: 8, // Also used to make it look nicer
-        zIndex: 0, // Ensure border has z-index of 0
-    },
-	
+	turnTime: { fontSize: 15, fontWeight: "800", color: "#1E1B4B", fontVariant: ["tabular-nums"] },
+	turnNo: { fontSize: 10, fontWeight: "700", color: PRIMARY, marginTop: 1, maxWidth: 70 },
+	dateChip: {
+		flexDirection: "row", alignItems: "center", backgroundColor: "#FCE7F3", borderRadius: 999,
+		paddingVertical: 6, paddingLeft: 10, paddingRight: 8, margin: 3,
+	},
+	dateChipText: { fontSize: 13, fontWeight: "700", color: "#9D174D", marginRight: 6 },
+	addChip: {
+		flexDirection: "row", alignItems: "center", justifyContent: "center", borderWidth: 1.5,
+		borderStyle: "dashed", borderColor: "#A5B4FC", borderRadius: 999, paddingVertical: 6, paddingHorizontal: 10, margin: 3,
+	},
+	addTurnChip: { borderRadius: 10, minWidth: 64, paddingVertical: 9 },
+	addChipText: { color: PRIMARY, fontSize: 13, fontWeight: "700", marginLeft: 2 },
+
+	// Empty
+	emptyState: { alignItems: "center", justifyContent: "center", paddingVertical: 50, paddingHorizontal: 30 },
+	emptyIcon: {
+		width: 80, height: 80, borderRadius: 40, backgroundColor: "#EEF2FF",
+		alignItems: "center", justifyContent: "center", marginBottom: 16,
+	},
+	emptyTitle: { fontSize: 18, fontWeight: "800", color: "#1E1B4B" },
+	emptySubtitle: { marginTop: 6, fontSize: 14, color: "#6B7280", textAlign: "center" },
+
+	primaryButton: {
+		flexDirection: "row", alignItems: "center", justifyContent: "center",
+		backgroundColor: PRIMARY, paddingVertical: 13, borderRadius: 14, marginTop: 16,
+	},
+	primaryButtonText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700", marginLeft: 6 },
+	hint: { textAlign: "center", color: "#9CA3AF", fontSize: 12, marginTop: 16, paddingHorizontal: 20 },
+
+	// Sheet
+	sheet: { borderTopLeftRadius: 22, borderTopRightRadius: 22, backgroundColor: "#FFFFFF" },
+	sheetHandle: { backgroundColor: "#D1D5DB", width: 40 },
+	sheetBody: { paddingHorizontal: 18, paddingTop: 4, paddingBottom: 18 },
+	sheetTitle: { fontSize: 18, fontWeight: "800", color: "#1E1B4B", textAlign: "center" },
+	sheetSubtitle: { fontSize: 13, color: "#6B7280", textAlign: "center", marginTop: 2, marginBottom: 6 },
+	actionRow: { flexDirection: "row", alignItems: "center", paddingVertical: 11 },
+	actionIcon: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center", marginRight: 12 },
+	actionText: { flex: 1, fontSize: 15, fontWeight: "700", color: "#111827" },
+	dangerIcon: {
+		width: 56, height: 56, borderRadius: 28, backgroundColor: "#FEE2E2",
+		alignItems: "center", justifyContent: "center", marginBottom: 12,
+	},
+	confirmText: { fontSize: 14, color: "#6B7280", textAlign: "center", marginTop: 6 },
+	buttonRow: { flexDirection: "row", alignSelf: "stretch", marginTop: 18 },
+	secondaryButton: {
+		alignItems: "center", paddingVertical: 12, borderRadius: 12,
+		borderWidth: 1, borderColor: "#E5E7EB", backgroundColor: "#FFFFFF",
+	},
+	secondaryButtonText: { color: "#374151", fontSize: 15, fontWeight: "700" },
+	dangerButton: { alignItems: "center", paddingVertical: 12, borderRadius: 12, backgroundColor: "#DC2626" },
+	dangerButtonText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
 });
 
+export default observer(RouteBusJourneyTimetablesList);

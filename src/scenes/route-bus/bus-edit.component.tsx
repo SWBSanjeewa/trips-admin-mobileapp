@@ -28,7 +28,7 @@ export const RouteBusEditScreen = ({ navigation }): React.ReactElement => {
 			<SafeAreaLayout style={styles.container} insets="bottom">
 			<TopNavigation title={props => (
 				<Text {...props} style={{fontWeight: "500", fontSize: 18}}>
-				Edit Bus
+				Edit Route Bus
 				</Text>)} accessoryLeft={renderBackAction} />
 			<ContentView navigation={navigation} />
 			</SafeAreaLayout>
@@ -39,5 +39,6 @@ export const RouteBusEditScreen = ({ navigation }): React.ReactElement => {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
+		backgroundColor: "#F5F7FF",
 	},
 });

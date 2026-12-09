@@ -183,6 +183,9 @@ const Vehicle = types.model({
   addPhoto(photo){
       self.photos.push(photo);
   },
+  setPhotos(photos){
+      self.photos.replace(photos || []);
+  },
   addPhotoAfterIndex(photo,index){
       console.log(photo);
        self.photos.splice(index+1, 0, photo);
@@ -888,7 +891,10 @@ const TransportService = types.model({
     self.themeColor = transportService.themeColor;
     self.drivers = transportService.drivers;
     self.owners = transportService.owners;
-    self.vehicles = transportService.vehicles;
+    self.vehicles = (transportService.vehicles || []).map((v) => ({
+      ...v,
+      regNumber: v.regNumber || v.regNo || "",
+    }));
     self.countryCode = transportService.countryCode;
   },
   addTransportService(name, address, officeNumber, themeColor){
@@ -984,6 +990,30 @@ const TransportService = types.model({
   //noOfSeats: types.optional(types.string, ""),
   //photos: types.array(types.string),
   
+  addVehicleDetails(details){
+    self.vehicles.push({
+      id: details.id,
+      title: details.title,
+      regNumber: details.regNumber,
+      vehicleType: details.vehicleType,
+      vehicleSeatLayoutId: details.vehicleSeatLayoutId || "",
+    })
+  },
+  updateVehicleAt(index, details){
+    const vehicle = self.vehicles[index];
+    if(!vehicle) return;
+    vehicle.title = details.title;
+    vehicle.regNumber = details.regNumber;
+    vehicle.vehicleType = details.vehicleType;
+    vehicle.vehicleSeatLayoutId = details.vehicleSeatLayoutId || "";
+  },
+  deleteVehicleAt(index){
+    if(index >= 0 && index < self.vehicles.length) self.vehicles.splice(index, 1);
+  },
+  setVehiclePhotosAt(index, photos){
+    const vehicle = self.vehicles[index];
+    if(vehicle) vehicle.photos.replace(photos || []);
+  },
   deleteVehicle(title){
     const vehicle = self.vehicles.find(p => p.title === title);
     self.vehicles.remove(vehicle);

@@ -1,365 +1,607 @@
-import { Avatar, Button, Card, Text, List } from "@ui-kitten/components";
-import React,{useState,useRef} from "react";
-import { useFocusEffect } from '@react-navigation/native';
-import { ListRenderItemInfo, StyleSheet, View , TouchableOpacity,Image, ActivityIndicator} from "react-native";
+import React,{useState,useRef,useEffect} from "react";
+import { useFocusEffect, useRoute } from '@react-navigation/native';
+import { StyleSheet, View, TouchableOpacity, ActivityIndicator, ScrollView, Text as RNText, TextInput, Alert, Linking } from "react-native";
 
 import AppStore from "../../../store/AppStore";
 import { useStore } from "mobx-store-provider";
 
-import { TransportService } from "./extra/data";
-
-import { AutocompleteDropdown ,IAutocompleteDropdownRef} from 'react-native-autocomplete-dropdown';
-
-import AntDesign from '@expo/vector-icons/AntDesign';
-
-import { CachedImage } from '@georstat/react-native-image-cache';
-
 import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
-
-import { TranportServiceSuggestions}  from "./extra/transportservices-auto-suggestions"
-
-import { useRoute } from "@react-navigation/native";
 
 import RBSheet from 'react-native-raw-bottom-sheet';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-
-
 
 const client = axios.create({
 	baseURL: 'https://routes.lk:7007'
 });
 
+const PRIMARY = "#4F46E5";
 
+const initials = (name: string): string =>
+	(name || "?").trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() || "").join("") || "?";
 
-//export default ({ navigation }): React.ReactElement => {
-export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
-
+export default React.forwardRef(({ navigation, searchCallback, search }: any, ref) => {
 
 	const appStore = useStore(AppStore);
+	const route = useRoute<any>();
 
-	const [transportServices, setTransportServices] = useState([]);
+	// Opened from a tour schedule to pick a service: tapping a card selects it.
+	const pickMode = route.params?.viewFrom == "tour-schedule";
 
-	const route = useRoute();
-
+	const [transportServices, setTransportServices] = useState<any[]>([]);
 	const [loading, setLoading] = useState(true);
+	const [query, setQuery] = useState("");
+	const [busy, setBusy] = useState(false);
+	const [selected, setSelected] = useState<any>(null);
 
-	const routeTypeRef = useRef<typeof IAutocompleteDropdownRef>();
+	const refRBSheetActions = useRef<any>();
+	const refRBSheetDeleteConfirm = useRef<any>();
 
-	const refRBSheetActions = useRef();
-		
-	const refRBSheetDeleteConfirm = useRef();
+	const config = (): AxiosRequestConfig => ({
+		headers: {
+		  'Accept': 'application/json',
+		  'token': appStore.user.accessToken
+		} as RawAxiosRequestHeaders,
+	});
 
-	const [selectedTransportId, setSelectedTransportId] = React.useState<string>("");
-
-	const ItemSeparatorComponent = () => <View style={{ height: 1, width: '100%', backgroundColor: '#d8e1e6' }} />
-
-	const loadTransportServices = async() => {
-		console.log("Load transport services...");
-		const config: AxiosRequestConfig = {
-			headers: {
-			  'Accept': 'application/json',
-			  'token': appStore.user.accessToken
-			} as RawAxiosRequestHeaders,
-		  };
-		  try {	
-			const response: AxiosResponse = await client.get(`/transportServices/list` , config);
-			setLoading(false);
-			console.log(response.status);
-			console.log(response.data);  
-			setTransportServices(response.data);  
-		  } catch(err) {
+	// Admins get a server-side name search (the plain list stops at 10); everyone else is filtered below.
+	const loadTransportServices = async(q: string = "") => {
+		try {
+			const response: AxiosResponse = await client.get(`/transportServices/list`, { ...config(), params: q ? { q } : undefined });
+			setTransportServices(Array.isArray(response.data) ? response.data : []);
+		} catch(err) {
 			console.log(err);
+		} finally {
 			setLoading(false);
-		  }  
-		
-	};
-
-	const onItemPress = (info: ListRenderItemInfo<TransportService>): void => {
-		setSelectedTransportId(info.item._id);
-		refRBSheetActions.current.open();
-	};
-
-	const onItemPressBcjk = (info: ListRenderItemInfo<TransportService>): void => {
-		//console.log("id:::"+transportServices[info.index].name);
-		console.log("id:::"+info.item._id);
-		console.log(JSON.stringify(info.item._id)); 
-
-		if(route.params?.viewFrom == "tour-schedule"){
-			appStore.tour.schedules[route.params?.index].setTransportServiceId(info.item._id);
-			appStore.tour.schedules[route.params?.index].setTransportServiceName(info.item.name);
-			navigation && navigation.navigate("TourSchedule", { index: route.params?.index });
-		}else{
-			navigation && navigation.navigate("TransportService", { id: info.item._id });
 		}
 	};
-
-	const onItemLongPress = (info: ListRenderItemInfo<TransportService>): void => {
-		
-
-		if(route.params?.viewFrom == "tour-schedule"){
-			appStore.tour.schedules[route.params?.index].setTransportServiceId(info.item._id);
-			appStore.tour.schedules[route.params?.index].setTransportServiceName(info.item.name);
-			navigation && navigation.navigate("TourSchedule", { index: route.params?.index });
-		}else{
-			navigation && navigation.navigate("TransportService", { id: info.item._id });
-		}
-	};
-
-	const onRouteTypeSelect = (value): void => {
-		console.log("Selected route Id:"+value?.id);
-		//appStore.searchContext.setRouteTypeIndex(value?.id);
-		//appStore.searchContext.setType(value?.title);
-	};
-
-	const renderItemHeader = (info: ListRenderItemInfo<TransportService>): React.ReactElement => (
-		
-		<CachedImage
-				resizeMode="cover"
-				style={styles.itemHeader} source={info.item.photos[0]} />
-	);
-
-	const onSearchClosePress = (): void => {	
-			//appStore.searchContext.reset();
-			searchCallback(false);
-			loadTransportServices();
-	};
-	
-
-
-	
-
-	const renderItem = (info: ListRenderItemInfo<TransportService>): React.ReactElement => {
-		if(info.item._id == appStore.user.defaultTransportServiceId){
-			return (
-				<Card
-					style={[styles.item ,{ backgroundColor: info.item.themeColor}]}
-					//emHeader(info)}
-					//footer={() => renderItemFooter(info)}
-					onPress={() => onItemPress(info)}>
-						<View style={{flexDirection: "row", justifyContent: "space-between"}}>
-							<Text category="h4" style={{ color: "white", fontFamily: "great-vibes-regular", fontWeight: 800, fontSize: 28 }}>{info.item.name}</Text>	
-							<MaterialIcons name="favorite" size={24} color="black" style={styles.listIconFavourite} />	
-						</View>
-				</Card>
-			)
-		}
-		if(info.item._id != appStore.user.defaultTransportServiceId){
-			return (
-				<Card
-					style={[styles.item ,{ backgroundColor: info.item.themeColor}]}
-					//emHeader(info)}
-					//footer={() => renderItemFooter(info)}
-					onPress={() => onItemPress(info)}>
-							<Text category="h4" style={{ color: "white", fontFamily: "great-vibes-regular", fontWeight: 800, fontSize: 28 }}>{info.item.name}</Text>
-				</Card>
-			)
-		}
-	};
-
-	
 
 	useFocusEffect(
 		React.useCallback(() => {
-			loadTransportServices()
-		  return () => {
-			// Do something when the screen is unfocused
-			// Useful for cleanup functions
-		  };
+			loadTransportServices(query.trim());
 		}, [])
 	);
 
-	const handleUpdate = (newValue) => {
-    	setTransportServices(newValue);
-  	};
+	// Search as you type, after a short pause.
+	const firstQuery = useRef(true);
+	useEffect(() => {
+		if (firstQuery.current) { firstQuery.current = false; return; }
+		const timer = setTimeout(() => loadTransportServices(query.trim()), 300);
+		return () => clearTimeout(timer);
+	}, [query]);
 
-	const onDeleteConfirmCancelPress = (): void => {
-		refRBSheetDeleteConfirm.current.close()
+	const q = query.trim().toLowerCase();
+	const shown = (q
+		? transportServices.filter(s => (s.name || "").toLowerCase().includes(q) || (s.address || "").toLowerCase().includes(q))
+		: transportServices
+	).slice().sort((a, b) =>
+		// Default service first.
+		Number(b._id === appStore.user.defaultTransportServiceId) - Number(a._id === appStore.user.defaultTransportServiceId));
+
+	const openService = (item: any) => {
+		navigation && navigation.navigate("TransportService", { id: item._id });
 	};
 
-	const onDeletePress = (): void => {
-		refRBSheetDeleteConfirm.current.open()
+	const onItemPress = (item: any): void => {
+		if (pickMode) {
+			const index = route.params?.index;
+			appStore.tour.schedules[index].setTransportServiceId(item._id);
+			appStore.tour.schedules[index].setTransportServiceName(item.name);
+			navigation && navigation.navigate("TourSchedule", { index });
+			return;
+		}
+		openService(item);
 	};
 
-	const onEditPress = async() => {
-		refRBSheetActions.current.close();
-		console.log("onEditPress::");
-		navigation && navigation.navigate("TransportService", { id: selectedTransportId });
+	const onMorePress = (item: any): void => {
+		setSelected(item);
+		refRBSheetActions.current?.open();
 	};
 
-	
+	const onEditPress = () => {
+		refRBSheetActions.current?.close();
+		if (selected) openService(selected);
+	};
+
 	const onDefaultTransportServiceSetPress = async() => {
-		const config: AxiosRequestConfig = {
-			headers: {
-				'Accept': 'application/json',
-				'token': appStore.user.accessToken
-			} as RawAxiosRequestHeaders,
-		};
-	
+		if (!selected) return;
+		setBusy(true);
 		try {
-			console.log("/users/:userId/defaultTransportServiceId/"+selectedTransportId);
-			const response: AxiosResponse = await client.put(`/users/`+appStore.user.mobileNumber+`/defaultTransportServiceId/`+selectedTransportId , config);
-			if(response.status == 200){
-				setLoading(true);
-				loadTransportServices();
-			}
-			
-			
+			await client.put(`/users/`+appStore.user.mobileNumber+`/defaultTransportServiceId/`+selected._id, {}, config());
+			appStore.user.setDefaultTransportServiceId(selected._id);
+			refRBSheetActions.current?.close();
 		} catch(err) {
 			console.log(err);
+			Alert.alert("Could not set default", "Please check your connection and try again.");
+		} finally {
+			setBusy(false);
 		}
-		refRBSheetActions.current.close();
-	}
-
+	};
 
 	const onDeleteConfirmPress = async() => {
-		const config: AxiosRequestConfig = {
-			headers: {
-				'Accept': 'application/json',
-				'token': appStore.user.accessToken
-			} as RawAxiosRequestHeaders,
-			};
-			try {
-				const response: AxiosResponse = await client.delete(`/transportServices/`+selectedTransportId , config);
-				console.log(response.status);
-				console.log(response.data.json); 
-				appStore.transportService.reset();
-				navigation && navigation.navigate("TransportServiceList");
-			} catch(err) {
+		if (!selected) return;
+		setBusy(true);
+		try {
+			await client.delete(`/transportServices/`+selected._id, config());
+			setTransportServices(prev => prev.filter(s => s._id !== selected._id));
+			refRBSheetDeleteConfirm.current?.close();
+			refRBSheetActions.current?.close();
+		} catch(err) {
 			console.log(err);
-			}  
-		refRBSheetDeleteConfirm.current.close();
-		refRBSheetActions.current.close();
-	}
+			Alert.alert("Could not delete", "Please check your connection and try again.");
+		} finally {
+			setBusy(false);
+		}
+	};
 
-	
+	const onCallPress = (number: string) => {
+		Linking.openURL("tel:" + number).catch(() => {});
+	};
+
+	const renderItem = (item: any) => {
+		const color = item.themeColor || "#142169";
+		const isDefault = item._id === appStore.user.defaultTransportServiceId;
+		return (
+			<TouchableOpacity
+				key={item._id}
+				style={[styles.card, isDefault && { borderColor: color + "66" }]}
+				onPress={() => onItemPress(item)}
+				activeOpacity={0.88}
+				accessibilityRole="button"
+				accessibilityLabel={`${item.name}${isDefault ? ", default" : ""}`}>
+				<View style={[styles.cardAccent, { backgroundColor: color }]} />
+				<View style={[styles.logo, { backgroundColor: color }]}>
+					<RNText style={styles.logoText}>{initials(item.name)}</RNText>
+				</View>
+				<View style={styles.cardBody}>
+					<View style={styles.nameRow}>
+						<RNText style={styles.name} numberOfLines={1}>{item.name || "Unnamed service"}</RNText>
+						{isDefault && (
+							<View style={styles.defaultBadge}>
+								<MaterialIcons name="star" size={11} color="#B45309" />
+								<RNText style={styles.defaultBadgeText}>DEFAULT</RNText>
+							</View>
+						)}
+					</View>
+					{!!item.address && (
+						<View style={styles.infoRow}>
+							<MaterialIcons name="place" size={13} color="#9CA3AF" />
+							<RNText style={styles.infoText} numberOfLines={1}>{item.address}</RNText>
+						</View>
+					)}
+					{!!item.officeNumber && (
+						<TouchableOpacity style={styles.infoRow} onPress={() => onCallPress(item.officeNumber)} hitSlop={{ top: 4, bottom: 4 }} accessibilityRole="button" accessibilityLabel={`Call ${item.officeNumber}`}>
+							<MaterialIcons name="call" size={13} color="#047857" />
+							<RNText style={[styles.infoText, { color: "#047857", fontWeight: "600" }]}>{item.officeNumber}</RNText>
+						</TouchableOpacity>
+					)}
+				</View>
+				{pickMode ? (
+					<MaterialIcons name="chevron-right" size={24} color="#9CA3AF" />
+				) : (
+					<TouchableOpacity
+						style={styles.moreButton}
+						onPress={() => onMorePress(item)}
+						hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+						accessibilityRole="button"
+						accessibilityLabel={`More actions for ${item.name}`}>
+						<MaterialIcons name="more-vert" size={22} color="#6B7280" />
+					</TouchableOpacity>
+				)}
+			</TouchableOpacity>
+		);
+	};
 
 	if (loading) {
-		return <ActivityIndicator/>;
+		return (
+			<View style={styles.loadingBox}>
+				<ActivityIndicator size="large" color={PRIMARY} />
+				<RNText style={styles.loadingText}>Loading transport services…</RNText>
+			</View>
+		);
 	}
 
 	return (
-		<View>
-			{search && (
-				//!appStore.searchContext.close && (
-				<View>  
-					<View style={{  padding: 1, margin: 5 ,flexDirection: "row", justifyContent: "flex-end"}}>
-						
-						<AntDesign style={{top: 4}} name="close" size={18} color="#444" onPress={onSearchClosePress} />
+		<View style={styles.screen}>
+			<ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+				{pickMode && (
+					<View style={styles.pickBanner}>
+						<MaterialIcons name="touch-app" size={18} color={PRIMARY} />
+						<RNText style={styles.pickBannerText}>Choose the transport service for this schedule.</RNText>
 					</View>
+				)}
 
-					<View style={{  padding: 1, margin: 1,borderColor: "#eee", borderWidth: 0 ,flexDirection: "column", justifyContent: "flex-start"}}>		
-							<TranportServiceSuggestions updateParent={handleUpdate} />
-					</View>
-					
-					</View>
-				
-				//)
-			)}
-			<List
-				contentContainerStyle={styles.listContent}
-				data={transportServices}
-				renderItem={renderItem}/>
-			<RBSheet ref={refRBSheetActions} draggable dragOnContent height={200}>
-					<View style={styles.listContainer}>
-						<View>
-							<TouchableOpacity
-								key="default"
-								style={styles.listButton}
-								onPress={() => onDefaultTransportServiceSetPress()}>
-									<MaterialIcons name="favorite" size={24} color="black" style={styles.listIconFavourite} />
-								<Text style={styles.listLabel}>Set as Default</Text>
-							</TouchableOpacity>
-							<TouchableOpacity
-								key="edit"
-								style={styles.listButton}
-								onPress={() => onEditPress()}>
-									<AntDesign name="edit" size={24} color="black" style={styles.listIconEdit}/>
-								
-								<Text style={styles.listLabel}>Update</Text>
-							</TouchableOpacity>
-							<TouchableOpacity
-								key="delete"
-								style={styles.listButton}
-								onPress={() => onDeletePress()}>
-								<MaterialIcons name="delete" size={24} color="red" style={styles.listIconDelete} />
-								<Text style={styles.listLabel}>Delete</Text>
-							</TouchableOpacity>
-							</View>
-						</View>
-					<RBSheet draggable dragOnContent key="busTimetableDeleteConfirmActions" ref={refRBSheetDeleteConfirm} height={200}>
-						<View>
-							<Text style={{ fontSize: 15, padding: 15}} >Are you sure, you want to delete Timetable and content ?</Text>
-							<View style={{flex: 1,flexDirection: "row", justifyContent: "space-between"}}>
-								<Button size="giant" style={{ flex: 3 , margin: 5, backgroundColor: "#D69200" , borderRadius:50, margin: 10, borderColor: "#D69200" }} onPress={()=>onDeleteConfirmCancelPress()} >No</Button>
-								<Button size="giant" style={{ flex: 3 , margin: 5, backgroundColor: "#B12048", borderRadius:50, margin: 10, borderColor: "#B12048"}} onPress={()=>onDeleteConfirmPress()}>Delete</Button>
-							</View>
-						</View>
-					</RBSheet>
-					
+				<View style={styles.searchBox}>
+					<MaterialIcons name="search" size={20} color="#9CA3AF" />
+					<TextInput
+						style={styles.searchInput}
+						value={query}
+						onChangeText={setQuery}
+						placeholder="Search transport services"
+						placeholderTextColor="#9CA3AF"
+						autoCorrect={false}
+						accessibilityLabel="Search transport services"
+					/>
+					{!!query && (
+						<TouchableOpacity onPress={() => setQuery("")} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityLabel="Clear search">
+							<MaterialIcons name="cancel" size={18} color="#9CA3AF" />
+						</TouchableOpacity>
+					)}
+				</View>
 
+				{shown.length > 0 && (
+					<RNText style={styles.countText}>{shown.length} {shown.length === 1 ? "service" : "services"}</RNText>
+				)}
+
+				{shown.map(renderItem)}
+
+				{shown.length === 0 && (
+					<View style={styles.emptyState}>
+						<View style={styles.emptyIcon}>
+							<MaterialIcons name={q ? "search-off" : "business"} size={40} color={PRIMARY} />
+						</View>
+						<RNText style={styles.emptyTitle}>{q ? "No matches" : "No transport services yet"}</RNText>
+						<RNText style={styles.emptySubtitle}>
+							{q ? `Nothing matches “${query.trim()}”.` : "Tap the + button above to create your first transport service."}
+						</RNText>
+					</View>
+				)}
+			</ScrollView>
+
+			{/* Actions for one service */}
+			<RBSheet ref={refRBSheetActions} draggable dragOnContent height={300} customStyles={{ container: styles.sheet }}>
+				<View style={styles.sheetBody}>
+					{!!selected && (
+						<View style={styles.sheetHeader}>
+							<View style={[styles.sheetLogo, { backgroundColor: selected.themeColor || "#142169" }]}>
+								<RNText style={styles.sheetLogoText}>{initials(selected.name)}</RNText>
+							</View>
+							<RNText style={styles.sheetTitle} numberOfLines={1}>{selected.name}</RNText>
+						</View>
+					)}
+					<TouchableOpacity style={styles.sheetRow} onPress={onEditPress} activeOpacity={0.8} accessibilityRole="button">
+						<View style={[styles.sheetIcon, { backgroundColor: "#EEF2FF" }]}>
+							<MaterialIcons name="edit" size={18} color={PRIMARY} />
+						</View>
+						<RNText style={styles.sheetRowText}>Open and edit</RNText>
+						<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+					</TouchableOpacity>
+					{!!selected && selected._id !== appStore.user.defaultTransportServiceId && (
+						<TouchableOpacity style={styles.sheetRow} onPress={onDefaultTransportServiceSetPress} disabled={busy} activeOpacity={0.8} accessibilityRole="button">
+							<View style={[styles.sheetIcon, { backgroundColor: "#FEF3C7" }]}>
+								<MaterialIcons name="star" size={18} color="#B45309" />
+							</View>
+							<RNText style={styles.sheetRowText}>Set as default</RNText>
+							{busy ? <ActivityIndicator size="small" color="#B45309" /> : <MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />}
+						</TouchableOpacity>
+					)}
+					<TouchableOpacity style={styles.sheetRow} onPress={() => refRBSheetDeleteConfirm.current?.open()} activeOpacity={0.8} accessibilityRole="button">
+						<View style={[styles.sheetIcon, { backgroundColor: "#FEF2F2" }]}>
+							<MaterialIcons name="delete-outline" size={18} color="#DC2626" />
+						</View>
+						<RNText style={[styles.sheetRowText, { color: "#DC2626" }]}>Delete</RNText>
+						<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+					</TouchableOpacity>
+				</View>
+
+				<RBSheet draggable dragOnContent key="transportServiceDeleteConfirm" ref={refRBSheetDeleteConfirm} height={290} customStyles={{ container: styles.sheet }}>
+					<View style={styles.sheetBody}>
+						<View style={styles.confirmIcon}>
+							<MaterialIcons name="warning-amber" size={28} color="#DC2626" />
+						</View>
+						<RNText style={styles.confirmTitle}>Delete {selected?.name || "this transport service"}?</RNText>
+						<RNText style={styles.confirmText}>The transport service and all its buses will be removed permanently. This can't be undone.</RNText>
+						<View style={styles.confirmActions}>
+							<TouchableOpacity style={styles.confirmCancel} onPress={() => refRBSheetDeleteConfirm.current?.close()} disabled={busy} activeOpacity={0.8} accessibilityRole="button">
+								<RNText style={styles.confirmCancelText}>Cancel</RNText>
+							</TouchableOpacity>
+							<TouchableOpacity style={[styles.confirmDelete, busy && { opacity: 0.6 }]} onPress={onDeleteConfirmPress} disabled={busy} activeOpacity={0.85} accessibilityRole="button">
+								{busy ? (
+									<ActivityIndicator size="small" color="#FFFFFF" />
+								) : (
+									<>
+										<MaterialIcons name="delete-outline" size={18} color="#FFFFFF" />
+										<RNText style={styles.confirmDeleteText}>Delete</RNText>
+									</>
+								)}
+							</TouchableOpacity>
+						</View>
+					</View>
+				</RBSheet>
 			</RBSheet>
 		</View>
-		
 	);
 });
 
-
 const styles = StyleSheet.create({
-
-	parentContainer: {
-		flex: 1	
-	},
-	listContainer: {
+	screen: {
 		flex: 1,
-		padding: 25,
+		backgroundColor: "#F5F7FF",
 	},
-	listButton: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		paddingVertical: 10,
+	content: {
+		padding: 14,
+		paddingBottom: 32,
 	},
-	listLabel: {
-		fontSize: 16,
-	},
-	listIconDelete: {
-		fontSize: 26,
-		color: '#710e07',
-		width: 60,
-	},
-	listIconEdit: {
-		fontSize: 26,
-		color: '#6a5703',
-		width: 60,
-	},
-	listIconFavourite: {
-		fontSize: 26,
-		color: '#461104',
-		width: 60,
-	},
-	listContent: {
-		paddingHorizontal: 0,
-		paddingVertical: 0
-	},
-	item: {
-		marginVertical: 18,
-	    marginHorizontal: 8
-	},
-	itemHeader: {
-		height: 220,
-	},
-	itemContent: {
-		marginVertical: 8,
-	},
-	itemFooter: {
-		flexDirection: "row",
-		marginHorizontal: -8,
-	},
-	iconButton: {
-		paddingHorizontal: 0,
-	},
-	itemAuthoringContainer: {
+	loadingBox: {
 		flex: 1,
+		alignItems: "center",
 		justifyContent: "center",
-		marginHorizontal: 16,
+		backgroundColor: "#F5F7FF",
+	},
+	loadingText: {
+		marginTop: 10,
+		color: "#6B7280",
+		fontSize: 14,
+	},
+	pickBanner: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#EEF2FF",
+		borderColor: "#C7D2FE",
+		borderWidth: 1,
+		borderRadius: 14,
+		padding: 12,
+		marginBottom: 12,
+	},
+	pickBannerText: {
+		flex: 1,
+		marginLeft: 8,
+		fontSize: 14,
+		fontWeight: "600",
+		color: "#3730A3",
+	},
+	searchBox: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#FFFFFF",
+		borderRadius: 14,
+		borderWidth: 1,
+		borderColor: "#E4E9F2",
+		paddingHorizontal: 12,
+		minHeight: 46,
+	},
+	searchInput: {
+		flex: 1,
+		fontSize: 15,
+		color: "#111827",
+		marginLeft: 8,
+		paddingVertical: 8,
+	},
+	countText: {
+		fontSize: 12,
+		fontWeight: "800",
+		color: "#6B7280",
+		textTransform: "uppercase",
+		letterSpacing: 0.6,
+		marginTop: 16,
+		marginLeft: 4,
+	},
+
+	// Service card
+	card: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#FFFFFF",
+		borderRadius: 18,
+		borderWidth: 1,
+		borderColor: "transparent",
+		paddingVertical: 14,
+		paddingRight: 10,
+		paddingLeft: 18,
+		marginTop: 10,
+		overflow: "hidden",
+		shadowColor: "#312E81",
+		shadowOffset: { width: 0, height: 4 },
+		shadowOpacity: 0.08,
+		shadowRadius: 10,
+		elevation: 3,
+	},
+	cardAccent: {
+		position: "absolute",
+		left: 0,
+		top: 0,
+		bottom: 0,
+		width: 5,
+	},
+	logo: {
+		width: 50,
+		height: 50,
+		borderRadius: 14,
+		alignItems: "center",
+		justifyContent: "center",
+		marginRight: 12,
+	},
+	logoText: {
+		color: "#FFFFFF",
+		fontSize: 18,
+		fontWeight: "900",
+	},
+	cardBody: {
+		flex: 1,
+	},
+	nameRow: {
+		flexDirection: "row",
+		alignItems: "center",
+	},
+	name: {
+		flexShrink: 1,
+		fontSize: 16,
+		fontWeight: "800",
+		color: "#111827",
+	},
+	defaultBadge: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#FEF3C7",
+		borderRadius: 8,
+		paddingHorizontal: 6,
+		paddingVertical: 2,
+		marginLeft: 6,
+	},
+	defaultBadgeText: {
+		marginLeft: 2,
+		fontSize: 9,
+		fontWeight: "800",
+		color: "#B45309",
+		letterSpacing: 0.6,
+	},
+	infoRow: {
+		flexDirection: "row",
+		alignItems: "center",
+		marginTop: 3,
+	},
+	infoText: {
+		flexShrink: 1,
+		marginLeft: 4,
+		fontSize: 13,
+		color: "#6B7280",
+	},
+	moreButton: {
+		width: 36,
+		height: 36,
+		borderRadius: 18,
+		alignItems: "center",
+		justifyContent: "center",
+	},
+
+	// Empty
+	emptyState: {
+		alignItems: "center",
+		paddingVertical: 50,
+		paddingHorizontal: 30,
+	},
+	emptyIcon: {
+		width: 80,
+		height: 80,
+		borderRadius: 40,
+		backgroundColor: "#EEF2FF",
+		alignItems: "center",
+		justifyContent: "center",
+		marginBottom: 16,
+	},
+	emptyTitle: {
+		fontSize: 18,
+		fontWeight: "800",
+		color: "#1E1B4B",
+	},
+	emptySubtitle: {
+		marginTop: 6,
+		fontSize: 14,
+		color: "#6B7280",
+		textAlign: "center",
+	},
+
+	// Sheets
+	sheet: {
+		borderTopLeftRadius: 20,
+		borderTopRightRadius: 20,
+	},
+	sheetBody: {
+		paddingHorizontal: 18,
+		paddingTop: 4,
+	},
+	sheetHeader: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+		marginBottom: 14,
+	},
+	sheetLogo: {
+		width: 30,
+		height: 30,
+		borderRadius: 9,
+		alignItems: "center",
+		justifyContent: "center",
+		marginRight: 8,
+	},
+	sheetLogoText: {
+		color: "#FFFFFF",
+		fontSize: 12,
+		fontWeight: "900",
+	},
+	sheetTitle: {
+		flexShrink: 1,
+		fontSize: 17,
+		fontWeight: "800",
+		color: "#1E1B4B",
+	},
+	sheetRow: {
+		flexDirection: "row",
+		alignItems: "center",
+		paddingVertical: 12,
+		paddingHorizontal: 12,
+		borderRadius: 14,
+		borderWidth: 1,
+		borderColor: "#EEF0F5",
+		marginBottom: 10,
+	},
+	sheetIcon: {
+		width: 34,
+		height: 34,
+		borderRadius: 10,
+		alignItems: "center",
+		justifyContent: "center",
+		marginRight: 12,
+	},
+	sheetRowText: {
+		flex: 1,
+		fontSize: 15,
+		fontWeight: "700",
+		color: "#1F2937",
+	},
+	confirmIcon: {
+		alignSelf: "center",
+		width: 52,
+		height: 52,
+		borderRadius: 26,
+		backgroundColor: "#FEF2F2",
+		alignItems: "center",
+		justifyContent: "center",
+		marginBottom: 10,
+	},
+	confirmTitle: {
+		fontSize: 18,
+		fontWeight: "800",
+		color: "#111827",
+		textAlign: "center",
+	},
+	confirmText: {
+		fontSize: 14,
+		color: "#6B7280",
+		textAlign: "center",
+		marginTop: 6,
+	},
+	confirmActions: {
+		flexDirection: "row",
+		marginTop: 20,
+	},
+	confirmCancel: {
+		flex: 1,
+		minHeight: 48,
+		borderRadius: 14,
+		borderWidth: 1,
+		borderColor: "#E5E7EB",
+		alignItems: "center",
+		justifyContent: "center",
+		marginRight: 10,
+	},
+	confirmCancelText: {
+		fontSize: 15,
+		fontWeight: "700",
+		color: "#374151",
+	},
+	confirmDelete: {
+		flex: 1,
+		minHeight: 48,
+		borderRadius: 14,
+		backgroundColor: "#DC2626",
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	confirmDeleteText: {
+		fontSize: 15,
+		fontWeight: "700",
+		color: "#FFFFFF",
+		marginLeft: 6,
 	},
 });

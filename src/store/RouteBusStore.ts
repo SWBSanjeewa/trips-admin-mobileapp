@@ -353,6 +353,17 @@ const Route = types.model({
     console.log("####"+stopping.latitude+","+stopping.longitude);
     self.stoppings.remove(stopping);
   },
+  updateStoppingAtIndex(index,place,latitude, longitude,duration){
+    const stopping = self.stoppings[index];
+    if(!stopping) return;
+    stopping.place = place;
+    stopping.latitude = latitude;
+    stopping.longitude = longitude;
+    stopping.duration = duration;
+  },
+  deleteStoppingAtIndex(index){
+    if(index >= 0 && index < self.stoppings.length) self.stoppings.splice(index, 1);
+  },
   addStoppingAtIndex(place,latitude, longitude,index,duration){
     self.stoppings.splice(index, 0, {
       place,

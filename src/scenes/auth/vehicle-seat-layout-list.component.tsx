@@ -64,7 +64,7 @@ export const VehicleSeatLayoutsListScreen = ({ navigation }): React.ReactElement
 		<SafeAreaLayout style={styles.container} insets="top">
 			<TopNavigation title={props => (
 				<RNText {...props} style={{fontWeight: "500", fontSize: 18}}>
-					Vehicle Seat layouts List
+					Vehicle Seat Layouts
 				</RNText>)} accessoryLeft={renderBackAction} accessoryRight={renderAddAction}/>
 				<ContentView navigation={navigation} addCallback={setAddCallback} add={add}/>
 			

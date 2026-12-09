@@ -1,395 +1,381 @@
-import { TopNavigation, List, Card, CardElement, CardProps, Text, Divider, Button, Input } from "@ui-kitten/components";
-import React,{useEffect, useRef} from "react";
-import { ArrowIosBackIcon, CheckmarkOutlineIcon } from "../../../components/icons";
-import { useRoute } from "@react-navigation/native"
-import { Image,View, ImageBackground, StyleSheet,ListRenderItemInfo, Dimensions , Text as RNText, SafeAreaView} from "react-native";
-
-import MapView, { PROVIDER_GOOGLE , Polyline, Marker, LatLng, Region} from 'react-native-maps';
-
-import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
-
+import React, { useEffect, useRef, useState } from "react";
+import { View, StyleSheet, Text, TextInput, TouchableOpacity, ActivityIndicator, Alert } from "react-native";
+import { useRoute } from "@react-navigation/native";
+import MapView, { PROVIDER_GOOGLE, Region } from "react-native-maps";
+import { GooglePlacesAutocomplete } from "react-native-google-places-autocomplete";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { KeyboardStickyView } from "react-native-keyboard-controller";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import * as Location from "expo-location";
+import axios from "axios";
+import { observer } from "mobx-react";
+import { useStore } from "mobx-store-provider";
 import AppStore from "../../../store/AppStore";
 
-import { observer, inject} from "mobx-react";
-import { useStore } from "mobx-store-provider";
+const PRIMARY = "#4F46E5";
+const GOOGLE_GEO_API_KEY = "AIzaSyDmFlx79dIq9lzTupQGttpE8m8eQ5ZS5yA";
+const DEFAULT = { latitude: 7.183527, longitude: 80.132246 };
+const DELTA = { latitudeDelta: 0.005, longitudeDelta: 0.005 };
 
-import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
-import { BackButton } from "../../../components/back-button.component";
+const geoClient = axios.create({ baseURL: "https://maps.googleapis.com" });
+const round6 = (n: number) => parseFloat(Number(n).toFixed(6));
+const firstPart = (text?: string) => (text || "").split(",")[0].trim();
 
+const LocationAdd = ({ navigation }): React.ReactElement => {
 
-
-export const SLIDER_WIDTH = Dimensions.get('window').width
-export const ITEM_WIDTH = Math.round(SLIDER_WIDTH * 0.7)
-
-const { width, height } = Dimensions.get("window");
-
-
-
-export default ({ navigation }): React.ReactElement => {
-
-	const refAutoComplete = useRef();
-
-	const GOOGLE_GEO_API_KEY="AIzaSyDmFlx79dIq9lzTupQGttpE8m8eQ5ZS5yA"
-
-	
-	const route = useRoute();
-
+	const route = useRoute<any>();
+	const params = route.params || {};
+	const readOnly = !!params.readOnly;
 	const appStore = useStore(AppStore);
+	const insets = useSafeAreaInsets();
 
-	const client = axios.create({
-		baseURL: 'https://maps.googleapis.com'
-	});
+	const mapRef = useRef<MapView>(null);
+	const refAutoComplete = useRef<any>(null);
 
-	//const { updateStartLocation, getStartLatitude, getStartLongitude } = React.useContext(NewBusStoreContext);
+	const startLat = Number(params.latitude);
+	const startLng = Number(params.longitude);
+	const hasStart = !!startLat && !!startLng;
+	const initialRegion: Region = {
+		latitude: hasStart ? startLat : DEFAULT.latitude,
+		longitude: hasStart ? startLng : DEFAULT.longitude,
+		...DELTA,
+	};
 
-	const [region, setRegion] = React.useState({ latitude: 7.183527,longitude: 80.132246,latitudeDelta: 0.005,longitudeDelta: 0.005 });
-	const [place, setPlace] = React.useState({ placeId: 7.183527,description: 80.132246})
-	const [regionChanged, setRegionChagned] = React.useState(false)
-	const [placeName, setPlaceName] = React.useState(null)
-	const [location, setLocation] = React.useState({ latitude: 7.183527,longitude: 80.132246})
-	const [time, setTime] = React.useState(null)
-	//const [oldLatitude, setOldLatitude] = React.useState(null)
-	//const [oldLongitude, setOldLongitude] = React.useState(null)
+	const [region, setRegion] = useState({ latitude: initialRegion.latitude, longitude: initialRegion.longitude });
+	const [placeName, setPlaceName] = useState<string>(params.placeName || "");
+	const [place, setPlace] = useState<{ placeId?: string; description?: string }>({});
+	const [address, setAddress] = useState("");
+	const [suggestedName, setSuggestedName] = useState("");
+	const [moving, setMoving] = useState(false);
+	const [geocoding, setGeocoding] = useState(false);
+	const [locating, setLocating] = useState(false);
+	const [nameError, setNameError] = useState("");
 
+	// Looks up the address under the pin; offers its first part as the name.
+	const geocodeSeq = useRef(0);
+	const getPlaceForLocation = async (lat: number, lng: number) => {
+		const seq = ++geocodeSeq.current;
+		setGeocoding(true);
+		try {
+			const response = await geoClient.get(`/maps/api/geocode/json?latlng=${lat},${lng}&key=${GOOGLE_GEO_API_KEY}`);
+			if (seq !== geocodeSeq.current) return;
+			const results: any[] = response.data?.results || [];
+			const best = results.find((r) => !firstPart(r.formatted_address).includes("+")) || results[0];
+			setAddress(best?.formatted_address || "");
+			setSuggestedName(firstPart(best?.formatted_address));
+		} catch (err) {
+			if (seq === geocodeSeq.current) { setAddress(""); setSuggestedName(""); }
+		} finally {
+			if (seq === geocodeSeq.current) setGeocoding(false);
+		}
+	};
 
 	useEffect(() => {
-		console.log("route.params.latitude:"+route.params.latitude);
-		console.log("route.params.longitude:"+route.params.longitude);
-		console.log("route.params.returnroute:"+route.params.returnroute);
-		console.log("route.params.parentReturnRoute:"+route.params.parentReturnRoute);
-		
-		//console.log("region.latitude:"+region.latitude);
-		console.log("regionChanged:"+regionChanged);
-		console.log("BOOL:"+(regionChanged == false && route.params.latitude !=0 && route.params.latitude != region.latitude));
-		if(regionChanged == false && route.params.latitude !=0 && route.params.latitude != region.latitude){
-		
-			//console.log("Setting location:::"+route.params.latitude);
-			setPlaceName(route.params.placeName);
-			//setTime(route.params.time);
-			setRegion({ latitude: Number(route.params.latitude),longitude: Number(route.params.longitude),latitudeDelta: 0.005,longitudeDelta: 0.005 });
-			console.log("***");
-		}
+		if (hasStart) getPlaceForLocation(initialRegion.latitude, initialRegion.longitude);
+	}, []);
 
-		//setOldLatitude(route.params.oldLatitude);
-		//setOldLongitude(route.params.oldLongitude);
-	});
-
-	const getPlaceForLocation = async(lat,lng) => {
-		const config: AxiosRequestConfig = {
-			headers: {
-			  'Accept': 'application/json',
-			} as RawAxiosRequestHeaders,
-		  };
-		  try {
-			
-			
-			  console.log("Geocoding..."+`/maps/api/geocode/json?latlng=`+lat+`,`+lng+`&key=`+GOOGLE_GEO_API_KEY);
-			  const response: AxiosResponse = await client.get(`/maps/api/geocode/json?latlng=`+lat+`,`+lng+`&key=`+GOOGLE_GEO_API_KEY , config);
-			  console.log(response.status);
-			  console.log(response.data.results[0].formatted_address); 
-			
-		  } catch(err) {
-			console.log(err);
-		  }  
-		
+	const moveTo = (lat: number, lng: number) => {
+		mapRef.current?.animateToRegion({ latitude: lat, longitude: lng, ...DELTA }, 400);
 	};
 
-	const onGetLocationBackPress = (): void => {
-		navigation && navigation.goBack();
-	}
+	const onRegionChangeComplete = (r: Region, details?: { isGesture?: boolean }) => {
+		const lat = round6(r.latitude);
+		const lng = round6(r.longitude);
+		setMoving(false);
+		if (lat === region.latitude && lng === region.longitude) return;
+		setRegion({ latitude: lat, longitude: lng });
+		if (details?.isGesture !== false) getPlaceForLocation(lat, lng);
+	};
 
+	const onMyLocation = async () => {
+		setLocating(true);
+		try {
+			const { status } = await Location.requestForegroundPermissionsAsync();
+			if (status !== "granted") {
+				Alert.alert("Location permission needed", "Allow location access to jump to where you are.");
+				return;
+			}
+			const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+			moveTo(pos.coords.latitude, pos.coords.longitude);
+			getPlaceForLocation(round6(pos.coords.latitude), round6(pos.coords.longitude));
+		} catch (err) {
+			Alert.alert("Couldn't get your location", "Please try again or search for the place.");
+		} finally {
+			setLocating(false);
+		}
+	};
+
+	const onSearchPick = (data: any, details: any = null) => {
+		const name = firstPart(data?.description);
+		refAutoComplete.current?.setAddressText(name);
+		refAutoComplete.current?.blur?.();
+		setPlaceName(name);
+		setNameError("");
+		setPlace({ placeId: data?.place_id, description: name });
+		const loc = details?.geometry?.location;
+		if (loc) {
+			setRegion({ latitude: round6(loc.lat), longitude: round6(loc.lng) });
+			setAddress(details?.formatted_address || data?.description || "");
+			setSuggestedName("");
+			moveTo(loc.lat, loc.lng);
+		}
+	};
+
+	// Sends the picked place back to the screen that opened the picker; each caller reads its own params.
 	const onGetLocationPress = (): void => {
-		console.log("##:"+JSON.stringify(route.params));
-		console.log(region.description)
+		// "start" and "end" only use the coordinates, so they don't need a name.
+		const needsName = !["start", "end"].includes(params.id);
+		if (needsName && !placeName?.trim()) {
+			setNameError(suggestedName ? "Add a name, or use the suggested one" : "Give this place a name");
+			return;
+		}
+		const name = (placeName || "").trim();
 		const wipPassenger = appStore.wipPassenger;
-		if(route.params.id == "intermediate"){
-			navigation.navigate(route.params.returnroute, { id: route.params.id,index: route.params.index ,latttude: region.latitude, longitude: region.longitude , description: place.description});
-		}else if(route.params.id == "start"){
-			//updateStartLocation(region.latitude, region.longitude);
+		const p = params;
+		if (p.id == "intermediate") {
+			navigation.navigate(p.returnroute, { id: p.id, index: p.index, latttude: region.latitude, latitude: region.latitude, longitude: region.longitude, description: place.description || name });
+		} else if (p.id == "start") {
 			appStore.bus.setStartLocation(region.latitude, region.longitude);
-			navigation.navigate(route.params.returnroute);
-			//navigation.navigate('Journey', { id: route.params.id,latitude: region.latitude, longitude: region.longitude , description: place.description});
-		}else if(route.params.id == "end"){
-			//updateStartLocation(region.latitude, region.longitude);
+			navigation.navigate(p.returnroute);
+		} else if (p.id == "end") {
 			appStore.bus.setEndLocation(region.latitude, region.longitude);
-			navigation.navigate(route.params.returnroute);
-			//navigation.navigate('Journey', { id: route.params.id,latitude: region.latitude, longitude: region.longitude , description: place.description});
-		}else if(route.params.id == "passenger-journeystarts"){
-			wipPassenger.updateJourneyStart(placeName,region.latitude,region.longitude);
-			navigation.navigate(route.params.returnroute, { id: route.params.id, name:route.params.name, mobileNumber: route.params.mobileNumber, latitude: region.latitude, longitude: region.longitude, placeName: placeName});	
-		}else if(route.params.id == "passenger-journeyends"){
-			wipPassenger.updateJourneyEnd(placeName,region.latitude,region.longitude);
-			navigation.navigate(route.params.returnroute, { id: route.params.id, name:route.params.name, mobileNumber: route.params.mobileNumber, latitude: region.latitude, longitude: region.longitude, placeName: placeName});
-		}else if(route.params.id == "passenger-returnjourneystarts"){
-			wipPassenger.updateReturnJourneyStart(placeName,region.latitude,region.longitude);
-			navigation.navigate(route.params.returnroute, { id: route.params.id, name:route.params.name, mobileNumber: route.params.mobileNumber, latitude: region.latitude, longitude: region.longitude, placeName: placeName});
-		}else if(route.params.id == "passenger-returnjourneyends"){
-			wipPassenger.updateReturnJourneyEnd(placeName,region.latitude,region.longitude);
-			navigation.navigate(route.params.returnroute, { id: route.params.id, name:route.params.name, mobileNumber: route.params.mobileNumber, latitude: region.latitude, longitude: region.longitude, placeName: placeName});
+			navigation.navigate(p.returnroute);
+		} else if (p.id == "passenger-journeystarts") {
+			wipPassenger.updateJourneyStart(name, region.latitude, region.longitude);
+			navigation.navigate(p.returnroute, { id: p.id, name: p.name, mobileNumber: p.mobileNumber, latitude: region.latitude, longitude: region.longitude, placeName: name });
+		} else if (p.id == "passenger-journeyends") {
+			wipPassenger.updateJourneyEnd(name, region.latitude, region.longitude);
+			navigation.navigate(p.returnroute, { id: p.id, name: p.name, mobileNumber: p.mobileNumber, latitude: region.latitude, longitude: region.longitude, placeName: name });
+		} else if (p.id == "passenger-returnjourneystarts") {
+			wipPassenger.updateReturnJourneyStart(name, region.latitude, region.longitude);
+			navigation.navigate(p.returnroute, { id: p.id, name: p.name, mobileNumber: p.mobileNumber, latitude: region.latitude, longitude: region.longitude, placeName: name });
+		} else if (p.id == "passenger-returnjourneyends") {
+			wipPassenger.updateReturnJourneyEnd(name, region.latitude, region.longitude);
+			navigation.navigate(p.returnroute, { id: p.id, name: p.name, mobileNumber: p.mobileNumber, latitude: region.latitude, longitude: region.longitude, placeName: name });
+		} else if (p.id == "stopping") {
+			navigation.navigate(p.returnroute, { id: p.id, latitude: region.latitude, longitude: region.longitude, index: p.index, place: name, returnRoute: p.parentReturnRoute, journeyType: p.journeyType });
+		} else if (p.id == "stopping-edit") {
+			navigation.navigate(p.returnroute, { id: p.id, latitude: region.latitude, longitude: region.longitude, place: name, oldLatitude: p.oldLatitude, oldLongitude: p.oldLongitude, time: p.time, parentReturnRoute: p.parentReturnRoute, journeyType: p.journeyType });
+		} else if (p.id == "routebus-stopping") {
+			navigation.navigate(p.returnroute, { id: p.id, latitude: region.latitude, longitude: region.longitude, index: p.index, place: name, returnRoute: p.parentReturnRoute, journeyType: p.journeyType, duration: p.duration });
+		} else if (p.id == "routebus-stopping-edit") {
+			navigation.navigate(p.returnroute, { id: p.id, latitude: region.latitude, longitude: region.longitude, place: name, oldLatitude: p.oldLatitude, oldLongitude: p.oldLongitude, time: p.time, parentReturnRoute: p.parentReturnRoute, journeyType: p.journeyType, duration: p.duration });
+		} else if (p.id == "routebus-stopping-add-edit") {
+			navigation.navigate(p.returnroute, { id: p.id, latitude: region.latitude, longitude: region.longitude, index: p.index, place: name, returnRoute: p.parentReturnRoute, journeyType: p.journeyType, duration: p.duration });
+		} else if (p.id == "routebus-stopping-edit-edit") {
+			navigation.navigate(p.returnroute, { id: p.id, latitude: region.latitude, longitude: region.longitude, place: name, oldLatitude: p.oldLatitude, oldLongitude: p.oldLongitude, time: p.time, parentReturnRoute: p.parentReturnRoute, journeyType: p.journeyType, duration: p.duration, index: p.index });
+		} else {
+			navigation.goBack();
 		}
-		else if(route.params.id == "stopping"){
-			navigation.navigate(route.params.returnroute, { id: route.params.id, latitude: region.latitude, longitude: region.longitude, index: route.params.index, place: placeName,returnRoute: route.params.parentReturnRoute,journeyType: route.params.journeyType});
-		}else if(route.params.id == "stopping-edit"){	
-			console.log("&&"+region.latitude+":"+region.longitude);
-			navigation.navigate(route.params.returnroute, { id: route.params.id, latitude: region.latitude, longitude: region.longitude, place: placeName, oldLatitude: route.params.oldLatitude, oldLongitude: route.params.oldLongitude, time: route.params.time, parentReturnRoute: route.params.parentReturnRoute, journeyType: route.params.journeyType});
-		}else if(route.params.id == "routebus-stopping"){
-			console.log("Duration for place:"+route.params?.duration);
-			navigation.navigate(route.params.returnroute, { id: route.params.id, latitude: region.latitude, longitude: region.longitude, index: route.params.index, place: placeName,returnRoute: route.params.parentReturnRoute,journeyType: route.params.journeyType, duration:  route.params.duration});
-		}else if(route.params.id == "routebus-stopping-edit"){	
-			console.log("&&"+region.latitude+":"+region.longitude);
-			navigation.navigate(route.params.returnroute, { id: route.params.id, latitude: region.latitude, longitude: region.longitude, place: placeName, oldLatitude: route.params.oldLatitude, oldLongitude: route.params.oldLongitude, time: route.params.time, parentReturnRoute: route.params.parentReturnRoute, journeyType: route.params.journeyType, duration:  route.params.duration});
-		}else if(route.params.id == "routebus-stopping-add-edit"){
-			console.log("Duration for place:"+route.params?.duration);
-			navigation.navigate(route.params.returnroute, { id: route.params.id, latitude: region.latitude, longitude: region.longitude, index: route.params.index, place: placeName,returnRoute: route.params.parentReturnRoute,journeyType: route.params.journeyType, duration:  route.params.duration});
-		}else if(route.params.id == "routebus-stopping-edit-edit"){	
-			console.log("&&"+region.latitude+":"+region.longitude);
-			navigation.navigate(route.params.returnroute, { id: route.params.id, latitude: region.latitude, longitude: region.longitude, place: placeName, oldLatitude: route.params.oldLatitude, oldLongitude: route.params.oldLongitude, time: route.params.time, parentReturnRoute: route.params.parentReturnRoute, journeyType: route.params.journeyType, duration:  route.params.duration, index: route.params.index});
-		}
-		
 	};
 
-	const onRegionChange = (newregion): void => {
-		newregion.latitude = parseFloat(newregion.latitude.toFixed(6));
-		newregion.longitude = parseFloat(newregion.longitude.toFixed(6));
-		setLocation({ latitude: newregion.latitude,longitude: newregion.longitude})
-		setRegion(newregion);
-		setRegionChagned(true);
-		console.log("Region changed"+region.latitude+":"+region.longitude);
-	};
-
-	const renderBackAction = (): React.ReactElement => (
-		<BackButton onPress={navigation.goBack} />
-	);
-	
 	return (
-		
-		<SafeAreaView style={styles.container} keyboardShouldPersistTaps="always">
-			{ route.params.readOnly  && (
-				<TopNavigation title={props => (
-					
-					<RNText {...props} style={{fontWeight: "500", fontSize: 18}}>
-					Location
-					</RNText>)} accessoryLeft={renderBackAction}  />
-			)}
-			{ !route.params.readOnly  && (
-			<View>
-			<View style={styles.locationButton}>
-				<Button onPress={()=>onGetLocationBackPress()} appearance='ghost' accessoryLeft={ArrowIosBackIcon}/>	
-				<Input placeholder="Name" value={placeName} onChangeText={setPlaceName} selectionColor="#142169" cursorColor="#142169" style={{ flex: 7 }} clearButtonMode="while-editing"/>
-				<Button onPress={()=>onGetLocationPress()} appearance='ghost' accessoryLeft={CheckmarkOutlineIcon} />	
-			</View>
-			
-			<GooglePlacesAutocomplete
-			    keyboardShouldPersistTaps="always"
-				ref={refAutoComplete}
-				styles={{
-					container:{
-						borderColor: "grey",
-						borderWidth: 1
-					},
-					textInputContainer: {
-						marginTop: 0,
-						borderColor: 'grey',
-						borderWidth: 1
-					},
-					textInput: {
-						height: 38,
-						color: 'grey',
-						fontSize: 16
-					}
-				}}
-				
-				  renderRow={(rowData) => {
-					const title = rowData.structured_formatting.main_text;
-					var address=""
-					if(rowData.structured_formatting.secondary_text){
-						var lastIndex=rowData.structured_formatting.secondary_text.lastIndexOf(",");
-						if(lastIndex>0)
-				    		address = rowData.structured_formatting.secondary_text.slice(0,lastIndex);
-					}
-					
-					return (
-					 <View style={{ padding: 0 }}>
-					  
-					  <Text style={{ fontSize: 14 }}>{title}</Text>
-					  <Text style={{ fontSize: 14, color: '#777777',}}>{address}</Text>
-					 </View>
-					 );
-					}}
-				  placeholder='Enter Location'
-				  textInputProps={{
-					selectionColor:"#142169",
-					cursorColor:"#142169"
-				 }}
-				  
-				  onPress={(data, details = null) => {
-					// 'details' is provided when fetchDetails = true
-					console.log(data);
-					console.log("*****");
-					console.log(data.description)
-					
-					var address=data.description;
-					
-					if(data.description.indexOf(",")>0){
-					   var index=data.description.indexOf(",");
-				       address = data.description.slice(0,index);
-					   
-					}
-					
-					refAutoComplete.current?.setAddressText(address);
-					//setSearch({searchKeyword: data.description});
-					setPlaceName(address);
-					console.log("address:"+address);
-					setRegion({
-						latitude: details.geometry.location.lat,
-						longitude: details.geometry.location.lng,
-						latitudeDelta: 0.005,
-						longitudeDelta: 0.005
-					});
-					console.log("lat:lng"+details.geometry.location.lat+","+details.geometry.location.lng);
-
-					setPlace({
-						placeId: data.place_id,
-						description: address
-					})
-					console.log("data:"+data);
-					console.log("data.placeId:"+data.place_id);
-					
-				}}
-
-				fetchDetails={true}
-
-				onFail={(error) => console.error(error)}
-			
-				predefinedPlaces={[]}
-				minLength={3}
-				debounce={200}
-				timeout={20000}
-				
-				query={{
-					key: 'AIzaSyDmFlx79dIq9lzTupQGttpE8m8eQ5ZS5yA',
-					language: 'en',
-					components: 'country:lk',
-					componentRestrictions:'country:lk',
-				}}
-			/>
-			</View>
-			)}
-	
+		<View style={styles.container}>
 			<MapView
-				provider={PROVIDER_GOOGLE} // remove if not using Google Maps
-				style={styles.map}
-				region={region}
-				onRegionChangeComplete={region=>onRegionChange(region)}>
-				<Marker coordinate= {{latitude: location.latitude, longitude: location.longitude}} description="Delivery person 1">
-				</Marker>
-				
+				ref={mapRef}
+				provider={PROVIDER_GOOGLE}
+				style={StyleSheet.absoluteFill}
+				initialRegion={initialRegion}
+				showsUserLocation
+				showsMyLocationButton={false}
+				toolbarEnabled={false}
+				scrollEnabled={!readOnly}
+				zoomEnabled
+				rotateEnabled={false}
+				pitchEnabled={false}
+				mapPadding={{ top: insets.top + 70, right: 0, bottom: 200, left: 0 }}
+				onRegionChange={() => !moving && setMoving(true)}
+				onRegionChangeComplete={onRegionChangeComplete}
+			/>
 
-			</MapView>
-			
-			
-			
-		</SafeAreaView>
-		
-		
+			{/* Pin fixed at the map's centre; drag the map to place it. */}
+			<View pointerEvents="none" style={[styles.pinWrap, { paddingTop: insets.top + 70, paddingBottom: 200 }]}>
+				<View style={[styles.pin, moving && { transform: [{ translateY: -8 }] }]}>
+					<View style={styles.pinHead}>
+						<MaterialIcons name={readOnly ? "place" : "directions-bus"} size={18} color="#fff" />
+					</View>
+					<View style={styles.pinStem} />
+				</View>
+				<View style={[styles.pinShadow, moving && { opacity: 0.4, transform: [{ scale: 0.7 }] }]} />
+			</View>
+
+			{/* Top bar */}
+			<View style={[styles.topBar, { top: insets.top + 8 }]}>
+				<TouchableOpacity style={styles.roundBtn} onPress={() => navigation.goBack()} hitSlop={8}>
+					<MaterialIcons name="arrow-back" size={22} color="#1E1B4B" />
+				</TouchableOpacity>
+				{readOnly ? (
+					<View style={[styles.searchBox, { justifyContent: "center", paddingHorizontal: 14 }]}>
+						<Text style={styles.readOnlyTitle} numberOfLines={1}>{placeName || "Location"}</Text>
+					</View>
+				) : (
+					<View style={styles.searchBox}>
+						<GooglePlacesAutocomplete
+							ref={refAutoComplete}
+							placeholder="Search a place"
+							minLength={3}
+							debounce={250}
+							timeout={20000}
+							fetchDetails
+							predefinedPlaces={[]}
+							keyboardShouldPersistTaps="handled"
+							enablePoweredByContainer={false}
+							onPress={onSearchPick}
+							onFail={(error) => console.log(error)}
+							query={{ key: GOOGLE_GEO_API_KEY, language: "en", components: "country:lk" }}
+							textInputProps={{ selectionColor: PRIMARY, cursorColor: PRIMARY, placeholderTextColor: "#9CA3AF", clearButtonMode: "while-editing" }}
+							renderLeftButton={() => (
+								<View style={styles.searchIcon}>
+									<MaterialIcons name="search" size={20} color="#6B7280" />
+								</View>
+							)}
+							renderRow={(rowData) => {
+								const title = rowData.structured_formatting?.main_text;
+								const sub = rowData.structured_formatting?.secondary_text || "";
+								const i = sub.lastIndexOf(",");
+								return (
+									<View style={styles.resultRow}>
+										<View style={styles.resultIcon}>
+											<MaterialIcons name="place" size={16} color={PRIMARY} />
+										</View>
+										<View style={{ flex: 1 }}>
+											<Text style={styles.resultTitle} numberOfLines={1}>{title}</Text>
+											{sub ? <Text style={styles.resultSub} numberOfLines={1}>{i > 0 ? sub.slice(0, i) : sub}</Text> : null}
+										</View>
+									</View>
+								);
+							}}
+							styles={{
+								container: { flex: 1 },
+								textInputContainer: { alignItems: "center" },
+								textInput: { height: 44, marginBottom: 0, paddingLeft: 0, fontSize: 15, color: "#1E1B4B", backgroundColor: "transparent" },
+								listView: { position: "absolute", top: 50, left: -52, right: 0, backgroundColor: "#fff", borderRadius: 16, overflow: "hidden", ...shadow },
+								row: { paddingVertical: 10, paddingHorizontal: 12 },
+								separator: { height: 1, backgroundColor: "#F1F5F9" },
+							}}
+						/>
+					</View>
+				)}
+			</View>
+
+			{/* My location */}
+			{!readOnly ? (
+				<TouchableOpacity style={[styles.locateBtn, { bottom: 220 + insets.bottom }]} onPress={onMyLocation} disabled={locating}>
+					{locating ? <ActivityIndicator size="small" color={PRIMARY} /> : <MaterialIcons name="my-location" size={22} color={PRIMARY} />}
+				</TouchableOpacity>
+			) : null}
+
+			{/* Bottom panel */}
+			<KeyboardStickyView style={styles.sheetWrap} offset={{ closed: 0, opened: insets.bottom }}>
+				<View style={[styles.sheet, { paddingBottom: 16 + insets.bottom }]}>
+					<Text style={styles.sheetLabel}>{readOnly ? "LOCATION" : "SELECTED LOCATION"}</Text>
+
+					{readOnly ? (
+						<Text style={styles.readOnlyName} numberOfLines={2}>{placeName || "Unnamed place"}</Text>
+					) : (
+						<View style={[styles.nameField, nameError ? { borderColor: "#FCA5A5" } : null]}>
+							<MaterialIcons name="edit-location-alt" size={20} color={PRIMARY} />
+							<TextInput
+								style={styles.nameInput}
+								value={placeName}
+								onChangeText={(t) => { setPlaceName(t); if (t.trim()) setNameError(""); }}
+								placeholder="Name this place (e.g. Kadawatha)"
+								placeholderTextColor="#9CA3AF"
+								selectionColor={PRIMARY}
+								cursorColor={PRIMARY}
+								returnKeyType="done"
+							/>
+							{placeName ? (
+								<TouchableOpacity hitSlop={8} onPress={() => setPlaceName("")}>
+									<MaterialIcons name="cancel" size={18} color="#D1D5DB" />
+								</TouchableOpacity>
+							) : null}
+						</View>
+					)}
+					{nameError ? <Text style={styles.errorText}>{nameError}</Text> : null}
+
+					{!readOnly && suggestedName && suggestedName !== placeName ? (
+						<TouchableOpacity style={styles.suggestChip} onPress={() => { setPlaceName(suggestedName); setNameError(""); }}>
+							<MaterialIcons name="auto-awesome" size={14} color={PRIMARY} />
+							<Text style={styles.suggestText} numberOfLines={1}>Use “{suggestedName}”</Text>
+						</TouchableOpacity>
+					) : null}
+
+					<View style={styles.addrRow}>
+						<MaterialIcons name="location-on" size={16} color="#9CA3AF" />
+						<View style={{ flex: 1 }}>
+							{geocoding || moving ? (
+								<Text style={styles.addrText}>Finding address…</Text>
+							) : address ? (
+								<Text style={styles.addrText} numberOfLines={2}>{address}</Text>
+							) : null}
+							<Text style={styles.coordText}>{region.latitude.toFixed(6)}, {region.longitude.toFixed(6)}</Text>
+						</View>
+					</View>
+
+					{!readOnly ? (
+						<TouchableOpacity
+							style={[styles.primaryBtn, moving && { opacity: 0.6 }]}
+							activeOpacity={0.85}
+							disabled={moving}
+							onPress={onGetLocationPress}>
+							<MaterialIcons name="check" size={20} color="#fff" />
+							<Text style={styles.primaryBtnText}>Confirm Location</Text>
+						</TouchableOpacity>
+					) : null}
+					{!readOnly ? <Text style={styles.hint}>Drag the map to move the pin</Text> : null}
+				</View>
+			</KeyboardStickyView>
+		</View>
 	);
 };
 
+const shadow = {
+	shadowColor: "#312E81",
+	shadowOpacity: 0.12,
+	shadowRadius: 12,
+	shadowOffset: { width: 0, height: 4 },
+	elevation: 5,
+};
 
 const styles = StyleSheet.create({
-	container: {
-		position: 'absolute',
-    	zIndex: 9999,
-    	width: '100%'
-	},
+	container: { flex: 1, backgroundColor: "#E5E7EB" },
 
-	markerFixed: {
-		left: '50%',
-		marginLeft: 0,
-		marginTop: 0,
-		position: 'absolute',
-		top: '58%'
-	},
+	pinWrap: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
+	pin: { alignItems: "center", marginBottom: 44 },
+	pinHead: { width: 40, height: 40, borderRadius: 20, backgroundColor: PRIMARY, alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: "#fff", ...shadow },
+	pinStem: { width: 3, height: 14, backgroundColor: PRIMARY, borderBottomLeftRadius: 2, borderBottomRightRadius: 2 },
+	pinShadow: { position: "absolute", width: 14, height: 6, borderRadius: 7, backgroundColor: "rgba(30,27,75,0.35)" },
 
-	locationButton: {
-		flexDirection: "row",
-		justifyContent: 'space-between',
-		marginHorizontal: 2,
-		//position: 'absolute',
-		flexWrap: 'wrap',
-		flex: 1,
-		marginTop: 0
-	},
-	  
-	marker: {
-		height: 10,
-		width: 10
-	},
-	
-	map: {
-		flex: 1,
-		width: width-20,
-		left: 10,
-		height: height-100,
-		bottm: 10,
-		justifyContent: 'flex-end',
-		alignItems: 'center',	  
-	},
-	item: {
-		marginVertical: 8,
-	},
-	itemHeader: {
-		height: 220,
-	},
-	itemContent: {
-		marginVertical: 8,
-	},
-	itemFooter: {
-		flexDirection: "row",
-		marginHorizontal: -8,
-	},
-	iconButton: {
-		paddingHorizontal: 0,
-	},
-	itemAuthoringContainer: {
-		flex: 1,
-		justifyContent: "center",
-		marginHorizontal: 16,
-	},
-	
-	routeContainer: {
-		flexDirection: "row",
-		justifyContent: 'flex-start',
-		margin: 3,
-		alignItems: "center",
-		alignContent: 'flex-start',	
-	},
+	topBar: { position: "absolute", left: 12, right: 12, flexDirection: "row", alignItems: "flex-start", gap: 8, zIndex: 10 },
+	roundBtn: { width: 46, height: 46, borderRadius: 23, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", ...shadow },
+	searchBox: { flex: 1, minHeight: 46, backgroundColor: "#fff", borderRadius: 23, paddingRight: 6, ...shadow },
+	searchIcon: { height: 44, width: 40, alignItems: "center", justifyContent: "center", paddingLeft: 6 },
+	readOnlyTitle: { fontSize: 16, fontWeight: "700", color: "#1E1B4B" },
 
-	routeStoppingContainer: {
-		flexDirection: "row",
-		justifyContent: 'flex-start',	
-		alignItems: "center",
-		alignContent: 'flex-start',	
-	},
+	resultRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+	resultIcon: { width: 30, height: 30, borderRadius: 8, backgroundColor: "#EEF2FF", alignItems: "center", justifyContent: "center" },
+	resultTitle: { fontSize: 14, fontWeight: "600", color: "#1E1B4B" },
+	resultSub: { fontSize: 12, color: "#6B7280", marginTop: 1 },
 
-	routeStoppingListContainer: {
-		backgroundColor: 'white',
-	},
+	locateBtn: { position: "absolute", right: 16, width: 48, height: 48, borderRadius: 24, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", ...shadow },
 
-	busStartIcon: {
-		width: 15,
-		height: 22,	
-		marginLeft: 8,
-		marginRight: 8,	
-		marginTop: 10,
-	},
+	sheetWrap: { position: "absolute", left: 0, right: 0, bottom: 0 },
+	sheet: { backgroundColor: "#fff", borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 18, paddingTop: 16, ...shadow },
+	sheetLabel: { fontSize: 12, fontWeight: "700", color: "#6B7280", letterSpacing: 0.8, marginBottom: 10 },
+	nameField: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#F5F7FF", borderRadius: 14, borderWidth: 1, borderColor: "#E0E7FF", paddingHorizontal: 12 },
+	nameInput: { flex: 1, height: 48, fontSize: 16, fontWeight: "600", color: "#1E1B4B" },
+	readOnlyName: { fontSize: 18, fontWeight: "800", color: "#1E1B4B" },
+	errorText: { marginTop: 6, fontSize: 12, color: "#DC2626" },
+	suggestChip: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 6, marginTop: 10, backgroundColor: "#EEF2FF", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, maxWidth: "100%" },
+	suggestText: { fontSize: 13, fontWeight: "600", color: PRIMARY, flexShrink: 1 },
+	addrRow: { flexDirection: "row", gap: 6, marginTop: 12 },
+	addrText: { fontSize: 13, color: "#374151" },
+	coordText: { fontSize: 11, color: "#9CA3AF", marginTop: 2 },
 
-	busEndIcon: {
-		width: 15,
-		height: 22,	
-		marginLeft: 8,
-		marginRight: 8,	
-		marginBottom: 5,
-		
-	},
+	primaryBtn: { marginTop: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: PRIMARY, borderRadius: 16, paddingVertical: 15 },
+	primaryBtnText: { color: "#fff", fontSize: 16, fontWeight: "700" },
+	hint: { marginTop: 8, textAlign: "center", fontSize: 12, color: "#9CA3AF" },
 });
+
+export default observer(LocationAdd);

@@ -1,638 +1,731 @@
-import { Button, Card, Text,CheckBox,Select,SelectItem,IndexPath ,Layout, TabView, Tab} from "@ui-kitten/components";
-import React,{useRef,useState,useEffect} from "react";
-import { StyleSheet, View, TouchableOpacity, TextInput,ActivityIndicator,Dimensions, ScrollView} from "react-native";
-import AppStore from "../../../store/AppStore";
-import { useFocusEffect } from '@react-navigation/native';
-import { observer, inject} from "mobx-react";
+import React, { useRef, useState, useEffect } from "react";
+import {
+	StyleSheet, View, ScrollView, Text as RNText, TouchableOpacity, TextInput, ActivityIndicator,
+} from "react-native";
+import { useRoute } from "@react-navigation/native";
+import { observer } from "mobx-react";
 import { useStore } from "mobx-store-provider";
-import { toJS } from "mobx";
-import AntDesign from '@expo/vector-icons/AntDesign';
-import { useRoute } from "@react-navigation/native"
-
-import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
-
-import RBSheet from 'react-native-raw-bottom-sheet';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { vehcileTypes, getVehicleColor}  from "../../../app/routes-common";
-import { Galeria } from '@nandorojo/galeria';
-import { Image } from 'expo-image';
-import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
+import axios, { AxiosRequestConfig, RawAxiosRequestHeaders } from "axios";
+import RBSheet from "react-native-raw-bottom-sheet";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { Image } from "expo-image";
+import Galeria from "@nandorojo/galeria/build/GaleriaView";
+import AppStore from "../../../store/AppStore";
+import { vehcileTypes } from "../../../app/routes-common";
+import { getSeatLayoutCapacity } from "../../../app/seat-layout-capacity";
 import VehiclePhotosAddCard from "../vehicle-photos-add/extra/vehiclephotos-add-card.component";
-import { VehicleLayoutSuggestions}  from "./extra/vehicle-layout-auto-suggestions";
-import vehicle from "../vehicle";
 
-export default observer(React.forwardRef(({ navigation,addCallback, add },ref) => {
+const BASE_URL = "https://routes.lk:7007";
+const PRIMARY = "#4F46E5";
+
+const TYPE_STYLES: Record<string, { color: string; tint: string }> = {
+	"Super Luxury Bus": { color: "#6D28D9", tint: "#EDE9FE" },
+	"Luxury Bus": { color: "#047857", tint: "#D1FAE5" },
+	"Normal Bus": { color: "#B45309", tint: "#FEF3C7" },
+};
+const typeStyle = (type?: string) => TYPE_STYLES[type || ""] || { color: "#4B5563", tint: "#F3F4F6" };
+
+const photoUrl = (path?: string) => !path ? "" : path.startsWith("http") ? path : BASE_URL + path;
+const layoutId = (l: any) => l?.id || l?._id || "";
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const normalizePlate = (s: string) => (s || "").replace(/[\s-]/g, "").toUpperCase();
+
+type FormState = {
+	title: string;
+	regNumber: string;
+	vehicleType: string;
+	vehicleSeatLayoutId: string;
+};
+const EMPTY_FORM: FormState = { title: "", regNumber: "", vehicleType: vehcileTypes[0].name, vehicleSeatLayoutId: "" };
+
+const VehicleList = ({ navigation }): React.ReactElement => {
 
 	const appStore = useStore(AppStore);
-	const BASE_URL = 'https://routes.lk:7007';
-	const route = useRoute();
+	const route = useRoute<any>();
+	const pickMode = route.params?.viewFrom === "tour-schedule";
+	const service = appStore.transportService;
 
-	const [initialised, setInitialised] = React.useState<boolean>(false);
-
-	const [vehicles, setVehicles] = useState([]); 
 	const [loading, setLoading] = useState(true);
+	const [serverVehicles, setServerVehicles] = useState<any[] | null>(null);
+	const [layouts, setLayouts] = useState<any[]>([]);
+	const [failedPhotos, setFailedPhotos] = useState<string[]>([]);
 
-	const [edit, setEdit] = useState(false);
+	// null = list, -1 = adding, >= 0 = editing that index
+	const [formIndex, setFormIndex] = useState<number | null>(null);
+	const [form, setForm] = useState<FormState>(EMPTY_FORM);
+	const [errors, setErrors] = useState<{ title?: string; regNumber?: string }>({});
+	const [focused, setFocused] = useState<string>("");
 
-	const { width, height } = Dimensions.get("window");
+	const [selectedIndex, setSelectedIndex] = useState<number>(-1);
+	const refActions = useRef<any>();
+	const refDeleteConfirm = useRef<any>();
 
-	const [vehicleIndex, setVehicleIndex] = React.useState<string>("");
-
-	const [title, setTitle] = React.useState<string>("");
-	const [titleFocus, setTitleFocus] = React.useState<boolean>(false);
-	const titleCustomStyle = titleFocus ? styles.inputContainerFocus : styles.inputContainer;
-	const [titleErrorMessage, setTitleErrorMessage] = React.useState<string>("");
-
-	const [regNoFocus, setRegNoFocus] = React.useState<boolean>(false);
-	const regNoCustomStyle = regNoFocus ? styles.inputContainerFocus : styles.inputContainer;
-
-	const [registrationNumberErrorMessage, setRegistrationNumberErrorMessage] = React.useState<string>("");
-	
-	const [photosErrorMessage, setPhotosErrorMessage] = React.useState<string>("");
-
-	const refRBSheetActions = useRef();
-	
-	const refRBSheetDeleteConfirm = useRef();
-
-	const [selectedIndex, setSelectedIndex] = React.useState<IndexPath | IndexPath[]>(new IndexPath(0));
-	const vehcileType = vehcileTypes[selectedIndex.row];
-	
-	
-	const client = axios.create({
-		baseURL: BASE_URL
+	const client = axios.create({ baseURL: BASE_URL });
+	const config = (): AxiosRequestConfig => ({
+		headers: { Accept: "application/json", token: appStore.user.accessToken } as RawAxiosRequestHeaders,
 	});
 
-	const isValidValues = (): any => {
-		
-		var inputValid =true;
+	// In pick mode the list is read from the server; otherwise it is the transport service being edited,
+	// and changes are saved with "Save Changes" on the transport service page.
+	const vehicles: any[] = pickMode ? (serverVehicles || []) : service.vehicles.slice();
 
-		if(title==""){
-			setTitleErrorMessage("Title is mandatory");	
-			inputValid =false;
-		}
-
-		return inputValid;
-	}
-
-	
-	const onCreatePress = async() => {
-		
-		isValidValues()
-	
-		const config: AxiosRequestConfig = {
-			headers: {
-				'Accept': 'application/json',
-				'token': appStore.user.accessToken
-			} as RawAxiosRequestHeaders,
-		};
-
+	const fetchServerVehicles = async (): Promise<any[] | null> => {
+		if (!service.id) return [];
 		try {
-			console.log("##### "+JSON.stringify(toJS(appStore.vehcleSeatLayout)));	
-			console.log("/vehcleSeatLayouts/create");
-			const response: AxiosResponse = await client.post(`/vehicleSeatLayouts/create`,appStore.vehcleSeatLayout , config);
-			if(response.status == 200){
-				setLoading(true);
-				loadVehicleSeatLayouts();
-			}
-			addCallback(false);
-			
-			
-		} catch(err) {
+			const response = await client.get(`/transportServices/${service.id}/vehicles`, config());
+			const list = Array.isArray(response.data?.vehicles) ? response.data.vehicles : [];
+			return list.map((v: any) => ({ ...v, regNumber: v.regNumber || v.regNo || "" }));
+		} catch (err) {
 			console.log(err);
+			return null;
 		}
-	}
+	};
 
-	const loadVehicles = async() => {
-			console.log("#### loadVehicles ####");
-			const config: AxiosRequestConfig = {
-				headers: {
-					'Accept': 'application/json',
-					'token': appStore.user.accessToken
-				} as RawAxiosRequestHeaders,
-				};
-				try {	
-				console.log(`/transportServices/`+ appStore.transportService.id+`/vehicles`);
-				const response: AxiosResponse = await client.get(`/transportServices/`+ appStore.transportService.id+`/vehicles`, config);
-				setLoading(false);
-				//console.log(response.status);
-				//console.log("vehicles:::::"+response.data.vehicles);  
-				setVehicles(response.data.vehicles);  
-				response.data.vehicles.forEach(vehicle => {
-					appStore.vehicles.addVehicle(vehicle)
+	const loadLayouts = async () => {
+		const requests = [client.get(`/vehicleSeatLayouts/getAll`, config())];
+		if (service.id) requests.push(client.get(`/vehicleSeatLayouts/transportService/${service.id}/getAll`, config()));
+		const results = await Promise.allSettled(requests);
+		const merged: any[] = [];
+		results.forEach(r => {
+			if (r.status === "fulfilled" && Array.isArray(r.value.data)) {
+				r.value.data.forEach((l: any) => {
+					if (!merged.some(m => layoutId(m) === layoutId(l))) merged.push(l);
 				});
-				
-				
-				//console.log(JSON.stringify(response.data));
-				} catch(err) {
-				console.log(err);
-				setLoading(false);
-				}  
-			
+			}
+		});
+		setLayouts(merged);
 	};
 
-	
-
-	
-
-	
-	const onAddClosePress = (): void => {		
-		addCallback(false);
+	// Position of a vehicle in the saved (server) list, needed for photo uploads.
+	const serverIndexOf = (v: any, i: number): number => {
+		if (!serverVehicles) return -1;
+		if (v.id) return serverVehicles.findIndex(s => s.id === v.id);
+		const s = serverVehicles[i];
+		return s && !s.id && s.title === v.title ? i : -1;
 	};
 
-	const onEditClosePress = (): void => {		
-		setEdit(false);
+	// After a photo upload or delete the server has the new list; copy it into the store.
+	const refreshPhotos = async () => {
+		const list = await fetchServerVehicles();
+		if (!list) return;
+		setServerVehicles(list);
+		service.vehicles.forEach((v: any, i: number) => {
+			const match = v.id ? list.find(s => s.id === v.id) : (list[i] && !list[i].id && list[i].title === v.title ? list[i] : null);
+			if (match) service.setVehiclePhotosAt(i, match.photos || []);
+		});
+	};
+
+	useEffect(() => {
+		(async () => {
+			const [list] = await Promise.all([fetchServerVehicles(), loadLayouts()]);
+			setServerVehicles(list);
+			setLoading(false);
+		})();
+	}, []);
+
+	// The header's + button asks for the add form through a route param.
+	useEffect(() => {
+		if (route.params?.addRequest && !pickMode) openAdd();
+	}, [route.params?.addRequest]);
+
+	const findLayout = (id?: string) => (id ? layouts.find(l => layoutId(l) === id) : undefined);
+
+	// ---------- actions ----------
+
+	const openAdd = () => {
+		appStore.vehicle.reset();
+		setForm(EMPTY_FORM);
+		setErrors({});
+		setFormIndex(-1);
+	};
+
+	const openEdit = (index: number) => {
+		const v = vehicles[index];
+		if (!v) return;
+		appStore.vehicle.reset();
+		appStore.vehicle.setId(v.id || "");
+		appStore.vehicle.setTitle(v.title || "");
+		appStore.vehicle.setRegNumber(v.regNumber || "");
+		appStore.vehicle.setPhotos((v.photos || []).map(photoUrl));
+		setForm({
+			title: v.title || "",
+			regNumber: v.regNumber || "",
+			vehicleType: v.vehicleType || vehcileTypes[0].name,
+			vehicleSeatLayoutId: v.vehicleSeatLayoutId || "",
+		});
+		setErrors({});
+		setFormIndex(index);
+	};
+
+	const closeForm = () => {
+		setFormIndex(null);
 		appStore.vehicle.reset();
 	};
 
-	
-	const onEditPress = async() => {
-		setEdit(true);
-		refRBSheetActions.current.close();
+	const validate = (): boolean => {
+		const e: { title?: string; regNumber?: string } = {};
+		if (!form.title.trim()) e.title = "Give the vehicle a name";
+		if (!form.regNumber.trim()) {
+			e.regNumber = "Registration number is required";
+		} else if (vehicles.some((v, i) => i !== formIndex && normalizePlate(v.regNumber) === normalizePlate(form.regNumber))) {
+			e.regNumber = "Another vehicle already has this number";
+		}
+		setErrors(e);
+		return !e.title && !e.regNumber;
 	};
 
-	const onDeletePress = (): void => {
-		refRBSheetDeleteConfirm.current.open()
-	};
-
-	
-
-	const onUpdatePress = async() => {
-		
-		isValidValues()
-	
-		const config: AxiosRequestConfig = {
-			headers: {
-				'Accept': 'application/json',
-				'token': appStore.user.accessToken
-			} as RawAxiosRequestHeaders,
+	const onSubmit = () => {
+		if (!validate()) return;
+		const details = {
+			title: form.title.trim(),
+			regNumber: form.regNumber.trim().toUpperCase(),
+			vehicleType: form.vehicleType,
+			vehicleSeatLayoutId: form.vehicleSeatLayoutId,
 		};
-
-
-		try {
-			
-			const response: AxiosResponse = await client.put("/transportServices/"+appStore.transportService.id+"/vehicles/"+appStore.vehicle.regNumber+"/update", appStore.vehicle, config);
-			if(response.status == 200){
-				setLoading(true);
-				loadVehicleSeatLayouts();
-				setEdit(false);
-			}
-			
-			
-		} catch(err) {
-			console.log(err);
+		if (formIndex === -1) {
+			service.addVehicleDetails({ id: newId(), ...details });
+		} else if (formIndex !== null) {
+			service.updateVehicleAt(formIndex, details);
 		}
-
-	}
-
-
-
-	const onDeleteConfirmCancelPress = (): void => {
-		refRBSheetDeleteConfirm.current.close()
+		closeForm();
 	};
 
-	
-	const onDeleteConfirmPress = async() => {
-		
-		
-		const config: AxiosRequestConfig = {
-			headers: {
-				'Accept': 'application/json',
-				'token': appStore.user.accessToken
-			} as RawAxiosRequestHeaders,
-		};
-
-		try {
-			
-			const response: AxiosResponse = await client.delete(`/vehicleSeatLayouts/`+selectedVehicleSeatLayoutId , config);
-			if(response.status == 200){
-				setLoading(true);
-				loadVehicleSeatLayouts();
-			}
-			
-			
-		} catch(err) {
-			console.log(err);
+	const onCardPress = (v: any, index: number) => {
+		if (pickMode) {
+			appStore.tour.schedules[route.params?.index]?.setVehicleId(v.regNumber);
+			navigation.navigate("TourSchedule", { index: route.params?.index });
+			return;
 		}
-		refRBSheetDeleteConfirm.current.close();
-	}
-
-	
-	const onVehicleLongPress = (vehicle,index): void => {
-		setVehicleIndex(index);
-		appStore.vehicle.setTitle(vehicle.title);
-		appStore.vehicle.setRegNumber(vehicle.regNumber);
-		appStore.vehicle.setId(vehicle.id);
-		console.log("photos size:"+vehicle.photos.length);
-		vehicle.photos.forEach(photo => {
-			appStore.vehicle.addPhoto(BASE_URL+photo);
-		});
-		refRBSheetActions.current.open();
-	}
-
-	const onItemPress = (info): void => {
-		console.log(">>>"+info);
-		//JSON.stringify(info);
-		
-		if(route.params?.viewFrom == "tour-schedule"){
-			appStore.tour.schedules[route.params?.index].setVehicleId(info.regNumber);
-			navigation && navigation.navigate("TourSchedule", { index: route.params?.index });
-		}else{
-			appStore.vehicle.setTitle(info.title);
-			appStore.vehicle.setRegNumber(info.regNumber);
-			console.log("photos size:"+info.photos.length);
-			info.photos.forEach(photo => {
-				appStore.vehicle.addPhoto(BASE_URL+photo);
-			});
-			navigation && navigation.navigate("Vehicle");
-		}
+		appStore.vehicle.reset();
+		appStore.vehicle.setId(v.id || "");
+		appStore.vehicle.setTitle(v.title || "");
+		appStore.vehicle.setRegNumber(v.regNumber || "");
+		appStore.vehicle.setVehicleType(v.vehicleType || "");
+		appStore.vehicle.setPhotos((v.photos || []).map(photoUrl));
+		navigation.navigate("Vehicle");
 	};
 
-	const onVehicleTypeSelect = (index): void => {
-		console.log("Slected index:"+index);
+	const onMorePress = (index: number) => {
 		setSelectedIndex(index);
-		appStore.vehicle.setVehicleType(vehcileTypes[index-1].name);
+		refActions.current?.open();
 	};
 
-	const renderOption = (vehcileType): React.ReactElement => (
-		<SelectItem key={vehcileType.name} title={evaProps => <View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-			<FontAwesome5 name="bus" size={24} color={getVehicleColor(vehcileType.name)}  />
-			<Text style={{ paddingHorizontal: 5}}>{vehcileType.name}</Text>
-		</View>} />
-	);
-
-	const onRegistrationNumberChange = (value): void => {
-		if(value.length != 0){
-			setRegistrationNumberErrorMessage("");
-		}
-		appStore.vehicle.setRegNumber(value);
+	const onDeleteConfirm = () => {
+		service.deleteVehicleAt(selectedIndex);
+		refDeleteConfirm.current?.close();
+		refActions.current?.close();
+		setSelectedIndex(-1);
 	};
 
-	const onTitleChange = (value): void => {
-		if(value.length != 0){
-			setTitleErrorMessage("");
-		}
-		appStore.vehicle.setTitle(value);
+	// ---------- render ----------
+
+	const renderVehicleCard = (v: any, index: number) => {
+		// Skip blank entries (server URL with no file) and photos that failed to load.
+		const photos: string[] = (v.photos || [])
+			.map(photoUrl)
+			.filter((url: string) => !!url && !url.endsWith("/") && !failedPhotos.includes(url));
+		const photo = photos[0];
+		const showPhoto = !!photo;
+		const ts = typeStyle(v.vehicleType);
+		const layout = findLayout(v.vehicleSeatLayoutId);
+		const seats = layout ? getSeatLayoutCapacity(layout) : Number(v.noOfSeats) || 0;
+		const isNew = !pickMode && serverVehicles !== null && serverIndexOf(v, index) < 0;
+
+		const cardPressProps = {
+			activeOpacity: 0.9,
+			onPress: () => onCardPress(v, index),
+			onLongPress: pickMode ? undefined : () => onMorePress(index),
+			accessibilityRole: "button" as const,
+			accessibilityLabel: pickMode ? `Choose ${v.title}` : `Open ${v.title}`,
+		};
+
+		// The photo sits outside the card's touchable so a tap opens the gallery instead of the vehicle.
+		return (
+			<View key={v.id || "vehicle_" + index} style={styles.card}>
+				<View style={styles.photoWrap}>
+					{showPhoto ? (
+						<Galeria urls={photos}>
+							<Galeria.Image>
+								<Image
+									source={{ uri: photo }}
+									contentFit="cover"
+									style={styles.photo}
+									transition={150}
+									onError={() => setFailedPhotos(prev => prev.includes(photo) ? prev : [...prev, photo])} />
+							</Galeria.Image>
+						</Galeria>
+					) : (
+						<TouchableOpacity style={[styles.photo, styles.photoPlaceholder]} {...cardPressProps}>
+							<MaterialIcons name="directions-bus" size={48} color="#C7D2FE" />
+							<RNText style={styles.photoPlaceholderText}>No photo yet</RNText>
+						</TouchableOpacity>
+					)}
+					<View style={[styles.typeBadge, { backgroundColor: ts.tint }]} pointerEvents="none">
+						<RNText style={[styles.typeBadgeText, { color: ts.color }]}>{v.vehicleType || "Vehicle"}</RNText>
+					</View>
+					{photos.length > 1 && (
+						<View style={styles.photoCount} pointerEvents="none">
+							<MaterialIcons name="photo-library" size={12} color="#FFFFFF" />
+							<RNText style={styles.photoCountText}>{photos.length}</RNText>
+						</View>
+					)}
+					{!pickMode && (
+						<TouchableOpacity
+							style={styles.moreButton}
+							onPress={() => onMorePress(index)}
+							hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+							accessibilityLabel={`Actions for ${v.title}`}>
+							<MaterialIcons name="more-vert" size={20} color="#111827" />
+						</TouchableOpacity>
+					)}
+				</View>
+
+				<TouchableOpacity style={styles.cardBody} {...cardPressProps}>
+					<View style={styles.titleRow}>
+						<RNText style={styles.title} numberOfLines={1}>{v.title || "Untitled vehicle"}</RNText>
+						{isNew && (
+							<View style={styles.newBadge}><RNText style={styles.newBadgeText}>NOT SAVED</RNText></View>
+						)}
+					</View>
+					<View style={styles.metaRow}>
+						{!!v.regNumber && (
+							<View style={styles.plate}><RNText style={styles.plateText}>{v.regNumber}</RNText></View>
+						)}
+						{seats > 0 && (
+							<View style={styles.pill}>
+								<MaterialIcons name="event-seat" size={13} color={PRIMARY} />
+								<RNText style={styles.pillText}>{seats} seats</RNText>
+							</View>
+						)}
+					</View>
+					<View style={styles.layoutRow}>
+						<MaterialIcons name="grid-view" size={14} color={layout ? "#6B7280" : "#D97706"} />
+						<RNText style={[styles.layoutText, !layout && { color: "#D97706" }]} numberOfLines={1}>
+							{layout ? layout.title : v.vehicleSeatLayoutId ? "Seat layout not found" : "No seat layout"}
+						</RNText>
+						{pickMode && <MaterialIcons name="chevron-right" size={22} color="#9CA3AF" style={{ marginLeft: "auto" }} />}
+					</View>
+				</TouchableOpacity>
+			</View>
+		);
 	};
 
-	const onPhotosPress = (): void => {
-		console.log("photos presses");
-		setPhotosErrorMessage("");
+	const renderInput = (key: "title" | "regNumber", label: string, placeholder: string, icon: keyof typeof MaterialIcons.glyphMap) => {
+		const error = errors[key];
+		return (
+			<View style={styles.field}>
+				<RNText style={styles.fieldLabel}>{label}</RNText>
+				<View style={[styles.inputWrap, focused === key && styles.inputWrapFocus, !!error && styles.inputWrapError]}>
+					<MaterialIcons name={icon} size={18} color={error ? "#DC2626" : focused === key ? PRIMARY : "#9CA3AF"} />
+					<TextInput
+						style={styles.input}
+						value={form[key]}
+						placeholder={placeholder}
+						placeholderTextColor="#9CA3AF"
+						autoCapitalize={key === "regNumber" ? "characters" : "words"}
+						onFocus={() => setFocused(key)}
+						onBlur={() => setFocused("")}
+						onChangeText={text => {
+							setForm(f => ({ ...f, [key]: text }));
+							if (error) setErrors(e => ({ ...e, [key]: undefined }));
+						}}
+						selectionColor={PRIMARY}
+						cursorColor={PRIMARY} />
+				</View>
+				{!!error && <RNText style={styles.errorText}>{error}</RNText>}
+			</View>
+		);
 	};
 
-	function errorMessageHandler(value) {
-		setPhotosErrorMessage(value);
-	}
+	const renderForm = () => {
+		const isAdd = formIndex === -1;
+		const editing = !isAdd && formIndex !== null ? vehicles[formIndex] : null;
+		const serverIndex = editing ? serverIndexOf(editing, formIndex as number) : -1;
 
-	/*
-	useFocusEffect(
-		React.useCallback(() => {
-			if(!initialised){
-			loadVehicles();
-			setInitialised(true);
-			}
-			return () => {
-			// Do something when the screen is unfocused
-			// Useful for cleanup functions
-			};
-		}, [])
-	);
-	*/
+		return (
+			<ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+				<View style={styles.formHeader}>
+					<View style={{ flex: 1 }}>
+						<RNText style={styles.formTitle}>{isAdd ? "Add vehicle" : "Edit vehicle"}</RNText>
+						<RNText style={styles.formSubtitle}>{service.name || "Transport service"}</RNText>
+					</View>
+					<TouchableOpacity style={styles.closeButton} onPress={closeForm} accessibilityLabel="Close">
+						<MaterialIcons name="close" size={20} color="#374151" />
+					</TouchableOpacity>
+				</View>
 
-	useEffect(() => {	
-				if(!initialised){
-			loadVehicles();
-			setInitialised(true);
-			}
-		},[]);
-	
+				<RNText style={styles.sectionTitle}>Vehicle type</RNText>
+				<View style={styles.typeGrid}>
+					{vehcileTypes.map(t => {
+						const active = form.vehicleType === t.name;
+						const ts = typeStyle(t.name);
+						return (
+							<TouchableOpacity
+								key={t.name}
+								style={[styles.typeOption, active && { borderColor: ts.color, backgroundColor: ts.tint }]}
+								onPress={() => setForm(f => ({ ...f, vehicleType: t.name }))}
+								activeOpacity={0.85}
+								accessibilityRole="radio"
+								accessibilityState={{ selected: active }}>
+								<View style={[styles.typeIcon, { backgroundColor: active ? "#FFFFFF" : ts.tint }]}>
+									<MaterialIcons name="directions-bus" size={18} color={ts.color} />
+								</View>
+								<View style={{ flex: 1 }}>
+									<RNText style={[styles.typeName, active && { color: ts.color }]}>{t.name}</RNText>
+									<RNText style={styles.typeDetails} numberOfLines={1}>{t.details}</RNText>
+								</View>
+								<MaterialIcons
+									name={active ? "radio-button-checked" : "radio-button-unchecked"}
+									size={20}
+									color={active ? ts.color : "#D1D5DB"} />
+							</TouchableOpacity>
+						);
+					})}
+				</View>
 
-	
+				<RNText style={styles.sectionTitle}>Details</RNText>
+				<View style={styles.panel}>
+					{renderInput("title", "Name", "e.g. 2010 Mitsubishi Rosa", "label-outline")}
+					{renderInput("regNumber", "Registration number", "e.g. NA-1234", "pin")}
+				</View>
 
-	// }, [appStore.routeBus?.rotationPlans[route.params.rotationPlan_index]?.busAssigns?.length]); 
+				<RNText style={styles.sectionTitle}>Seat layout</RNText>
+				<View style={styles.panel}>
+					{layouts.length === 0 ? (
+						<View style={styles.inlineEmpty}>
+							<MaterialIcons name="grid-view" size={20} color="#9CA3AF" />
+							<RNText style={styles.inlineEmptyText}>No seat layouts yet. Create one from Vehicle Seat Layouts.</RNText>
+						</View>
+					) : (
+						layouts.map((l, i) => {
+							const id = layoutId(l);
+							const active = form.vehicleSeatLayoutId === id;
+							return (
+								<TouchableOpacity
+									key={id || i}
+									style={[styles.layoutOption, i === layouts.length - 1 && { borderBottomWidth: 0 }]}
+									onPress={() => setForm(f => ({ ...f, vehicleSeatLayoutId: active ? "" : id }))}
+									activeOpacity={0.8}
+									accessibilityRole="radio"
+									accessibilityState={{ selected: active }}>
+									<MaterialIcons
+										name={active ? "radio-button-checked" : "radio-button-unchecked"}
+										size={20}
+										color={active ? PRIMARY : "#D1D5DB"} />
+									<View style={{ flex: 1, marginLeft: 10 }}>
+										<RNText style={[styles.layoutOptionTitle, active && { color: PRIMARY }]} numberOfLines={1}>{l.title || "Untitled layout"}</RNText>
+										<RNText style={styles.layoutOptionMeta}>
+											{(Number(l.noOfColumnsLeft) || 0)}+{(Number(l.noOfColumnsRight) || 0)} · {Number(l.noOfRows) || 0} rows
+											{l.transportServiceId ? " · this service" : ""}
+										</RNText>
+									</View>
+									<View style={styles.pill}>
+										<MaterialIcons name="event-seat" size={13} color={PRIMARY} />
+										<RNText style={styles.pillText}>{getSeatLayoutCapacity(l)}</RNText>
+									</View>
+								</TouchableOpacity>
+							);
+						})
+					)}
+				</View>
+
+				{!isAdd && (
+					<>
+						<RNText style={styles.sectionTitle}>Photos</RNText>
+						<View style={styles.panel}>
+							{serverIndex >= 0 ? (
+								<VehiclePhotosAddCard
+									navigation={navigation}
+									errorMessageHandler={() => {}}
+									update={false}
+									vehicleIndex={serverIndex}
+									loadVehicles={refreshPhotos} />
+							) : (
+								<View style={styles.inlineEmpty}>
+									<MaterialIcons name="photo-camera" size={20} color="#9CA3AF" />
+									<RNText style={styles.inlineEmptyText}>Save the transport service first, then come back to add photos.</RNText>
+								</View>
+							)}
+						</View>
+					</>
+				)}
+
+				<TouchableOpacity style={styles.primaryButton} onPress={onSubmit} activeOpacity={0.85} accessibilityRole="button">
+					<MaterialIcons name={isAdd ? "add" : "check"} size={20} color="#FFFFFF" />
+					<RNText style={styles.primaryButtonText}>{isAdd ? "Add Vehicle" : "Done"}</RNText>
+				</TouchableOpacity>
+				<RNText style={styles.footnote}>Changes are saved when you tap Save Changes on the transport service page.</RNText>
+			</ScrollView>
+		);
+	};
 
 	if (loading) {
-		return <ActivityIndicator/>;
+		return (
+			<View style={styles.loadingBox}>
+				<ActivityIndicator size="large" color={PRIMARY} />
+				<RNText style={styles.loadingText}>Loading vehicles…</RNText>
+			</View>
+		);
 	}
-	
+
+	if (formIndex !== null) return renderForm();
+
+	const selected = selectedIndex >= 0 ? vehicles[selectedIndex] : null;
+
 	return (
-		
-		<ScrollView>
-
-		
-			{add && (
-			<View>
-				 <View style={{  padding: 1, margin: 5 ,flexDirection: "row", justifyContent: "flex-end"}}>	
-					<AntDesign style={{top: 4}} name="close" size={18} color="#444" onPress={onAddClosePress} />
-				</View>
-			
-				<View>
-
-					<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-						<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-							<Text style={{ padding: 5, paddingLeft: 10}}>Vehicle Model</Text>
-							<View style={{ margin: 10}}>
-								<Select
-									placeholder='Default'
-									value={vehcileType.name}
-									selectedIndex={selectedIndex}
-									onSelect={(index: IndexPath) => onVehicleTypeSelect(index)}>
-									{vehcileTypes.map(renderOption)}
-								</Select>
-							</View>
-						</View>
+		<View style={styles.screen}>
+			<ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+				{pickMode && (
+					<View style={styles.pickBanner}>
+						<MaterialIcons name="touch-app" size={18} color={PRIMARY} />
+						<RNText style={styles.pickBannerText}>Tap a vehicle to use it for this tour schedule.</RNText>
 					</View>
-								
-					<View>
-		
-						<View style={{ margin: 10}}>
-							<View style={styles.labelContainer}>
-								<Text style={styles.label}>Title</Text>
-							</View>
-							<View style={titleCustomStyle}>
-								<TextInput style={styles.captionText} placeholder="2010 Baby Rosa" onChangeText={onTitleChange}  value={appStore.vehicle.title} onFocus={() => setTitleFocus(true)} onBlur={() => setTitleFocus(false)} />
-							</View>	
-							{titleErrorMessage!="" && (
-								<Text style={styles.errorLabel}>{titleErrorMessage}</Text>	
-							)}
-						</View>
-								
-						<View style={{ margin: 10}}>
-							<View style={styles.labelContainer}>
-								<Text style={styles.label}>Reg. No</Text>
-							</View>
-							<View style={regNoCustomStyle}>
-								<TextInput style={styles.captionText} placeholder="wpNF-9999" onChangeText={onRegistrationNumberChange} value={appStore.vehicle.regNumber} onFocus={() => setRegNoFocus(true)} onBlur={() => setRegNoFocus(false)} />
-							</View>	
-							{registrationNumberErrorMessage!="" && (
-								<Text style={styles.errorLabel}>{registrationNumberErrorMessage}</Text>	
-							)}
-						</View>
-					
-						
+				)}
+
+				{pickMode && serverVehicles === null && (
+					<View style={styles.pickBanner}>
+						<MaterialIcons name="cloud-off" size={18} color="#DC2626" />
+						<RNText style={[styles.pickBannerText, { color: "#991B1B" }]}>Couldn't load vehicles. Check your connection and try again.</RNText>
 					</View>
-					
-			
-				</View>
-		
+				)}
 
-				<View style={{flexDirection: "row", justifyContent: "space-between"}}>
-					<Button size="giant" style={{ flex: 3 , margin: 5, borderRadius:50, margin: 10}} onPress={()=>onCreatePress()}>Create</Button>
-				</View>
-			</View>
-
-			)}
-
-
-			{edit && (
-			<View>
-				 <View style={{  padding: 1, margin: 5 ,flexDirection: "row", justifyContent: "flex-end"}}>	
-					<AntDesign style={{top: 4}} name="close" size={18} color="#444" onPress={onEditClosePress} />
-				</View>
-			
-				<View>
-
-					<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-						<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-							<Text style={{ padding: 5, paddingLeft: 10}}>Vehicle Model</Text>
-							<View style={{ margin: 10}}>
-								<Select
-									placeholder='Default'
-									value={vehcileType.name}
-									selectedIndex={selectedIndex}
-									onSelect={(index: IndexPath) => onVehicleTypeSelect(index)}>
-									{vehcileTypes.map(renderOption)}
-								</Select>
-							</View>
+				{vehicles.length > 0 && (
+					<View style={styles.summary}>
+						<View style={styles.summaryIcon}>
+							<MaterialIcons name="directions-bus" size={22} color={PRIMARY} />
 						</View>
-					</View>
-								
-					<View>
-		
-						<View style={{ margin: 10}}>
-							<View style={styles.labelContainer}>
-								<Text style={styles.label}>Title</Text>
-							</View>
-							<View style={titleCustomStyle}>
-								<TextInput style={styles.captionText} placeholder="2010 Baby Rosa"  value={appStore.vehicle.title} editable={false}/>
-							</View>	
-							{titleErrorMessage!="" && (
-								<Text style={styles.errorLabel}>{titleErrorMessage}</Text>	
-							)}
+						<View style={{ flex: 1 }}>
+							<RNText style={styles.summaryValue}>{vehicles.length} {vehicles.length === 1 ? "vehicle" : "vehicles"}</RNText>
+							{!!service.name && <RNText style={styles.summaryLabel} numberOfLines={1}>{service.name}</RNText>}
 						</View>
-								
-						<View style={{ margin: 10}}>
-							<View style={styles.labelContainer}>
-								<Text style={styles.label}>Reg. No</Text>
-							</View>
-							<View style={regNoCustomStyle}>
-								<TextInput style={styles.captionText} placeholder="wpNF-9999"  value={appStore.vehicle.regNumber} editable={false}/>
-							</View>	
-							{registrationNumberErrorMessage!="" && (
-								<Text style={styles.errorLabel}>{registrationNumberErrorMessage}</Text>	
-							)}
-						</View>	
-						<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-							<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-								<Text style={{ padding: 5, paddingLeft: 10}}>Seat Layout</Text>
-								<View style={{ margin: 10}}>
-								<VehicleLayoutSuggestions vehicleIndex={vehicleIndex}/>
-							</View>
-							</View>
-						</View>
-					</View>
-					<Card style={{ margin: 10, borderRadius:10}} onPress={onPhotosPress}>	
-						<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-							<Text>Photos</Text>
-							<VehiclePhotosAddCard navigation={navigation} errorMessageHandler={errorMessageHandler} update={false} vehicleIndex={vehicleIndex} loadVehicles={loadVehicles} />
-						</View>
-						{photosErrorMessage!="" && (
-								<Text style={styles.errorLabel}>{photosErrorMessage}</Text>	
+						{!pickMode && (
+							<TouchableOpacity style={styles.summaryAdd} onPress={openAdd} activeOpacity={0.85} accessibilityRole="button">
+								<MaterialIcons name="add" size={18} color="#FFFFFF" />
+								<RNText style={styles.summaryAddText}>Add</RNText>
+							</TouchableOpacity>
 						)}
-					</Card>
-			
-				</View>
-		
+					</View>
+				)}
 
-				<View style={{flexDirection: "row", justifyContent: "space-between"}}>
-					<Button size="giant" style={{ flex: 3 , margin: 5, borderRadius:50, margin: 10}} onPress={()=>onUpdatePress()}>Edit</Button>
-				</View>
-			</View>
+				{vehicles.map(renderVehicleCard)}
 
-			)}
-
-			{!add && !edit && (
-			<View> 	
-						{vehicles?.map((vehicle,index) => (
-							
-							
-							<Card key={vehicle.id} style={styles.item} onPress={() => onItemPress(vehicle)} onLongPress={()=>onVehicleLongPress(vehicle,index)}>
-								
-								<View style={{paddingTop: 10, flexDirection: "row", justifyContent: "space-between"}}>
-												{vehicle.regNumber && (
-									<Button appearance='ghost'  size="small"  style={{ borderColor:"#142169", borderWidth: 2}} >{vehicle.regNumber}</Button>
-									)}	
-									<Button  size="small"  style={{ borderColor:"#142169", borderWidth: 2}} >{vehicle.noOfSeats} Seats</Button>
-								</View>
-								<Galeria urls={vehicle.photos}>
-									
-									<Image source={{ uri: `${BASE_URL}${vehicle.photos[0]}` }}  contentFit="cover" style={styles.image}  />
-									
-								</Galeria>
-								<View style={{paddingTop: 10, flexDirection: "row", justifyContent: "space-between"}}>
-									<Text category="h5">{vehicle.title}</Text>
-								</View>
-								
-							</Card>
-						
-							
-						
-						))}
-
-			</View>
-			)}
-
-			<RBSheet ref={refRBSheetActions} draggable dragOnContent height={200}>
-					<View style={styles.listContainer}>
-						<View>
-								<TouchableOpacity
-								key="photo-camera"
-								style={styles.listButton}
-								onPress={() => onEditPress()}>
-									<AntDesign name="edit" size={24} color="black" style={styles.listIconEdit}/>
-								
-								<Text style={styles.listLabel}>Update</Text>
-							</TouchableOpacity>
-							<TouchableOpacity
-								key="upload"
-								style={styles.listButton}
-								onPress={() => onDeletePress()}>
-								<MaterialIcons name="delete" size={24} color="red" style={styles.listIconDelete} />
-								<Text style={styles.listLabel}>Delete</Text>
-							</TouchableOpacity>
-							</View>
+				{vehicles.length === 0 && (
+					<View style={styles.emptyState}>
+						<View style={styles.emptyIcon}>
+							<MaterialIcons name="directions-bus" size={40} color={PRIMARY} />
 						</View>
-					<RBSheet draggable dragOnContent key="busTimetableDeleteConfirmActions" ref={refRBSheetDeleteConfirm} height={200}>
-						<View>
-							<Text style={{ fontSize: 15, padding: 15}} >Are you sure, you want to delete Timetable and content ?</Text>
-							<View style={{flex: 1,flexDirection: "row", justifyContent: "space-between"}}>
-								<Button size="giant" style={{ flex: 3 , margin: 5, backgroundColor: "#D69200" , borderRadius:50, margin: 10, borderColor: "#D69200" }} onPress={()=>onDeleteConfirmCancelPress()} >No</Button>
-								<Button size="giant" style={{ flex: 3 , margin: 5, backgroundColor: "#B12048", borderRadius:50, margin: 10, borderColor: "#B12048"}} onPress={()=>onDeleteConfirmPress()}>Delete</Button>
-							</View>
-						</View>
-					</RBSheet>
-					
-
-			</RBSheet>
+						<RNText style={styles.emptyTitle}>No vehicles yet</RNText>
+						<RNText style={styles.emptySubtitle}>
+							{pickMode ? "This transport service has no saved vehicles." : "Add the buses and vans this transport service runs."}
+						</RNText>
+						{!pickMode && (
+							<TouchableOpacity style={[styles.primaryButton, { alignSelf: "center", paddingHorizontal: 22 }]} onPress={openAdd} activeOpacity={0.85}>
+								<MaterialIcons name="add" size={20} color="#FFFFFF" />
+								<RNText style={styles.primaryButtonText}>Add Vehicle</RNText>
+							</TouchableOpacity>
+						)}
+					</View>
+				)}
 			</ScrollView>
 
-		
-		
-		
-		
+			{/* Actions */}
+			<RBSheet ref={refActions} draggable height={250} customStyles={{ container: styles.sheet, draggableIcon: styles.sheetHandle }}>
+				{selected && (
+					<View style={styles.sheetBody}>
+						<RNText style={styles.sheetTitle} numberOfLines={1}>{selected.title || "Vehicle"}</RNText>
+						{!!selected.regNumber && <RNText style={styles.sheetSubtitle}>{selected.regNumber}</RNText>}
+						<TouchableOpacity style={styles.actionRow} onPress={() => { refActions.current?.close(); openEdit(selectedIndex); }}>
+							<View style={[styles.actionIcon, { backgroundColor: "#EEF2FF" }]}>
+								<MaterialIcons name="edit" size={18} color={PRIMARY} />
+							</View>
+							<RNText style={styles.actionText}>Edit vehicle</RNText>
+							<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+						</TouchableOpacity>
+						<TouchableOpacity style={styles.actionRow} onPress={() => refDeleteConfirm.current?.open()}>
+							<View style={[styles.actionIcon, { backgroundColor: "#FEE2E2" }]}>
+								<MaterialIcons name="delete-outline" size={18} color="#DC2626" />
+							</View>
+							<RNText style={[styles.actionText, { color: "#DC2626" }]}>Remove vehicle</RNText>
+							<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+						</TouchableOpacity>
+					</View>
+				)}
+
+				<RBSheet ref={refDeleteConfirm} draggable height={290} customStyles={{ container: styles.sheet, draggableIcon: styles.sheetHandle }}>
+					<View style={[styles.sheetBody, { alignItems: "center" }]}>
+						<View style={styles.dangerIcon}>
+							<MaterialIcons name="warning-amber" size={28} color="#DC2626" />
+						</View>
+						<RNText style={styles.sheetTitle}>Remove {selected?.title || "this vehicle"}?</RNText>
+						<RNText style={styles.confirmText}>
+							It will be removed from this transport service when you tap Save Changes.
+						</RNText>
+						<View style={styles.buttonRow}>
+							<TouchableOpacity style={[styles.secondaryButton, { flex: 1 }]} onPress={() => refDeleteConfirm.current?.close()}>
+								<RNText style={styles.secondaryButtonText}>Cancel</RNText>
+							</TouchableOpacity>
+							<TouchableOpacity style={[styles.dangerButton, { flex: 1, marginLeft: 10 }]} onPress={onDeleteConfirm}>
+								<RNText style={styles.dangerButtonText}>Remove</RNText>
+							</TouchableOpacity>
+						</View>
+					</View>
+				</RBSheet>
+			</RBSheet>
+		</View>
 	);
-}));
+};
+
+const shadow = {
+	shadowColor: "#312E81",
+	shadowOffset: { width: 0, height: 4 },
+	shadowOpacity: 0.08,
+	shadowRadius: 10,
+	elevation: 3,
+};
 
 const styles = StyleSheet.create({
-	image: {
-		height: 220,
-	},
-	listContent: {
-		paddingHorizontal: 32,
-		paddingVertical: 8,
-	},
-	listContainer: {
-		flex: 1,
-		padding: 25,
-	},
-	button: {
-		marginVertical: 8,
-	},
-	listButton: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		paddingVertical: 10,
-	},
-		listLabel: {
-		fontSize: 16,
-	},
-	contentContainerStyle: {
-		paddingTop: 12,
-		paddingHorizontal: 24,
-		zIndex: 100,
-		overflow: 'hidden',
-	},
-	errorLabel: {
-		color: "#8B0000", 
-		fontSize:12,
-		padding: 10
-	},
-	captionText: {
-		fontFamily: 'opensans-regular',
-		color: '#333',
-		flex: 1 
-	},
-	label: {
-		color:"#142169"
-	},
-	labelContainer: {
-        backgroundColor: "white", // Same color as background
-        alignSelf: "flex-start", // Have View be same width as Text inside
-        paddingHorizontal: 3, // Amount of spacing between border and first/last letter
-        marginStart: 10, // How far right do you want the label to start
-        zIndex: 1, // Label must overlap border
-        elevation: 1, // Needed for android
-        shadowColor: "white", // Same as background color because elevation: 1 creates a shadow that we don't want
-        position: "absolute", // Needed to be able to precisely overlap label with border
-        top: -12, // Vertical position of label. Eyeball it to see where label intersects border.
-    },
-    inputContainer: {
-		flex: 1,
-		flexDirection: "row", 
-		justifyContent: "space-between",
-		borderColor: "#ddd",
-        borderWidth: 1, // Create border
-        borderRadius: 8, // Not needed. Just make it look nicer.
-        padding: 8, // Also used to make it look nicer
-        zIndex: 0, // Ensure border has z-index of 0
-    },
-	inputContainerFocus: {
-		flex: 1,
-		flexDirection: "row", 
-		justifyContent: "space-between",
-		borderColor: "#142169",
-        borderWidth: 1, // Create border
-        borderRadius: 8, // Not needed. Just make it look nicer.
-        padding: 8, // Also used to make it look nicer
-        zIndex: 0, // Ensure border has z-index of 0
-    },
-	item: {
-		marginVertical: 8,
-		marginHorizontal: 10
-	},
-	itemHeader: {
-		fontWeight: "500",
-		fontSize: 18
-	},
-	listIconDelete: {
-		fontSize: 26,
-		color: '#710e07',
-		width: 60,
-	},
-	listIconEdit: {
-		fontSize: 26,
-		color: '#6a5703',
-		width: 60,
-	},
+	screen: { flex: 1, backgroundColor: "#F5F7FF" },
+	content: { padding: 14, paddingBottom: 40 },
 
-	itemSelected: {
-		marginVertical: 8,
-		marginHorizontal: 10,
-		borderWidth: 1,
-		borderColor: "#aaa"
+	loadingBox: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#F5F7FF" },
+	loadingText: { marginTop: 12, color: "#6B7280", fontSize: 14 },
+
+	pickBanner: {
+		flexDirection: "row", alignItems: "center", backgroundColor: "#EEF2FF",
+		borderRadius: 14, padding: 12, marginBottom: 10,
 	},
-	itemContentIcon: {
-		fontSize: 20,
-		color: '#666',
-	}
-	
+	pickBannerText: { flex: 1, marginLeft: 8, color: "#3730A3", fontSize: 13, fontWeight: "600" },
+
+	summary: {
+		flexDirection: "row", alignItems: "center", backgroundColor: "#FFFFFF",
+		borderRadius: 18, padding: 14, marginBottom: 4, ...shadow,
+	},
+	summaryIcon: {
+		width: 44, height: 44, borderRadius: 14, backgroundColor: "#EEF2FF",
+		alignItems: "center", justifyContent: "center", marginRight: 12,
+	},
+	summaryValue: { fontSize: 17, fontWeight: "800", color: "#1E1B4B" },
+	summaryLabel: { fontSize: 13, color: "#6B7280", marginTop: 1 },
+	summaryAdd: {
+		flexDirection: "row", alignItems: "center", backgroundColor: PRIMARY,
+		paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, marginLeft: 8,
+	},
+	summaryAddText: { color: "#FFFFFF", fontWeight: "700", fontSize: 14, marginLeft: 2 },
+
+	card: { backgroundColor: "#FFFFFF", borderRadius: 20, marginTop: 12, overflow: "hidden", ...shadow },
+	photoWrap: { position: "relative" },
+	photo: { width: "100%", height: 180, backgroundColor: "#EEF2FF" },
+	photoPlaceholder: { alignItems: "center", justifyContent: "center" },
+	photoPlaceholderText: { marginTop: 4, color: "#A5B4FC", fontSize: 12, fontWeight: "600" },
+	typeBadge: { position: "absolute", top: 12, left: 12, paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999 },
+	typeBadgeText: { fontSize: 12, fontWeight: "800" },
+	photoCount: {
+		position: "absolute", bottom: 10, left: 12, flexDirection: "row", alignItems: "center",
+		backgroundColor: "rgba(17,24,39,0.6)", paddingVertical: 3, paddingHorizontal: 8, borderRadius: 999,
+	},
+	photoCountText: { color: "#FFFFFF", fontSize: 11, fontWeight: "700", marginLeft: 4 },
+	moreButton: {
+		position: "absolute", top: 10, right: 10, width: 34, height: 34, borderRadius: 17,
+		backgroundColor: "rgba(255,255,255,0.92)", alignItems: "center", justifyContent: "center",
+	},
+	cardBody: { padding: 14 },
+	titleRow: { flexDirection: "row", alignItems: "center" },
+	title: { flexShrink: 1, fontSize: 17, fontWeight: "800", color: "#111827" },
+	newBadge: { marginLeft: 8, backgroundColor: "#FEF3C7", borderRadius: 6, paddingVertical: 2, paddingHorizontal: 6 },
+	newBadgeText: { color: "#B45309", fontSize: 10, fontWeight: "800", letterSpacing: 0.5 },
+	metaRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", marginTop: 8 },
+	plate: {
+		backgroundColor: "#FDE047", borderColor: "#1F2937", borderWidth: 1.5, borderRadius: 6,
+		paddingVertical: 3, paddingHorizontal: 8, marginRight: 8,
+	},
+	plateText: { color: "#111827", fontSize: 12, fontWeight: "800", letterSpacing: 0.8 },
+	pill: {
+		flexDirection: "row", alignItems: "center", backgroundColor: "#EEF2FF",
+		borderRadius: 999, paddingVertical: 4, paddingHorizontal: 9,
+	},
+	pillText: { color: PRIMARY, fontSize: 12, fontWeight: "700", marginLeft: 4 },
+	layoutRow: { flexDirection: "row", alignItems: "center", marginTop: 10 },
+	layoutText: { flexShrink: 1, marginLeft: 6, color: "#6B7280", fontSize: 13 },
+
+	emptyState: { alignItems: "center", paddingVertical: 60, paddingHorizontal: 30 },
+	emptyIcon: {
+		width: 80, height: 80, borderRadius: 40, backgroundColor: "#EEF2FF",
+		alignItems: "center", justifyContent: "center", marginBottom: 16,
+	},
+	emptyTitle: { fontSize: 18, fontWeight: "800", color: "#1E1B4B" },
+	emptySubtitle: { marginTop: 6, fontSize: 14, color: "#6B7280", textAlign: "center" },
+
+	// Form
+	formHeader: { flexDirection: "row", alignItems: "center", marginBottom: 4 },
+	formTitle: { fontSize: 22, fontWeight: "800", color: "#1E1B4B" },
+	formSubtitle: { fontSize: 13, color: "#6B7280", marginTop: 2 },
+	closeButton: {
+		width: 36, height: 36, borderRadius: 18, backgroundColor: "#FFFFFF",
+		alignItems: "center", justifyContent: "center", ...shadow,
+	},
+	sectionTitle: {
+		marginTop: 20, marginBottom: 8, marginLeft: 4, fontSize: 12, fontWeight: "800",
+		color: "#6B7280", textTransform: "uppercase", letterSpacing: 0.8,
+	},
+	panel: { backgroundColor: "#FFFFFF", borderRadius: 18, padding: 14, ...shadow },
+	typeGrid: {},
+	typeOption: {
+		flexDirection: "row", alignItems: "center", backgroundColor: "#FFFFFF", borderWidth: 1.5,
+		borderColor: "#E5E7EB", borderRadius: 16, padding: 12, marginBottom: 8,
+	},
+	typeIcon: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center", marginRight: 12 },
+	typeName: { fontSize: 15, fontWeight: "700", color: "#111827" },
+	typeDetails: { fontSize: 12, color: "#6B7280", marginTop: 1 },
+
+	field: { marginBottom: 12 },
+	fieldLabel: { fontSize: 13, fontWeight: "700", color: "#374151", marginBottom: 6 },
+	inputWrap: {
+		flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: "#E5E7EB",
+		backgroundColor: "#F9FAFB", borderRadius: 12, paddingHorizontal: 12,
+	},
+	inputWrapFocus: { borderColor: PRIMARY, backgroundColor: "#FFFFFF" },
+	inputWrapError: { borderColor: "#FCA5A5", backgroundColor: "#FEF2F2" },
+	input: { flex: 1, paddingVertical: 12, paddingHorizontal: 8, fontSize: 15, color: "#111827" },
+	errorText: { color: "#DC2626", fontSize: 12, marginTop: 4 },
+
+	layoutOption: {
+		flexDirection: "row", alignItems: "center", paddingVertical: 10,
+		borderBottomWidth: 1, borderBottomColor: "#F3F4F6",
+	},
+	layoutOptionTitle: { fontSize: 15, fontWeight: "700", color: "#111827" },
+	layoutOptionMeta: { fontSize: 12, color: "#6B7280", marginTop: 1 },
+	inlineEmpty: { flexDirection: "row", alignItems: "center" },
+	inlineEmptyText: { flex: 1, marginLeft: 8, color: "#6B7280", fontSize: 13 },
+
+	primaryButton: {
+		flexDirection: "row", alignItems: "center", justifyContent: "center",
+		backgroundColor: PRIMARY, paddingVertical: 14, borderRadius: 14, marginTop: 22,
+	},
+	primaryButtonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "700", marginLeft: 6 },
+	footnote: { textAlign: "center", color: "#9CA3AF", fontSize: 12, marginTop: 10 },
+
+	// Sheets
+	sheet: { borderTopLeftRadius: 22, borderTopRightRadius: 22, backgroundColor: "#FFFFFF" },
+	sheetHandle: { backgroundColor: "#D1D5DB", width: 40 },
+	sheetBody: { paddingHorizontal: 18, paddingTop: 4, paddingBottom: 18 },
+	sheetTitle: { fontSize: 18, fontWeight: "800", color: "#1E1B4B", textAlign: "center" },
+	sheetSubtitle: { fontSize: 13, color: "#6B7280", textAlign: "center", marginTop: 2, marginBottom: 6 },
+	actionRow: { flexDirection: "row", alignItems: "center", paddingVertical: 12 },
+	actionIcon: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center", marginRight: 12 },
+	actionText: { flex: 1, fontSize: 15, fontWeight: "700", color: "#111827" },
+	dangerIcon: {
+		width: 56, height: 56, borderRadius: 28, backgroundColor: "#FEE2E2",
+		alignItems: "center", justifyContent: "center", marginBottom: 12,
+	},
+	confirmText: { fontSize: 14, color: "#6B7280", textAlign: "center", marginTop: 6 },
+	buttonRow: { flexDirection: "row", alignSelf: "stretch", marginTop: 18 },
+	secondaryButton: {
+		alignItems: "center", paddingVertical: 12, borderRadius: 12,
+		borderWidth: 1, borderColor: "#E5E7EB", backgroundColor: "#FFFFFF",
+	},
+	secondaryButtonText: { color: "#374151", fontSize: 15, fontWeight: "700" },
+	dangerButton: { alignItems: "center", paddingVertical: 12, borderRadius: 12, backgroundColor: "#DC2626" },
+	dangerButtonText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
 });
+
+export default observer(VehicleList);

@@ -1,6 +1,8 @@
 import { Button, Card, Text,CheckBox,Select,SelectItem,IndexPath ,Layout, TabView, Tab} from "@ui-kitten/components";
 import React,{useRef,useState,useEffect} from "react";
-import { StyleSheet, View, TouchableOpacity, TextInput,ActivityIndicator,Dimensions} from "react-native";
+import { StyleSheet, View, TouchableOpacity, TextInput,ActivityIndicator,Dimensions, Text as RNText, Switch, Alert} from "react-native";
+import { Image } from "expo-image";
+import { getSeatLayoutCapacity } from "../../../app/seat-layout-capacity";
 import AppStore from "../../../store/AppStore";
 import { useFocusEffect } from '@react-navigation/native';
 import { observer, inject} from "mobx-react";
@@ -133,6 +135,9 @@ export default observer(React.forwardRef(({ navigation,addCallback, add },ref) =
 
 
 	const [photosErrorMessage, setPhotosErrorMessage] = React.useState<string>("");
+	const [submitting, setSubmitting] = React.useState(false);
+	// Layout ids whose photo failed to load; their cards show a bus icon.
+	const [failedPhotos, setFailedPhotos] = React.useState<string[]>([]);
 	
 	
 	const client = axios.create({
@@ -143,8 +148,8 @@ export default observer(React.forwardRef(({ navigation,addCallback, add },ref) =
 		
 		var inputValid =true;
 
-		if(title==""){
-			setTitleErrorMessage("Title is mandatory");	
+		if(!appStore.vehcleSeatLayout.title?.trim()){
+			setTitleErrorMessage("Enter a title for this layout");
 			inputValid =false;
 		}
 
@@ -154,7 +159,8 @@ export default observer(React.forwardRef(({ navigation,addCallback, add },ref) =
 	
 	const onCreatePress = async() => {
 		
-		isValidValues()
+		if(!isValidValues()) return;
+		setSubmitting(true);
 	
 		const config: AxiosRequestConfig = {
 			headers: {
@@ -176,6 +182,9 @@ export default observer(React.forwardRef(({ navigation,addCallback, add },ref) =
 			
 		} catch(err) {
 			console.log(err);
+			Alert.alert("Could not create layout", "Please check your connection and try again.");
+		} finally {
+			setSubmitting(false);
 		}
 	}
 
@@ -189,7 +198,7 @@ export default observer(React.forwardRef(({ navigation,addCallback, add },ref) =
 			};
 			try {	
 				const response: AxiosResponse = await client.get(`/vehicleSeatLayouts/getNonTransportServiceAll` , config);
-				setVehicleSeatLayouts(response.data);  
+				setVehicleSeatLayouts(Array.isArray(response.data) ? response.data : []);  
 			} catch(err) {
 				console.log(err);
 				
@@ -267,6 +276,7 @@ export default observer(React.forwardRef(({ navigation,addCallback, add },ref) =
 	};
 
 	const onEditPress = async() => {
+		setTitleErrorMessage("");
 		setEdit(true);
 		refRBSheetActions.current.close();
 	};
@@ -279,7 +289,8 @@ export default observer(React.forwardRef(({ navigation,addCallback, add },ref) =
 
 	const onUpdatePress = async() => {
 		
-		isValidValues()
+		if(!isValidValues()) return;
+		setSubmitting(true);
 	
 		const config: AxiosRequestConfig = {
 			headers: {
@@ -301,6 +312,9 @@ export default observer(React.forwardRef(({ navigation,addCallback, add },ref) =
 			
 		} catch(err) {
 			console.log(err);
+			Alert.alert("Could not save layout", "Please check your connection and try again.");
+		} finally {
+			setSubmitting(false);
 		}
 
 	}
@@ -333,8 +347,10 @@ export default observer(React.forwardRef(({ navigation,addCallback, add },ref) =
 			
 		} catch(err) {
 			console.log(err);
+			Alert.alert("Could not delete layout", "Please check your connection and try again.");
 		}
-		refRBSheetDeleteConfirm.current.close();
+		refRBSheetDeleteConfirm.current?.close();
+		refRBSheetActions.current?.close();
 	}
 
 	const onNoOfRowsSelect = (index): void => {
@@ -400,7 +416,12 @@ export default observer(React.forwardRef(({ navigation,addCallback, add },ref) =
 	// }, [appStore.routeBus?.rotationPlans[route.params.rotationPlan_index]?.busAssigns?.length]); 
 
 	if (loading) {
-		return <ActivityIndicator/>;
+		return (
+			<View style={styles.loadingBox}>
+				<ActivityIndicator size="large" color={PRIMARY} />
+				<RNText style={styles.loadingText}>Loading seat layouts…</RNText>
+			</View>
+		);
 	}
 
 	const onPhotosPress = (): void => {
@@ -413,543 +434,770 @@ export default observer(React.forwardRef(({ navigation,addCallback, add },ref) =
 	}
 
 	
+	const layout = appStore.vehcleSeatLayout;
+	const capacity = getSeatLayoutCapacity(layout);
+	const seatsLayoutKey = `${layout.noOfRows}-${layout.noOfColumnsLeft}-${layout.noOfColumnsRight}-${layout.noOfFoldableSeats}-${layout.doorSeatNumbers}-${layout.emptySeatNumbers}-${layout.hasFrontRowPassengerSeat}`;
+
+	const renderSeatsLayout = () => (
+		<SeatsLayout
+			key={seatsLayoutKey}
+			row={layout.noOfRows}
+			hasFrontRowPassengerSeat={layout.hasFrontRowPassengerSeat}
+			noOfFoldableSeats={layout.noOfFoldableSeats}
+			layout={{ columnOne: layout.noOfColumnsLeft, columnTwo: layout.noOfColumnsRight}}
+			selectedSeats={getSeatAllocations()}
+			numberTextStyle={{ fontSize: 12 }}
+			getBookedSeats={() => {}}/>
+	);
+
+	const renderSelectField = (label: string, children: React.ReactNode) => (
+		<View style={styles.gridItem}>
+			<RNText style={styles.fieldLabel}>{label}</RNText>
+			{children}
+		</View>
+	);
+
+	// One form for both adding and editing.
+	const renderForm = (mode: "add" | "edit") => (
+		<View style={styles.formCard}>
+			<View style={styles.formHeader}>
+				<View style={styles.formHeaderIcon}>
+					<MaterialIcons name={mode === "add" ? "add" : "edit"} size={18} color={PRIMARY} />
+				</View>
+				<RNText style={styles.formTitle}>{mode === "add" ? "New seat layout" : "Edit seat layout"}</RNText>
+				<TouchableOpacity
+					style={styles.closeButton}
+					onPress={mode === "add" ? onAddClosePress : onEditClosePress}
+					hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+					accessibilityRole="button"
+					accessibilityLabel="Close form">
+					<MaterialIcons name="close" size={18} color={PRIMARY} />
+				</TouchableOpacity>
+			</View>
+
+			{mode === "add" && (
+				<View style={styles.field}>
+					<RNText style={styles.fieldLabel}>Copy from an existing layout</RNText>
+					<VehicleLayoutSuggestions updateParentSelectedDoorSeatsIndexState={setSelectedDoorSeatsIndex} updateParentSelectedEmptySeatsIndexState={setSelectedEmptySeatsIndex}/>
+					<RNText style={styles.hintText}>Optional. Fills in the settings below.</RNText>
+				</View>
+			)}
+
+			<View style={styles.field}>
+				<RNText style={styles.fieldLabel}>Title <RNText style={styles.required}>*</RNText></RNText>
+				<View style={[styles.inputWrap, titleFocus && styles.inputWrapFocused, !!titleErrorMessage && styles.inputWrapError]}>
+					<MaterialIcons name="title" size={18} color={titleFocus ? PRIMARY : "#9CA3AF"} />
+					<TextInput
+						style={styles.input}
+						placeholder="e.g. Rosa/Fuso bus, 29 seats"
+						placeholderTextColor="#9CA3AF"
+						selectionColor={PRIMARY}
+						onFocus={() => setTitleFocus(true)}
+						onBlur={() => setTitleFocus(false)}
+						onChangeText={(text) => { layout.setTitle(text); if (titleErrorMessage) setTitleErrorMessage(""); }}
+						value={layout.title}
+						accessibilityLabel="Title"/>
+				</View>
+				{!!titleErrorMessage && <RNText style={styles.errorText}>{titleErrorMessage}</RNText>}
+			</View>
+
+			{mode === "edit" && (
+				<View style={styles.field}>
+					<RNText style={styles.fieldLabel}>Photos</RNText>
+					<VehiclePhotosAddCard navigation={navigation} errorMessageHandler={errorMessageHandler} update={false} vehicleSeatLayoutId={selectedVehicleSeatLayoutId} loadVehicleSeatLayouts={loadVehicleSeatLayouts} />
+					{!!photosErrorMessage && <RNText style={styles.errorText}>{photosErrorMessage}</RNText>}
+				</View>
+			)}
+
+			<RNText style={styles.groupTitle}>Seating</RNText>
+			<View style={styles.grid}>
+				{renderSelectField("Rows",
+					<Select
+						value={layout.noOfRows}
+						selectedIndex={noOfRowSelectedIndex}
+						onSelect={(index: IndexPath) => onNoOfRowsSelect(index)}>
+						{rows.map(renderOptionRows)}
+					</Select>)}
+				{renderSelectField("Foldable seats",
+					<Select
+						value={String(layout.noOfFoldableSeats)}
+						selectedIndex={noOfFoldableSeatsSelectedIndex}
+						onSelect={(index: IndexPath) => onNoOfFoldableSeatsSelect(index)}>
+						{foldableSeats.map(renderOptionFoldableSeats)}
+					</Select>)}
+				{renderSelectField("Seats left of aisle",
+					<Select
+						value={layout.noOfColumnsLeft}
+						selectedIndex={noOfColumnsLeftSelectedIndex}
+						onSelect={(index: IndexPath) => onNoOfColumnsLeftSelect(index)}>
+						{columns.map(renderOptionNoOfColumns)}
+					</Select>)}
+				{renderSelectField("Seats right of aisle",
+					<Select
+						value={layout.noOfColumnsRight}
+						selectedIndex={noOfColumnsRightSelectedIndex}
+						onSelect={(index: IndexPath) => onNoOfColumnsRightSelect(index)}>
+						{columns.map(renderOptionNoOfColumns)}
+					</Select>)}
+			</View>
+
+			<View style={styles.switchRow}>
+				<View style={{ flex: 1 }}>
+					<RNText style={styles.switchTitle}>Passenger seat next to driver</RNText>
+					<RNText style={styles.hintText}>Front row seat beside the driver</RNText>
+				</View>
+				<Switch
+					value={!!layout.hasFrontRowPassengerSeat}
+					onValueChange={layout.setHasFrontRowPassengerSeat}
+					trackColor={{ true: PRIMARY, false: "#E5E7EB" }}
+					accessibilityLabel="Passenger seat next to driver"/>
+			</View>
+
+			<RNText style={styles.groupTitle}>Unavailable seats</RNText>
+			<View style={styles.field}>
+				<RNText style={styles.fieldLabel}>Door seat numbers</RNText>
+				<Select
+					multiSelect={true}
+					placeholder="None"
+					value={doorSeatsDisplayValue}
+					selectedIndex={selectedDoorSeatsIndex}
+					onSelect={(index) => onDoorSeatsSelect(index)}>
+					{doorSeats.map((title, index) => (
+						<SelectItem key={index} title={title} />
+					))}
+				</Select>
+			</View>
+			<View style={styles.field}>
+				<RNText style={styles.fieldLabel}>Empty space seat numbers</RNText>
+				<Select
+					multiSelect={true}
+					placeholder="None"
+					value={emptySeatsDisplayValue}
+					selectedIndex={selectedEmptySeatsIndex}
+					onSelect={(index) => onEmptySpaceSelect(index)}>
+					{emptySeats.map((title, index) => (
+						<SelectItem key={index} title={title} />
+					))}
+				</Select>
+			</View>
+
+			<View style={styles.previewHeader}>
+				<RNText style={styles.groupTitle}>Preview</RNText>
+				<View style={styles.capacityPill}>
+					<MaterialIcons name="event-seat" size={13} color="#047857" />
+					<RNText style={styles.capacityPillText}>{capacity} bookable seats</RNText>
+				</View>
+			</View>
+			<View style={styles.previewBox}>
+				{renderSeatsLayout()}
+			</View>
+
+			<TouchableOpacity
+				style={[styles.primaryButton, submitting && { opacity: 0.6 }]}
+				onPress={mode === "add" ? onCreatePress : onUpdatePress}
+				disabled={submitting}
+				activeOpacity={0.85}
+				accessibilityRole="button">
+				{submitting ? (
+					<ActivityIndicator size="small" color="#FFFFFF" />
+				) : (
+					<>
+						<MaterialIcons name={mode === "add" ? "add" : "check"} size={20} color="#FFFFFF" />
+						<RNText style={styles.primaryButtonText}>{mode === "add" ? "Create Layout" : "Save Changes"}</RNText>
+					</>
+				)}
+			</TouchableOpacity>
+		</View>
+	);
+
+	const renderLayoutCard = (item: any, index: number) => {
+		const itemCapacity = getSeatLayoutCapacity(item);
+		const left = Number(item.noOfColumnsLeft) || 0;
+		const right = Number(item.noOfColumnsRight) || 0;
+		const rowCount = Number(item.noOfRows) || 0;
+		const foldable = Number(item.noOfFoldableSeats) || 0;
+		const doors: number[] = item.doorSeatNumbers || [];
+		const hasFront = String(item.hasFrontRowPassengerSeat).toLowerCase() === "true";
+		const photoUrl = "https://routes.lk:7007/vehicleSeatLayouts/" + item.id + "/photos";
+		const showPhoto = !!item.id && !failedPhotos.includes(item.id);
+		const selected = selectedVehicleSeatLayoutIndex === index;
+		return (
+			<TouchableOpacity
+				key={item.id || index}
+				style={[styles.card, selected && styles.cardSelected]}
+				onPress={() => onVehicleSeatLayoutViewPress(item, index)}
+				onLongPress={() => onVehicleSeatLayoutPress(item, index)}
+				delayLongPress={300}
+				activeOpacity={0.88}
+				accessibilityRole="button"
+				accessibilityLabel={`${item.title}, ${itemCapacity} seats. Tap to preview.`}>
+				<View style={styles.thumb}>
+					{showPhoto ? (
+						<Image
+							source={photoUrl}
+							style={styles.thumbImage}
+							contentFit="contain"
+							transition={150}
+							onError={() => setFailedPhotos(prev => prev.includes(item.id) ? prev : [...prev, item.id])}/>
+					) : (
+						<MaterialIcons name="directions-bus" size={30} color="#A5B4FC" />
+					)}
+				</View>
+				<View style={styles.cardBody}>
+					<RNText style={styles.cardTitle} numberOfLines={2}>{item.title || "Untitled layout"}</RNText>
+					<View style={styles.metaRow}>
+						<View style={styles.capacityPill}>
+							<MaterialIcons name="event-seat" size={12} color="#047857" />
+							<RNText style={styles.capacityPillText}>{itemCapacity} seats</RNText>
+						</View>
+						{rowCount > 0 && <RNText style={styles.metaText}>{left}+{right} · {rowCount} rows</RNText>}
+					</View>
+					{(hasFront || foldable > 0 || doors.length > 0) && (
+						<View style={styles.tagRow}>
+							{hasFront && <View style={styles.tag}><RNText style={styles.tagText}>Front seat</RNText></View>}
+							{foldable > 0 && <View style={styles.tag}><RNText style={styles.tagText}>{foldable} foldable</RNText></View>}
+							{doors.length > 0 && <View style={styles.tag}><RNText style={styles.tagText}>Door {doors.join(", ")}</RNText></View>}
+						</View>
+					)}
+				</View>
+				<TouchableOpacity
+					style={styles.moreButton}
+					onPress={() => onVehicleSeatLayoutPress(item, index)}
+					hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+					accessibilityRole="button"
+					accessibilityLabel={`More actions for ${item.title}`}>
+					<MaterialIcons name="more-vert" size={22} color="#6B7280" />
+				</TouchableOpacity>
+			</TouchableOpacity>
+		);
+	};
+
 	return (
 		
 		<GestureHandlerRootView style={styles.container}>
-		<ScrollView>
+		<ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
 
-			
-			
-			{add && (
-			<View>
-				 <View style={{  padding: 1, margin: 5 ,flexDirection: "row", justifyContent: "flex-end"}}>	
-					<AntDesign style={{top: 4}} name="close" size={18} color="#444" onPress={onAddClosePress} />
+			{add && !edit && renderForm("add")}
+			{edit && renderForm("edit")}
+
+			{!add && !edit && vehicleSeatLayouts?.length > 0 && (
+				<View style={styles.listHeader}>
+					<RNText style={styles.listHeaderText}>{vehicleSeatLayouts.length} {vehicleSeatLayouts.length === 1 ? "layout" : "layouts"}</RNText>
+					<RNText style={styles.listHeaderHint}>Tap to preview · ⋮ for actions</RNText>
 				</View>
-			
-			<View>
-
-			    
-
-				<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-					<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-						<Text style={{ padding: 5, paddingLeft: 10}}>Copy from</Text>
-						<View style={{ margin: 10}}>
-						<VehicleLayoutSuggestions updateParentSelectedDoorSeatsIndexState={setSelectedDoorSeatsIndex} updateParentSelectedEmptySeatsIndexState={setSelectedEmptySeatsIndex}/>
-					</View>
-					</View>
-				</View>
-				
-				
-				<View style={{ margin: 10}}>
-					<View style={styles.labelContainer}>
-						<Text style={styles.label}>Title</Text>
-					</View>
-					<View style={titleCustomStyle}>
-						<TextInput key="title" placeholder="Rosa/Fuso Bus with 29 seats" onChangeText={appStore.vehcleSeatLayout.setTitle} value={appStore.vehcleSeatLayout.title} />
-					</View>
-				</View>
-
-				<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-					<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-						<Text style={{ padding: 5, paddingLeft: 10}}>No Of Row</Text>
-						<View style={{ margin: 10}}>
-						<Select
-							placeholder='Default'
-							value={appStore.vehcleSeatLayout.noOfRows}
-							selectedIndex={noOfRowSelectedIndex}
-							onSelect={(index: IndexPath) => onNoOfRowsSelect(index)}>
-							{rows.map(renderOptionRows)}
-						</Select>
-					</View>
-					</View>
-				</View>
-
-				<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-					<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-						<Text style={{ padding: 5, paddingLeft: 10}}>No of Columns Left</Text>
-						<View style={{ margin: 10}}>
-						<Select
-							placeholder='Default'
-							value={appStore.vehcleSeatLayout.noOfColumnsLeft}
-							selectedIndex={noOfRowSelectedIndex}
-							onSelect={(index: IndexPath) => onNoOfColumnsLeftSelect(index)}>
-							{columns.map(renderOptionNoOfColumns)}
-						</Select>
-					</View>
-					</View>
-				</View>
-
-
-				<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-					<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-						<Text style={{ padding: 5, paddingLeft: 10}}>No of Columns Right</Text>
-						<View style={{ margin: 10}}>
-						<Select
-							placeholder='Default'
-							value={appStore.vehcleSeatLayout.noOfColumnsRight}
-							selectedIndex={noOfColumnsRightSelectedIndex}
-							onSelect={(index: IndexPath) => onNoOfColumnsRightSelect(index)}>
-							{columns.map(renderOptionNoOfColumns)}
-						</Select>
-					</View>
-					</View>
-				</View>
-
-				<View style={{ margin: 10, borderRadius:10, borderWidth: 0, borderColor: "#eee"}}>	
-					<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-						<View style={{ margin: 10}}>
-						<CheckBox style={{ margin: 2}}  checked={appStore.vehcleSeatLayout.hasFrontRowPassengerSeat} onChange={appStore.vehcleSeatLayout.setHasFrontRowPassengerSeat} >Passenger seat next to driver available</CheckBox>
-					</View>
-					</View>
-				</View>
-
-				<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-					<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-						<Text style={{ padding: 5, paddingLeft: 10}}>No of Foldable Seats</Text>
-						<View style={{ margin: 10}}>
-						<Select
-							placeholder="Default"
-							value={String(appStore.vehcleSeatLayout.noOfFoldableSeats)}
-							selectedIndex={noOfFoldableSeatsSelectedIndex}
-							onSelect={(index: IndexPath) => onNoOfFoldableSeatsSelect(index)}
-							>
-							{foldableSeats.map(renderOptionFoldableSeats)}
-							</Select>
-					</View>
-					</View>
-				</View>
-
-				<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-					<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-						<Text style={{ padding: 5, paddingLeft: 10}}>Door Seats Numbers</Text>
-						<View style={{ margin: 10}}>
-						<Select
-							multiSelect={true}
-							placeholder='Select options...'
-							value={doorSeatsDisplayValue}
-							selectedIndex={selectedDoorSeatsIndex}
-							// Typings allow IndexPath | IndexPath[] here
-							// onSelect={(index) => setSelectedDoorSeatsIndex(index as IndexPath[])}
-							onSelect={(index) => onDoorSeatsSelect(index)}
-						>
-							{doorSeats.map((title, index) => (
-							<SelectItem key={index} title={title} />
-							))}
-						</Select>
-						
-					</View>
-					</View>
-				</View>
-
-				<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-					<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-						<Text style={{ padding: 5, paddingLeft: 10}}>Empty Seats Numbers</Text>
-						<View style={{ margin: 10}}>
-						<Select
-							multiSelect={true}
-							placeholder='Select options...'
-							value={emptySeatsDisplayValue}
-							selectedIndex={selectedEmptySeatsIndex}
-							onSelect={(index) => onEmptySpaceSelect(index)}
-							// Typings allow IndexPath | IndexPath[] here
-							//onSelect={(index) => setSelectedEmptySeatsIndex(index as IndexPath[])}
-						>
-							{emptySeats.map((title, index) => (
-							<SelectItem key={index} title={title} />
-							))}
-						</Select>
-						
-					</View>
-					</View>
-				</View>
-				
-					
-			</View>
-		
-
-			<View style={{flexDirection: "row", justifyContent: "space-between"}}>
-				<Button size="giant" style={{ flex: 3 , margin: 5, borderRadius:50, margin: 10}} onPress={()=>onCreatePress()}>Create</Button>
-			</View>
-
-			 <SeatsLayout
-							key={`${appStore.vehcleSeatLayout.noOfRows}-${appStore.vehcleSeatLayout.noOfColumnsLeft}-${appStore.vehcleSeatLayout.noOfColumnsRight}-${appStore.vehcleSeatLayout.noOfFoldableSeats}-${appStore.vehcleSeatLayout.doorSeatNumbers}-${appStore.vehcleSeatLayout.emptySeatNumbers}-${appStore.vehcleSeatLayout.hasFrontRowPassengerSeat}`}
-							row={appStore.vehcleSeatLayout.noOfRows}
-							hasFrontRowPassengerSeat={appStore.vehcleSeatLayout.hasFrontRowPassengerSeat}
-							noOfFoldableSeats={appStore.vehcleSeatLayout.noOfFoldableSeats}
-							layout={{ columnOne: appStore.vehcleSeatLayout.noOfColumnsLeft, columnTwo: appStore.vehcleSeatLayout.noOfColumnsRight}}
-							selectedSeats={getSeatAllocations()}
-							numberTextStyle={{ fontSize: 12 }}	
-							getBookedSeats={(seats) => {
-							  console.log('getBookedSeats :: ', seats);
-							}}/>
-
-			</View>
-
 			)}
 
-			
+			{vehicleSeatLayouts?.map(renderLayoutCard)}
 
-			{edit && (
-			<View>
-				<View style={{  padding: 1, margin: 5 ,flexDirection: "row", justifyContent: "flex-end"}}>	
-					<AntDesign style={{top: 4}} name="close" size={18} color="#444" onPress={onEditClosePress} />
+			{!add && !edit && (!vehicleSeatLayouts || vehicleSeatLayouts.length === 0) && (
+				<View style={styles.emptyState}>
+					<View style={styles.emptyIcon}>
+						<MaterialIcons name="event-seat" size={40} color={PRIMARY} />
+					</View>
+					<RNText style={styles.emptyTitle}>No seat layouts yet</RNText>
+					<RNText style={styles.emptySubtitle}>Tap the + button above to create your first layout.</RNText>
 				</View>
-			
-			<View>
-				
-				
-				<View style={{ margin: 10}}>
-					<View style={styles.labelContainer}>
-						<Text style={styles.label}>Title</Text>
-					</View>
-					<View style={titleCustomStyle}>
-						<TextInput key="title" placeholder="Rosa/Fuso Bus with 29 seats" onChangeText={appStore.vehcleSeatLayout.setTitle} value={appStore.vehcleSeatLayout.title} />
-					</View>
-				</View>
-
-				<Card style={{ margin: 10, borderRadius:10}} onPress={onPhotosPress}>	
-					<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-						<Text>Photos</Text>
-						<VehiclePhotosAddCard navigation={navigation} errorMessageHandler={errorMessageHandler} update={false} vehicleSeatLayoutId={selectedVehicleSeatLayoutId} loadVehicleSeatLayouts={loadVehicleSeatLayouts} />
-					</View>
-					{photosErrorMessage!="" && (
-							<Text style={styles.errorLabel}>{photosErrorMessage}</Text>	
-					)}
-				</Card>
-
-
-				<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-					<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-						<Text style={{ padding: 5, paddingLeft: 10}}>No Of Row</Text>
-						<View style={{ margin: 10}}>
-						<Select
-							placeholder='Default'
-							value={appStore.vehcleSeatLayout.noOfRows}
-							selectedIndex={noOfRowSelectedIndex}
-							onSelect={(index: IndexPath) => onNoOfRowsSelect(index)}>
-							{rows.map(renderOptionRows)}
-						</Select>
-					</View>
-					</View>
-				</View>
-
-
-				<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-					<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-						<Text style={{ padding: 5, paddingLeft: 10}}>No of Columns Left</Text>
-						<View style={{ margin: 10}}>
-						<Select
-							placeholder='Default'
-							value={appStore.vehcleSeatLayout.noOfColumnsLeft}
-							selectedIndex={noOfRowSelectedIndex}
-							onSelect={(index: IndexPath) => onNoOfColumnsLeftSelect(index)}>
-							{columns.map(renderOptionNoOfColumns)}
-						</Select>
-					</View>
-					</View>
-				</View>
-
-
-				<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-					<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-						<Text style={{ padding: 5, paddingLeft: 10}}>No of Columns Right</Text>
-						<View style={{ margin: 10}}>
-						<Select
-							placeholder='Default'
-							value={appStore.vehcleSeatLayout.noOfColumnsRight}
-							selectedIndex={noOfColumnsRightSelectedIndex}
-							onSelect={(index: IndexPath) => onNoOfColumnsRightSelect(index)}>
-							{columns.map(renderOptionNoOfColumns)}
-						</Select>
-					</View>
-					</View>
-				</View>
-
-				<View style={{ margin: 10, borderRadius:10, borderWidth: 0, borderColor: "#eee"}}>	
-					<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-						<View style={{ margin: 10}}>
-						<CheckBox style={{ margin: 2}}  checked={appStore.vehcleSeatLayout.hasFrontRowPassengerSeat} onChange={appStore.vehcleSeatLayout.setHasFrontRowPassengerSeat} >Passenger seat next to driver available</CheckBox>
-					</View>
-					</View>
-				</View>
-
-
-				<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-					<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-						<Text style={{ padding: 5, paddingLeft: 10}}>No of Foldable Seats</Text>
-						<View style={{ margin: 10}}>
-						<Select
-							placeholder="Default"
-							value={String(appStore.vehcleSeatLayout.noOfFoldableSeats)}
-							selectedIndex={noOfFoldableSeatsSelectedIndex}
-							onSelect={(index: IndexPath) => onNoOfFoldableSeatsSelect(index)}
-							>
-							{foldableSeats.map(renderOptionFoldableSeats)}
-							</Select>
-					</View>
-					</View>
-				</View>
-
-				<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-					<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-						<Text style={{ padding: 5, paddingLeft: 10}}>Door Seats Numbers</Text>
-						<View style={{ margin: 10}}>
-						<Select
-							multiSelect={true}
-							placeholder='Select options...'
-							value={doorSeatsDisplayValue}
-							selectedIndex={selectedDoorSeatsIndex}
-							// Typings allow IndexPath | IndexPath[] here
-							// onSelect={(index) => setSelectedDoorSeatsIndex(index as IndexPath[])}
-							onSelect={(index) => onDoorSeatsSelect(index)}
-						>
-							{doorSeats.map((title, index) => (
-							<SelectItem key={index} title={title} />
-							))}
-						</Select>
-						
-					</View>
-					</View>
-				</View>
-
-				<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-					<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-						<Text style={{ padding: 5, paddingLeft: 10}}>Empty Seats Numbers</Text>
-						<View style={{ margin: 10}}>
-						<Select
-							multiSelect={true}
-							placeholder='Select options...'
-							value={emptySeatsDisplayValue}
-							selectedIndex={selectedEmptySeatsIndex}
-							onSelect={(index) => onEmptySpaceSelect(index)}
-							// Typings allow IndexPath | IndexPath[] here
-							//onSelect={(index) => setSelectedEmptySeatsIndex(index as IndexPath[])}
-						>
-							{emptySeats.map((title, index) => (
-							<SelectItem key={index} title={title} />
-							))}
-						</Select>
-						
-					</View>
-					</View>
-				</View>
-				
-					
-			</View>
-		
-
-			<View style={{flexDirection: "row", justifyContent: "space-between"}}>
-					<Button size="giant" style={{ flex: 3 , margin: 5, borderRadius:50, margin: 10}} onPress={()=>onUpdatePress()}>Edit</Button>
-				</View>
-
-			 <SeatsLayout
-							key={`${appStore.vehcleSeatLayout.noOfRows}-${appStore.vehcleSeatLayout.noOfColumnsLeft}-${appStore.vehcleSeatLayout.noOfColumnsRight}-${appStore.vehcleSeatLayout.noOfFoldableSeats}-${appStore.vehcleSeatLayout.doorSeatNumbers}-${appStore.vehcleSeatLayout.emptySeatNumbers}-${appStore.vehcleSeatLayout.hasFrontRowPassengerSeat}`}
-							row={appStore.vehcleSeatLayout.noOfRows}
-							hasFrontRowPassengerSeat={appStore.vehcleSeatLayout.hasFrontRowPassengerSeat}
-							noOfFoldableSeats={appStore.vehcleSeatLayout.noOfFoldableSeats}
-							layout={{ columnOne: appStore.vehcleSeatLayout.noOfColumnsLeft, columnTwo: appStore.vehcleSeatLayout.noOfColumnsRight}}
-							selectedSeats={getSeatAllocations()}
-							numberTextStyle={{ fontSize: 12 }}
-							
-							getBookedSeats={(seats) => {
-							  console.log('getBookedSeats :: ', seats);
-							}}/>
-
-			</View>
-
 			)}
 
-			
-			<View> 	
-						{vehicleSeatLayouts?.map((vehcleSeatLayout,index) => (
-							
-							
-							<Card key={index} 
-								onPress={()=>onVehicleSeatLayoutViewPress(vehcleSeatLayout,index)}
-								onLongPress={()=>onVehicleSeatLayoutPress(vehcleSeatLayout,index)}
-								delayLongPress={300}
-								style={[
-								selectedVehicleSeatLayoutIndex != index? styles.item : styles.itemSelected
-								]}>
-									<View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-										<Text>{vehcleSeatLayout.title}</Text>	
-									</View>	
-							</Card>
-						
-							
-						
-						))}
-
-			</View>
-
-			<RBSheet ref={refRBSheetActions} draggable dragOnContent height={200}>
-					<View style={styles.listContainer}>
-						<View>
-								<TouchableOpacity
-								key="photo-camera"
-								style={styles.listButton}
-								onPress={() => onEditPress()}>
-									<AntDesign name="edit" size={24} color="black" style={styles.listIconEdit}/>
-								
-								<Text style={styles.listLabel}>Update</Text>
-							</TouchableOpacity>
-							<TouchableOpacity
-								key="upload"
-								style={styles.listButton}
-								onPress={() => onDeletePress()}>
-								<MaterialIcons name="delete" size={24} color="red" style={styles.listIconDelete} />
-								<Text style={styles.listLabel}>Delete</Text>
-							</TouchableOpacity>
-							</View>
+			<RBSheet ref={refRBSheetActions} draggable dragOnContent height={230} customStyles={{ container: styles.sheet }}>
+				<View style={styles.sheetBody}>
+					<RNText style={styles.sheetTitle} numberOfLines={1}>{layout.title || "Seat layout"}</RNText>
+					<TouchableOpacity style={styles.sheetRow} onPress={() => onEditPress()} activeOpacity={0.8} accessibilityRole="button">
+						<View style={[styles.sheetIcon, { backgroundColor: "#EEF2FF" }]}>
+							<MaterialIcons name="edit" size={18} color={PRIMARY} />
 						</View>
-					<RBSheet draggable dragOnContent key="busTimetableDeleteConfirmActions" ref={refRBSheetDeleteConfirm} height={200}>
-						<View>
-							<Text style={{ fontSize: 15, padding: 15}} >Are you sure, you want to delete Timetable and content ?</Text>
-							<View style={{flex: 1,flexDirection: "row", justifyContent: "space-between"}}>
-								<Button size="giant" style={{ flex: 3 , margin: 5, backgroundColor: "#D69200" , borderRadius:50, margin: 10, borderColor: "#D69200" }} onPress={()=>onDeleteConfirmCancelPress()} >No</Button>
-								<Button size="giant" style={{ flex: 3 , margin: 5, backgroundColor: "#B12048", borderRadius:50, margin: 10, borderColor: "#B12048"}} onPress={()=>onDeleteConfirmPress()}>Delete</Button>
-							</View>
+						<RNText style={styles.sheetRowText}>Edit layout</RNText>
+						<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+					</TouchableOpacity>
+					<TouchableOpacity style={styles.sheetRow} onPress={() => onDeletePress()} activeOpacity={0.8} accessibilityRole="button">
+						<View style={[styles.sheetIcon, { backgroundColor: "#FEF2F2" }]}>
+							<MaterialIcons name="delete-outline" size={18} color="#DC2626" />
 						</View>
-					</RBSheet>
-					
-
+						<RNText style={[styles.sheetRowText, { color: "#DC2626" }]}>Delete layout</RNText>
+						<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+					</TouchableOpacity>
+				</View>
+				<RBSheet draggable dragOnContent key="seatLayoutDeleteConfirm" ref={refRBSheetDeleteConfirm} height={290} customStyles={{ container: styles.sheet }}>
+					<View style={styles.sheetBody}>
+						<View style={styles.confirmIcon}>
+							<MaterialIcons name="warning-amber" size={28} color="#DC2626" />
+						</View>
+						<RNText style={styles.confirmTitle}>Delete {layout.title || "this layout"}?</RNText>
+						<RNText style={styles.confirmText}>This seat layout will be removed permanently. This can't be undone.</RNText>
+						<View style={styles.confirmActions}>
+							<TouchableOpacity style={styles.confirmCancel} onPress={() => onDeleteConfirmCancelPress()} activeOpacity={0.8} accessibilityRole="button">
+								<RNText style={styles.confirmCancelText}>Cancel</RNText>
+							</TouchableOpacity>
+							<TouchableOpacity style={styles.confirmDelete} onPress={() => onDeleteConfirmPress()} activeOpacity={0.85} accessibilityRole="button">
+								<MaterialIcons name="delete-outline" size={18} color="#FFFFFF" />
+								<RNText style={styles.confirmDeleteText}>Delete</RNText>
+							</TouchableOpacity>
+						</View>
+					</View>
+				</RBSheet>
 			</RBSheet>
 			</ScrollView>
 
 			{enableStoppingBottom && (
-			
 			<BottomSheet
 					ref={bottomSheetViewSeatLayoutRef}
 					enablePanDownToClose={true}
-					//index={-1}
 					maxDynamicContentSize={height*0.8}
-					handleIndicatorStyle={{ backgroundColor: "#142169"}}>
+					onClose={() => setEnableStoppingBottom(false)}
+					backgroundStyle={styles.previewSheet}
+					handleIndicatorStyle={{ backgroundColor: "#C7D2FE", width: 44 }}>
 					<BottomSheetScrollView
 					  contentContainerStyle={styles.contentContainerStyle}
 					  enableFooterMarginAdjustment={true}>
-					 	<SeatsLayout
-							key={`${appStore.vehcleSeatLayout.noOfRows}-${appStore.vehcleSeatLayout.noOfColumnsLeft}-${appStore.vehcleSeatLayout.noOfColumnsRight}-${appStore.vehcleSeatLayout.noOfFoldableSeats}-${appStore.vehcleSeatLayout.doorSeatNumbers}-${appStore.vehcleSeatLayout.emptySeatNumbers}-${appStore.vehcleSeatLayout.hasFrontRowPassengerSeat}`}
-							row={appStore.vehcleSeatLayout.noOfRows}
-							hasFrontRowPassengerSeat={appStore.vehcleSeatLayout.hasFrontRowPassengerSeat}
-							noOfFoldableSeats={appStore.vehcleSeatLayout.noOfFoldableSeats}
-							layout={{ columnOne: appStore.vehcleSeatLayout.noOfColumnsLeft, columnTwo: appStore.vehcleSeatLayout.noOfColumnsRight}}
-							selectedSeats={getSeatAllocations()}
-							numberTextStyle={{ fontSize: 12 }}
-							
-							getBookedSeats={(seats) => {
-							  console.log('getBookedSeats :: ', seats);
-							}}/>
+						<RNText style={styles.previewSheetTitle} numberOfLines={2}>{layout.title}</RNText>
+						<View style={styles.previewSheetMeta}>
+							<View style={styles.capacityPill}>
+								<MaterialIcons name="event-seat" size={13} color="#047857" />
+								<RNText style={styles.capacityPillText}>{capacity} bookable seats</RNText>
+							</View>
+							<RNText style={styles.metaText}>{layout.noOfColumnsLeft}+{layout.noOfColumnsRight} · {layout.noOfRows} rows</RNText>
+						</View>
+						{renderSeatsLayout()}
 					</BottomSheetScrollView>
 				  </BottomSheet>
-				
 			)}
 			
-			
 		</GestureHandlerRootView>
-		
-		
-		
 	);
 }));
 
+const PRIMARY = "#4F46E5";
+
 const styles = StyleSheet.create({
-	listContent: {
-		paddingHorizontal: 32,
-		paddingVertical: 8,
-	},
-	listContainer: {
+	container: {
 		flex: 1,
-		padding: 25,
+		backgroundColor: "#F5F7FF",
 	},
-	button: {
-		marginVertical: 8,
+	content: {
+		padding: 14,
+		paddingBottom: 32,
 	},
-	listButton: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		paddingVertical: 10,
+	loadingBox: {
+		flex: 1,
+		alignItems: "center",
+		justifyContent: "center",
+		backgroundColor: "#F5F7FF",
 	},
-		listLabel: {
-		fontSize: 16,
+	loadingText: {
+		marginTop: 10,
+		color: "#6B7280",
+		fontSize: 14,
 	},
 	contentContainerStyle: {
-		paddingTop: 12,
-		paddingHorizontal: 24,
-		zIndex: 100,
-		overflow: 'hidden',
-	},
-	errorLabel: {
-		color: "#8B0000", 
-		fontSize:12,
-		padding: 10
-	},
-	captionText: {
-		fontFamily: 'opensans-regular',
-		color: '#333',
-		flex: 1 
-	},
-	label: {
-		color:"#142169"
-	},
-	labelContainer: {
-        backgroundColor: "white", // Same color as background
-        alignSelf: "flex-start", // Have View be same width as Text inside
-        paddingHorizontal: 3, // Amount of spacing between border and first/last letter
-        marginStart: 10, // How far right do you want the label to start
-        zIndex: 1, // Label must overlap border
-        elevation: 1, // Needed for android
-        shadowColor: "white", // Same as background color because elevation: 1 creates a shadow that we don't want
-        position: "absolute", // Needed to be able to precisely overlap label with border
-        top: -12, // Vertical position of label. Eyeball it to see where label intersects border.
-    },
-    inputContainer: {
-		flex: 1,
-		flexDirection: "row", 
-		justifyContent: "space-between",
-		borderColor: "#ddd",
-        borderWidth: 1, // Create border
-        borderRadius: 8, // Not needed. Just make it look nicer.
-        padding: 8, // Also used to make it look nicer
-        zIndex: 0, // Ensure border has z-index of 0
-    },
-	inputContainerFocus: {
-		flex: 1,
-		flexDirection: "row", 
-		justifyContent: "space-between",
-		borderColor: "#142169",
-        borderWidth: 1, // Create border
-        borderRadius: 8, // Not needed. Just make it look nicer.
-        padding: 8, // Also used to make it look nicer
-        zIndex: 0, // Ensure border has z-index of 0
-    },
-	item: {
-		marginVertical: 8,
-		marginHorizontal: 10
-	},
-	itemHeader: {
-		fontWeight: "500",
-		fontSize: 18
-	},
-	listIconDelete: {
-		fontSize: 26,
-		color: '#710e07',
-		width: 60,
-	},
-	listIconEdit: {
-		fontSize: 26,
-		color: '#6a5703',
-		width: 60,
+		paddingTop: 4,
+		paddingHorizontal: 20,
+		paddingBottom: 32,
 	},
 
-	itemSelected: {
-		marginVertical: 8,
-		marginHorizontal: 10,
-		borderWidth: 1,
-		borderColor: "#aaa"
+	// List
+	listHeader: {
+		flexDirection: "row",
+		alignItems: "baseline",
+		justifyContent: "space-between",
+		marginBottom: 2,
+		marginHorizontal: 4,
 	},
-	itemContentIcon: {
-		fontSize: 20,
-		color: '#666',
-	}
-	
+	listHeaderText: {
+		fontSize: 12,
+		fontWeight: "800",
+		color: "#6B7280",
+		textTransform: "uppercase",
+		letterSpacing: 0.6,
+	},
+	listHeaderHint: {
+		fontSize: 12,
+		color: "#9CA3AF",
+	},
+	card: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#FFFFFF",
+		borderRadius: 18,
+		borderWidth: 1,
+		borderColor: "transparent",
+		padding: 12,
+		marginTop: 10,
+		shadowColor: "#312E81",
+		shadowOffset: { width: 0, height: 4 },
+		shadowOpacity: 0.08,
+		shadowRadius: 10,
+		elevation: 3,
+	},
+	cardSelected: {
+		borderColor: "#C7D2FE",
+		backgroundColor: "#FAFBFF",
+	},
+	thumb: {
+		width: 72,
+		height: 72,
+		borderRadius: 14,
+		backgroundColor: "#F5F7FF",
+		borderWidth: 1,
+		borderColor: "#E0E7FF",
+		alignItems: "center",
+		justifyContent: "center",
+		overflow: "hidden",
+		marginRight: 12,
+	},
+	thumbImage: {
+		width: 66,
+		height: 66,
+	},
+	cardBody: {
+		flex: 1,
+	},
+	cardTitle: {
+		fontSize: 15,
+		fontWeight: "800",
+		color: "#111827",
+	},
+	metaRow: {
+		flexDirection: "row",
+		alignItems: "center",
+		marginTop: 6,
+	},
+	metaText: {
+		fontSize: 12,
+		color: "#6B7280",
+		marginLeft: 8,
+	},
+	capacityPill: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#ECFDF5",
+		borderColor: "#A7F3D0",
+		borderWidth: 1,
+		borderRadius: 10,
+		paddingHorizontal: 7,
+		paddingVertical: 2,
+	},
+	capacityPillText: {
+		marginLeft: 3,
+		fontSize: 11,
+		fontWeight: "800",
+		color: "#047857",
+	},
+	tagRow: {
+		flexDirection: "row",
+		flexWrap: "wrap",
+		marginTop: 6,
+	},
+	tag: {
+		backgroundColor: "#F3F4F6",
+		borderRadius: 8,
+		paddingHorizontal: 7,
+		paddingVertical: 2,
+		marginRight: 5,
+		marginBottom: 3,
+	},
+	tagText: {
+		fontSize: 11,
+		fontWeight: "600",
+		color: "#4B5563",
+	},
+	moreButton: {
+		width: 36,
+		height: 36,
+		borderRadius: 18,
+		alignItems: "center",
+		justifyContent: "center",
+	},
+
+	// Form
+	formCard: {
+		backgroundColor: "#FFFFFF",
+		borderRadius: 20,
+		padding: 16,
+		marginBottom: 16,
+		shadowColor: "#312E81",
+		shadowOffset: { width: 0, height: 6 },
+		shadowOpacity: 0.1,
+		shadowRadius: 14,
+		elevation: 5,
+	},
+	formHeader: {
+		flexDirection: "row",
+		alignItems: "center",
+		marginBottom: 6,
+	},
+	formHeaderIcon: {
+		width: 32,
+		height: 32,
+		borderRadius: 10,
+		backgroundColor: "#EEF2FF",
+		alignItems: "center",
+		justifyContent: "center",
+		marginRight: 10,
+	},
+	formTitle: {
+		flex: 1,
+		fontSize: 17,
+		fontWeight: "800",
+		color: "#1E1B4B",
+	},
+	closeButton: {
+		width: 30,
+		height: 30,
+		borderRadius: 15,
+		backgroundColor: "#EEF2FF",
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	groupTitle: {
+		fontSize: 12,
+		fontWeight: "800",
+		color: "#6B7280",
+		textTransform: "uppercase",
+		letterSpacing: 0.6,
+		marginTop: 16,
+		marginBottom: 4,
+	},
+	field: {
+		marginTop: 10,
+	},
+	fieldLabel: {
+		fontSize: 13,
+		fontWeight: "700",
+		color: "#374151",
+		marginBottom: 6,
+	},
+	required: {
+		color: "#DC2626",
+	},
+	hintText: {
+		fontSize: 12,
+		color: "#9CA3AF",
+		marginTop: 3,
+	},
+	errorText: {
+		fontSize: 12,
+		fontWeight: "600",
+		color: "#B91C1C",
+		marginTop: 4,
+	},
+	inputWrap: {
+		flexDirection: "row",
+		alignItems: "center",
+		borderWidth: 1,
+		borderColor: "#E5E7EB",
+		borderRadius: 12,
+		backgroundColor: "#F9FAFB",
+		paddingHorizontal: 12,
+		minHeight: 48,
+	},
+	inputWrapFocused: {
+		borderColor: PRIMARY,
+		backgroundColor: "#FFFFFF",
+	},
+	inputWrapError: {
+		borderColor: "#FCA5A5",
+		backgroundColor: "#FEF2F2",
+	},
+	input: {
+		flex: 1,
+		fontSize: 16,
+		color: "#111827",
+		marginLeft: 8,
+		paddingVertical: 10,
+	},
+	grid: {
+		flexDirection: "row",
+		flexWrap: "wrap",
+		marginHorizontal: -5,
+	},
+	gridItem: {
+		width: "50%",
+		paddingHorizontal: 5,
+		marginTop: 10,
+	},
+	switchRow: {
+		flexDirection: "row",
+		alignItems: "center",
+		marginTop: 14,
+		padding: 12,
+		borderRadius: 12,
+		backgroundColor: "#F8FAFF",
+	},
+	switchTitle: {
+		fontSize: 14,
+		fontWeight: "700",
+		color: "#1F2937",
+	},
+	previewHeader: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "space-between",
+		marginTop: 6,
+	},
+	previewBox: {
+		marginTop: 8,
+		borderRadius: 14,
+		borderWidth: 1,
+		borderColor: "#EEF2FF",
+		backgroundColor: "#FAFBFF",
+		paddingVertical: 8,
+	},
+	primaryButton: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+		minHeight: 50,
+		borderRadius: 14,
+		backgroundColor: PRIMARY,
+		marginTop: 16,
+	},
+	primaryButtonText: {
+		color: "#FFFFFF",
+		fontSize: 16,
+		fontWeight: "700",
+		marginLeft: 8,
+	},
+
+	// Empty
+	emptyState: {
+		alignItems: "center",
+		paddingVertical: 50,
+		paddingHorizontal: 30,
+	},
+	emptyIcon: {
+		width: 80,
+		height: 80,
+		borderRadius: 40,
+		backgroundColor: "#EEF2FF",
+		alignItems: "center",
+		justifyContent: "center",
+		marginBottom: 16,
+	},
+	emptyTitle: {
+		fontSize: 18,
+		fontWeight: "800",
+		color: "#1E1B4B",
+	},
+	emptySubtitle: {
+		marginTop: 6,
+		fontSize: 14,
+		color: "#6B7280",
+		textAlign: "center",
+	},
+
+	// Preview bottom sheet
+	previewSheet: {
+		borderTopLeftRadius: 22,
+		borderTopRightRadius: 22,
+	},
+	previewSheetTitle: {
+		fontSize: 18,
+		fontWeight: "800",
+		color: "#111827",
+		textAlign: "center",
+	},
+	previewSheetMeta: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+		marginTop: 8,
+		marginBottom: 6,
+	},
+
+	// Action sheets
+	sheet: {
+		borderTopLeftRadius: 20,
+		borderTopRightRadius: 20,
+	},
+	sheetBody: {
+		paddingHorizontal: 18,
+		paddingTop: 4,
+	},
+	sheetTitle: {
+		fontSize: 17,
+		fontWeight: "800",
+		color: "#1E1B4B",
+		textAlign: "center",
+		marginBottom: 12,
+	},
+	sheetRow: {
+		flexDirection: "row",
+		alignItems: "center",
+		paddingVertical: 12,
+		paddingHorizontal: 12,
+		borderRadius: 14,
+		borderWidth: 1,
+		borderColor: "#EEF0F5",
+		marginBottom: 10,
+	},
+	sheetIcon: {
+		width: 34,
+		height: 34,
+		borderRadius: 10,
+		alignItems: "center",
+		justifyContent: "center",
+		marginRight: 12,
+	},
+	sheetRowText: {
+		flex: 1,
+		fontSize: 15,
+		fontWeight: "700",
+		color: "#1F2937",
+	},
+	confirmIcon: {
+		alignSelf: "center",
+		width: 52,
+		height: 52,
+		borderRadius: 26,
+		backgroundColor: "#FEF2F2",
+		alignItems: "center",
+		justifyContent: "center",
+		marginBottom: 10,
+	},
+	confirmTitle: {
+		fontSize: 18,
+		fontWeight: "800",
+		color: "#111827",
+		textAlign: "center",
+	},
+	confirmText: {
+		fontSize: 14,
+		color: "#6B7280",
+		textAlign: "center",
+		marginTop: 6,
+	},
+	confirmActions: {
+		flexDirection: "row",
+		marginTop: 20,
+	},
+	confirmCancel: {
+		flex: 1,
+		minHeight: 48,
+		borderRadius: 14,
+		borderWidth: 1,
+		borderColor: "#E5E7EB",
+		alignItems: "center",
+		justifyContent: "center",
+		marginRight: 10,
+	},
+	confirmCancelText: {
+		fontSize: 15,
+		fontWeight: "700",
+		color: "#374151",
+	},
+	confirmDelete: {
+		flex: 1,
+		minHeight: 48,
+		borderRadius: 14,
+		backgroundColor: "#DC2626",
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	confirmDeleteText: {
+		fontSize: 15,
+		fontWeight: "700",
+		color: "#FFFFFF",
+		marginLeft: 6,
+	},
 });

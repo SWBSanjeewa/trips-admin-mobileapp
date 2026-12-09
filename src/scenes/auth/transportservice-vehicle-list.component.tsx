@@ -1,88 +1,47 @@
 import { TopNavigation, TopNavigationAction } from "@ui-kitten/components";
-import React,{useRef} from "react";
-import { ScrollView, StyleSheet ,Text} from "react-native";
-
-import { BusSearchIcon } from "../../components/icons";
+import React from "react";
+import { StyleSheet, Text } from "react-native";
+import { useRoute } from "@react-navigation/native";
 import { PlusOutlineIcon } from "../../components/icons";
 import { SafeAreaLayout } from "../../components/safe-area-layout.component";
 import ContentView from "../../layouts/service-bus/vehicle-list";
 import AppStore from "../../store/AppStore";
 import { useStore } from "mobx-store-provider";
-import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
-import RBSheet from 'react-native-raw-bottom-sheet';
 import { BackButton } from "../../components/back-button.component";
 
 export const TransportServiceVehicleListScreen = ({ navigation }): React.ReactElement => {
-	
-	const refFrom = useRef<typeof GooglePlacesAutocomplete>();
-
-	const refTo = useRef<typeof GooglePlacesAutocomplete>();
-
-	const refScrollView = useRef<typeof ScrollView>();
-
-	const ref = useRef<typeof RBSheet>();
 
 	const appStore = useStore(AppStore);
-	
-	const [search, setSearch] = React.useState<boolean>(false);
+	const route = useRoute<any>();
+	const pickMode = route.params?.viewFrom === "tour-schedule";
 
-	const [add, setAdd] = React.useState<boolean>(false);
-	
+	const onBackPress = () => {
+		appStore.vehicle.reset();
+		appStore.vehicles.reset();
+		navigation.goBack();
+	};
 
-	const renderAddAction = (): React.ReactElement => (
-		<>
-		<TopNavigationAction icon={BusSearchIcon} onPress={onBusSearchPress} />
-		<TopNavigationAction icon={PlusOutlineIcon} onPress={onVehicleAddPress} />
-		</>		
+	const renderBackAction = (): React.ReactElement => (
+		<BackButton onPress={onBackPress} />
 	);
 
-	const setSearchCallback = (localSearch): void => {
-		setSearch(localSearch);
-	}
-
-	const setAddCallback = (localAdd): void => {
-		setAdd(localAdd);
-		appStore.vehicle.reset();
-	}
-
-	const onVehicleAddPress = () => {
-		setAdd(!add);
-		appStore.vehicle.reset();
-		
-		//ref.current?.open();
-	};
-
-	
-
-	const onBackrPress = () => {
-			appStore.vehicle.reset();
-			appStore.vehicles.reset();
-			navigation.goBack();
-		};
-	
-		const renderBackAction = (): React.ReactElement => (
-			<BackButton onPress={onBackrPress} />
-		);
-
-	const onBusSearchPress = (): void => {
-		console.log("Bus Search");
-		setSearch(!search);
-		console.log("appStore.searchContext.from:"+appStore.searchContext.from);
-		refFrom.current?.setAddressText(appStore.searchContext.from);
-		refTo.current?.setAddressText(appStore.searchContext.to);
-		refScrollView.current?.scrollTo({}); 
-		//appStore.searchContext.setClose(false);
-	};
+	const renderAddAction = (): React.ReactElement => (
+		<TopNavigationAction icon={PlusOutlineIcon} onPress={() => navigation.setParams({ addRequest: Date.now() })} />
+	);
 
 	return (
 		<SafeAreaLayout style={styles.container} insets="top">
 			<SafeAreaLayout style={styles.container} insets="bottom">
-			<TopNavigation title={props => (	
-				<Text style={{fontWeight: '500', fontSize: 18}}>
-					Vehicles
-				</Text>)}  accessoryLeft={renderBackAction} accessoryRight={renderAddAction}/>
-			<ContentView navigation={navigation} searchCallback={setSearchCallback} search={search} addCallback={setAddCallback} add={add} ref={ref}/>
-		</SafeAreaLayout>
+				<TopNavigation
+					title={() => (
+						<Text style={{ fontWeight: "500", fontSize: 18 }}>
+							{pickMode ? "Choose Vehicle" : "Vehicles"}
+						</Text>
+					)}
+					accessoryLeft={renderBackAction}
+					accessoryRight={pickMode ? undefined : renderAddAction} />
+				<ContentView navigation={navigation} />
+			</SafeAreaLayout>
 		</SafeAreaLayout>
 	);
 };
@@ -90,5 +49,6 @@ export const TransportServiceVehicleListScreen = ({ navigation }): React.ReactEl
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
+		backgroundColor: "#F5F7FF",
 	},
 });

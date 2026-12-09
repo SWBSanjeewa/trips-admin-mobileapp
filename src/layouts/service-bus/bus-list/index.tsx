@@ -1,6 +1,9 @@
 import { BottomNavigation, BottomNavigationTab, Button, Card, List, Text ,Input, IndexPath, SelectItem} from "@ui-kitten/components";
 import React,{useState,useEffect,useCallback,useRef, forwardRef} from "react";
-import { TextInput, ListRenderItemInfo, StyleSheet, View , ScrollView,SafeAreaView, ActivityIndicator} from "react-native";
+import { TextInput, ListRenderItemInfo, StyleSheet, View , ScrollView,SafeAreaView, ActivityIndicator, TouchableOpacity, Text as RNText} from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { Image } from "expo-image";
 import { useRoute } from "@react-navigation/native";
 import { Bus } from "./extra/data";
 
@@ -167,6 +170,19 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 		}
 	  }
 		*/
+	// Coordinates are stored as strings; buses without a journey get empty ones instead of breaking the list.
+	const coord = (value: any): string => (value == null ? "" : String(value));
+
+	const populateBusses = (data: any) => {
+		appStore.busses.reset();
+		(Array.isArray(data) ? data : []).forEach((element) => {
+			const journeyStart = element.journey?.stoppings?.[0];
+			const returnStart = element.returnJourney?.stoppings?.[0];
+			appStore.busses.addBus(element.id,element.objectId,element.transportServiceId,element.transportServiceName,element.transportServiceThemeColor,element.vehicleType,element.routeType,element.registrationNumber,element.title,element.description,element.stoppings || [],(element.photos || []).filter((url: string) => !!url),
+				coord(journeyStart?.latitude),coord(journeyStart?.longitude),coord(returnStart?.latitude),coord(returnStart?.longitude));
+		});
+	};
+
 	// /byRouteType/:routeType"
 	const loadBusses = async(searchUrl) => {
 		setLoading(true);
@@ -186,8 +202,7 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 			console.log(response.status);
 			console.log(response.data);  
 			//setBusses(response.data); 
-			appStore.busses.reset();
-			response.data.forEach((element) => appStore.busses.addBus(element.id,element.objectId,element.transportServiceId,element.transportServiceName,element.transportServiceThemeColor,element.vehicleType,element.routeType,element.registrationNumber,element.title,element.description,element.stoppings,element.photos, element.journey.stoppings[0].latitude,element.journey.stoppings[0].longitude,element.returnJourney.stoppings[0].longitude,element.returnJourney.stoppings[0].longitude));
+			populateBusses(response.data);
 			console.log(">>>"+appStore.busses.busses.length);
 			var owner = isBusOwner(); 
 			console.log("Is owner::"+owner);
@@ -224,7 +239,7 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 			const response: AxiosResponse = await client.get(searchUrl, config);
 			console.log(response.status);
 			console.log(response.data);  
-			setBusses(response.data); 
+			populateBusses(response.data);
 			var owner = isBusOwner(); 
 			console.log("Is owner::"+owner);
 		  } catch(err) {
@@ -261,24 +276,62 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 		navigation && navigation.navigate("BusDetails", { id: bus.id , journeyStartLatitude: bus.journeyStartLatitude, journeyStartLongitude: bus.journeyStartLongitude, returnJourneyStartLatitude: bus.returnJourneyStartLatitude, returnJourneyStartLongitude: bus.returnJourneyStartLongitude});
 	};
 
-	const renderItemHeader = (info: ListRenderItemInfo<Bus>): React.ReactElement => (
-		<View>
-			<View style={{padding: 5,flexDirection: "row", justifyContent: "flex-end"}}>
-				<Button size="small" style={{ backgroundColor: getRouteColor(info.item.routeType) ,borderColor: getRouteColor(info.item.routeType)}} onPress={()=>onRouteTypePress(info.item.routeType)}>{info.item.routeType}</Button>
-			</View>
-			<CachedImage
-				resizeMode="cover"
-				style={styles.itemHeader} source={info.item.photos[0]} />
-		</View>
-	);
+	// Photo URLs that failed to load; their cards fall back to the placeholder.
+	const [failedPhotos, setFailedPhotos] = useState<string[]>([]);
+	const onPhotoError = (url: string) =>
+		setFailedPhotos(prev => (prev.includes(url) ? prev : [...prev, url]));
 
-	const renderItemFooter = (info: ListRenderItemInfo<Bus>): React.ReactElement => (
-		<View style={styles.itemFooter}>
-			<View style={styles.itemAuthoringContainer}>
-				<Text category="s2">{info.item.description}</Text>
+	const renderItemHeader = (info: ListRenderItemInfo<any>): React.ReactElement => {
+		const photos: string[] = (info.item.photos ?? []).filter((url: string) => !!url && !failedPhotos.includes(url));
+		const routeColor = getRouteColor(info.item.routeType) || "#4F46E5";
+		return (
+			<View style={styles.heroContainer}>
+				{photos.length > 0 ? (
+					<Image contentFit="cover" source={photos[0]} style={styles.heroImage} transition={250} onError={() => onPhotoError(photos[0])} />
+				) : (
+					<View style={[styles.heroImage, styles.heroPlaceholder]}>
+						<MaterialIcons name="directions-bus" size={56} color="#A5B4FC" />
+					</View>
+				)}
+
+				{/* Darken the bottom of the photo so the title stays readable */}
+				<LinearGradient
+					colors={["transparent", "rgba(17,24,39,0.85)"]}
+					style={styles.heroGradient}
+					pointerEvents="none"
+				/>
+
+				<View style={styles.heroTopRow} pointerEvents="box-none">
+					{!!info.item.routeType && (
+						<TouchableOpacity
+							style={styles.routeTypeBadge}
+							onPress={() => onRouteTypePress(info.item.routeType)}
+							activeOpacity={0.8}
+							accessibilityRole="button"
+							accessibilityLabel={`Show only ${info.item.routeType} buses`}>
+							<View style={[styles.routeTypeDot, { backgroundColor: routeColor }]} />
+							<RNText style={styles.routeTypeText}>{info.item.routeType}</RNText>
+						</TouchableOpacity>
+					)}
+					{photos.length > 1 && (
+						<View style={styles.photoCountBadge} pointerEvents="none">
+							<MaterialIcons name="photo-library" size={13} color="#FFFFFF" />
+							<RNText style={styles.photoCountText}>{photos.length}</RNText>
+						</View>
+					)}
+				</View>
+
+				<View style={styles.heroBottom} pointerEvents="none">
+					<RNText style={styles.heroTitle} numberOfLines={2}>{info.item.title || "Untitled bus"}</RNText>
+					{!!info.item.registrationNumber && (
+						<View style={styles.plate}>
+							<RNText style={styles.plateText}>{info.item.registrationNumber}</RNText>
+						</View>
+					)}
+				</View>
 			</View>
-		</View>
-	);
+		);
+	};
 
 	const [selectedIndex, setSelectedIndex] = React.useState(0);
 
@@ -352,34 +405,83 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 	};
 
 
-	const renderItem = (info: ListRenderItemInfo<Bus>, index): React.ReactElement => (
-		<Card
-			style={styles.item}
-			header={() => renderItemHeader(info)}
-			//footer={() => renderItemFooter(info)}
-			onPress={() => onItemPress(info)}
-		>
-			
-			<Text category="h5">{info.item.title}</Text>
-			<View style={{flexDirection: "row"}}>
-				<Text>
-				{info.item.stoppings.map(function(stopping, index){	
-					if(index==0 ){
-						return <Text style={{ color: "grey"}}>{stopping.place}</Text>	
-					}else{
-						return <Text style={{ color: "grey"}}>- {stopping.place}</Text>	
-					}							
-				})}	
-				</Text>
+	const renderItem = (info: ListRenderItemInfo<any>): React.ReactElement => {
+		const stoppings: any[] = info.item.stoppings ?? [];
+		const serviceColor = info.item.transportServiceThemeColor || "#142169";
+		return (
+			<View style={styles.busCard} key={"bus_" + info.index}>
+				<TouchableOpacity activeOpacity={0.9} onPress={() => onItemPress(info)}>
+					{renderItemHeader(info)}
+				</TouchableOpacity>
+
+				<TouchableOpacity activeOpacity={0.85} onPress={() => onItemPress(info)} style={styles.busBody}>
+					{stoppings.length > 0 && (
+						<View style={styles.routeRow}>
+							<MaterialIcons name="route" size={16} color="#4F46E5" style={{ marginTop: 2 }} />
+							<RNText style={styles.routeText}>
+								{stoppings.map((stopping, i) => (
+									<RNText key={"stop_" + i}>
+										{i > 0 && <RNText style={styles.routeArrow}>  →  </RNText>}
+										<RNText style={i === 0 || i === stoppings.length - 1 ? styles.routeEndpoint : undefined}>
+											{stopping.place}
+										</RNText>
+									</RNText>
+								))}
+							</RNText>
+						</View>
+					)}
+
+					{!!info.item.description && (
+						<RNText style={styles.description} numberOfLines={2}>{info.item.description}</RNText>
+					)}
+
+					<View style={styles.chipRow}>
+						{!!info.item.vehicleType && (
+							<View style={styles.vehicleChip}>
+								<MaterialIcons name="airport-shuttle" size={13} color="#0E7490" />
+								<RNText style={styles.vehicleChipText}>{info.item.vehicleType}</RNText>
+							</View>
+						)}
+						{!!info.item.transportServiceName && (
+							<TouchableOpacity
+								style={[styles.serviceChip, { backgroundColor: serviceColor + "14", borderColor: serviceColor + "55" }]}
+								onPress={() => onTransportServicePress(info.item)}
+								activeOpacity={0.8}
+								accessibilityRole="button"
+								accessibilityLabel={`Show only ${info.item.transportServiceName} buses`}>
+								<View style={[styles.serviceDot, { backgroundColor: serviceColor }]} />
+								<RNText style={[styles.serviceChipText, { color: serviceColor }]} numberOfLines={1}>{info.item.transportServiceName}</RNText>
+							</TouchableOpacity>
+						)}
+					</View>
+
+					<View style={styles.cardFooter}>
+						<RNText style={styles.cardFooterText}>View details</RNText>
+						<View style={styles.cardFooterArrow}>
+							<MaterialIcons name="arrow-forward" size={16} color="#FFFFFF" />
+						</View>
+					</View>
+				</TouchableOpacity>
 			</View>
-			<View style={{paddingTop: 10, flexDirection: "row", justifyContent: "space-between"}}>
-				{info.item.registrationNumber && (
-				<Button appearance='ghost'  size="small"  style={{ borderColor:"#142169", borderWidth: 2}} >{info.item.registrationNumber}</Button>
-				)}	
-				<Button size="small" style={{ backgroundColor: info.item.transportServiceThemeColor,borderColor: info.item.transportServiceThemeColor}} onPress={()=>onTransportServicePress(info.item)}>{info.item.transportServiceName}</Button>
+		);
+	};
+
+	const renderEmpty = (): React.ReactElement | null => (
+		loading ? null : (
+			<View style={styles.emptyState}>
+				<View style={styles.emptyIcon}>
+					<MaterialIcons name="directions-bus" size={40} color="#4F46E5" />
+				</View>
+				<RNText style={styles.emptyTitle}>
+					{routeType != "" || transportService != "" ? "No buses match these filters" : "No buses yet"}
+				</RNText>
+				<RNText style={styles.emptySubtitle}>
+					{routeType != "" || transportService != ""
+						? "Remove a filter above to see more buses."
+						: "Tap the + button above to add your first bus."}
+				</RNText>
 			</View>
-			
-		</Card>
+		)
 	);
 
 	const getTransportServiceSuggestions = useCallback(async q => {
@@ -492,10 +594,12 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 			
 			{search && (
 				//!appStore.searchContext.close && (
-				<View>  
-					<View style={{  padding: 1, margin: 5 ,flexDirection: "row", justifyContent: "flex-end"}}>
-						
-						<AntDesign style={{top: 4}} name="close" size={18} color="#444" onPress={onSearchClosePress} />
+				<View style={styles.searchPanel}>
+					<View style={styles.searchPanelHeader}>
+						<RNText style={styles.searchPanelTitle}>Find buses</RNText>
+						<TouchableOpacity onPress={onSearchClosePress} style={styles.searchCloseButton} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityRole="button" accessibilityLabel="Close search">
+							<MaterialIcons name="close" size={18} color="#4F46E5" />
+						</TouchableOpacity>
 					</View>
 					
 					<View style={{  padding: 1, margin: 0,borderColor: "#eee", borderWidth: 0 ,flexDirection: "column", justifyContent: "flex-start"}}>
@@ -715,8 +819,11 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 						</View>
 						</View>
 					</View>
-					<View style={{paddingTop: 10, paddingRight: 20,flexDirection: "row", justifyContent: "flex-end"}}>
-						<Button size="small" onPress={()=>onSearchPress()}>Search</Button>
+					<View style={{paddingTop: 12, paddingHorizontal: 4, flexDirection: "row", justifyContent: "flex-end"}}>
+						<TouchableOpacity style={styles.searchButton} onPress={()=>onSearchPress()} activeOpacity={0.85} accessibilityRole="button">
+							<MaterialIcons name="search" size={18} color="#FFFFFF" />
+							<RNText style={styles.searchButtonText}>Search</RNText>
+						</TouchableOpacity>
 					</View>
 					
 					</View>
@@ -724,28 +831,37 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 				//)
 			)}
 
-			{routeType!="" && (
-				<View style={{  padding: 10, margin: 5,borderColor: "#eee", borderWidth: 1 ,flexDirection: "row", justifyContent: "space-between"}}>
-					<Text style={styles.errorLabel}>Route Type = {routeType}</Text>	
-					<EvilIcons name="close" size={24} color="black" onPress={()=>onRouteTypeClosePress()}/>
-				</View>
-			)}
-
-			{transportService!="" && (
-				<View style={{  padding: 10, margin: 5,borderColor: "#eee", borderWidth: 1 ,flexDirection: "row", justifyContent: "space-between"}}>
-					<Text style={styles.errorLabel}>Transport Service = {transportService}</Text>	
-					<EvilIcons name="close" size={24} color="black" onPress={()=>onTransportServiceClosePress()}/>
+			{(routeType != "" || transportService != "") && (
+				<View style={styles.filterRow}>
+					{routeType != "" && (
+						<TouchableOpacity style={styles.filterChip} onPress={() => onRouteTypeClosePress()} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Remove route filter ${routeType}`}>
+							<RNText style={styles.filterChipText}>Route: {routeType}</RNText>
+							<MaterialIcons name="close" size={14} color="#4F46E5" />
+						</TouchableOpacity>
+					)}
+					{transportService != "" && (
+						<TouchableOpacity style={styles.filterChip} onPress={() => onTransportServiceClosePress()} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Remove service filter ${transportService}`}>
+							<RNText style={styles.filterChipText}>Service: {transportService}</RNText>
+							<MaterialIcons name="close" size={14} color="#4F46E5" />
+						</TouchableOpacity>
+					)}
 				</View>
 			)}
 
 			{loading && (
-			<ActivityIndicator/>
+				<View style={styles.loadingBox}>
+					<ActivityIndicator size="large" color="#4F46E5" />
+					<RNText style={styles.loadingText}>Loading buses…</RNText>
+				</View>
 			)}
 
 			<List
+				style={styles.list}
 				contentContainerStyle={styles.listContent}
 				data={appStore.busses.busses}
+				extraData={failedPhotos}
 				renderItem={renderItem}
+				ListEmptyComponent={renderEmpty}
 			/>
 				</ScrollView>
 			
@@ -772,35 +888,331 @@ const styles = StyleSheet.create({
         zIndex: 0, // Ensure border has z-index of 0
     },
 	parentContainer: {
-		//flexWrap: "wrap",
-		//alignSelf: "center",
-		flex: 1	
-	},
-	
-	listContent: {
-		paddingHorizontal: 0,
-		paddingVertical: 0
-	},
-	item: {
-		marginVertical: 18,
-	    marginHorizontal: 8
-	},
-	itemHeader: {
-		height: 220,
-	},
-	itemContent: {
-		marginVertical: 8,
-	},
-	itemFooter: {
-		flexDirection: "row",
-		marginHorizontal: -8,
-	},
-	iconButton: {
-		paddingHorizontal: 0,
-	},
-	itemAuthoringContainer: {
 		flex: 1,
+		backgroundColor: "#F5F7FF",
+	},
+	list: {
+		backgroundColor: "transparent",
+	},
+	listContent: {
+		paddingHorizontal: 14,
+		paddingTop: 6,
+		paddingBottom: 24,
+	},
+
+	// Bus card
+	busCard: {
+		backgroundColor: "#FFFFFF",
+		borderRadius: 22,
+		marginVertical: 10,
+		shadowColor: "#312E81",
+		shadowOffset: { width: 0, height: 8 },
+		shadowOpacity: 0.12,
+		shadowRadius: 16,
+		elevation: 6,
+	},
+	heroContainer: {
+		height: 210,
+		borderTopLeftRadius: 22,
+		borderTopRightRadius: 22,
+		overflow: "hidden",
+		backgroundColor: "#E0E7FF",
+	},
+	heroImage: {
+		width: "100%",
+		height: 210,
+	},
+	heroPlaceholder: {
+		alignItems: "center",
 		justifyContent: "center",
-		marginHorizontal: 16,
+		backgroundColor: "#E0E7FF",
+	},
+	heroGradient: {
+		position: "absolute",
+		left: 0,
+		right: 0,
+		bottom: 0,
+		height: 120,
+	},
+	heroTopRow: {
+		position: "absolute",
+		top: 12,
+		left: 12,
+		right: 12,
+		flexDirection: "row",
+		justifyContent: "space-between",
+		alignItems: "center",
+	},
+	routeTypeBadge: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "rgba(255,255,255,0.95)",
+		paddingVertical: 5,
+		paddingHorizontal: 10,
+		borderRadius: 14,
+	},
+	routeTypeDot: {
+		width: 8,
+		height: 8,
+		borderRadius: 4,
+		marginRight: 6,
+	},
+	routeTypeText: {
+		fontSize: 12,
+		fontWeight: "700",
+		color: "#1E1B4B",
+		textTransform: "capitalize",
+	},
+	photoCountBadge: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "rgba(17,24,39,0.55)",
+		paddingVertical: 4,
+		paddingHorizontal: 8,
+		borderRadius: 12,
+	},
+	photoCountText: {
+		marginLeft: 4,
+		color: "#FFFFFF",
+		fontSize: 12,
+		fontWeight: "600",
+	},
+	heroBottom: {
+		position: "absolute",
+		left: 16,
+		right: 16,
+		bottom: 14,
+		flexDirection: "row",
+		alignItems: "flex-end",
+		justifyContent: "space-between",
+	},
+	heroTitle: {
+		flex: 1,
+		color: "#FFFFFF",
+		fontSize: 21,
+		fontWeight: "800",
+		letterSpacing: 0.2,
+		marginRight: 10,
+		textShadowColor: "rgba(0,0,0,0.35)",
+		textShadowOffset: { width: 0, height: 1 },
+		textShadowRadius: 4,
+	},
+	plate: {
+		backgroundColor: "#FDE047",
+		borderColor: "#1F2937",
+		borderWidth: 1.5,
+		borderRadius: 6,
+		paddingVertical: 3,
+		paddingHorizontal: 8,
+	},
+	plateText: {
+		color: "#111827",
+		fontSize: 13,
+		fontWeight: "800",
+		letterSpacing: 0.8,
+	},
+	busBody: {
+		paddingHorizontal: 16,
+		paddingTop: 14,
+		paddingBottom: 14,
+	},
+	routeRow: {
+		flexDirection: "row",
+		alignItems: "flex-start",
+	},
+	routeText: {
+		flex: 1,
+		marginLeft: 8,
+		fontSize: 14,
+		lineHeight: 20,
+		color: "#6B7280",
+	},
+	routeEndpoint: {
+		color: "#1F2937",
+		fontWeight: "700",
+	},
+	routeArrow: {
+		color: "#A5B4FC",
+		fontWeight: "700",
+	},
+	description: {
+		marginTop: 8,
+		fontSize: 13,
+		lineHeight: 18,
+		color: "#6B7280",
+	},
+	chipRow: {
+		flexDirection: "row",
+		flexWrap: "wrap",
+		marginTop: 12,
+	},
+	vehicleChip: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#ECFEFF",
+		borderColor: "#A5F3FC",
+		borderWidth: 1,
+		borderRadius: 12,
+		paddingVertical: 4,
+		paddingHorizontal: 10,
+		marginRight: 6,
+		marginBottom: 6,
+	},
+	vehicleChipText: {
+		marginLeft: 4,
+		fontSize: 12,
+		fontWeight: "700",
+		color: "#0E7490",
+	},
+	serviceChip: {
+		flexDirection: "row",
+		alignItems: "center",
+		borderWidth: 1,
+		borderRadius: 12,
+		paddingVertical: 4,
+		paddingHorizontal: 10,
+		marginRight: 6,
+		marginBottom: 6,
+		maxWidth: "100%",
+	},
+	serviceDot: {
+		width: 6,
+		height: 6,
+		borderRadius: 3,
+		marginRight: 6,
+	},
+	serviceChipText: {
+		fontSize: 12,
+		fontWeight: "700",
+	},
+	cardFooter: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "space-between",
+		marginTop: 6,
+		paddingTop: 12,
+		borderTopWidth: 1,
+		borderTopColor: "#EEF2FF",
+	},
+	cardFooterText: {
+		color: "#4F46E5",
+		fontSize: 14,
+		fontWeight: "700",
+	},
+	cardFooterArrow: {
+		width: 30,
+		height: 30,
+		borderRadius: 10,
+		backgroundColor: "#4F46E5",
+		alignItems: "center",
+		justifyContent: "center",
+	},
+
+	// Search panel
+	searchPanel: {
+		backgroundColor: "#FFFFFF",
+		borderRadius: 18,
+		marginHorizontal: 14,
+		marginTop: 10,
+		padding: 12,
+		shadowColor: "#312E81",
+		shadowOffset: { width: 0, height: 4 },
+		shadowOpacity: 0.08,
+		shadowRadius: 10,
+		elevation: 3,
+	},
+	searchPanelHeader: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "space-between",
+		marginBottom: 6,
+		paddingHorizontal: 4,
+	},
+	searchPanelTitle: {
+		fontSize: 17,
+		fontWeight: "800",
+		color: "#1E1B4B",
+	},
+	searchCloseButton: {
+		width: 30,
+		height: 30,
+		borderRadius: 15,
+		backgroundColor: "#EEF2FF",
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	searchButton: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#4F46E5",
+		paddingVertical: 10,
+		paddingHorizontal: 18,
+		borderRadius: 12,
+	},
+	searchButtonText: {
+		color: "#FFFFFF",
+		fontSize: 15,
+		fontWeight: "700",
+		marginLeft: 6,
+	},
+
+	// Filters, loading, empty
+	filterRow: {
+		flexDirection: "row",
+		flexWrap: "wrap",
+		paddingHorizontal: 14,
+		paddingTop: 10,
+	},
+	filterChip: {
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "#EEF2FF",
+		borderColor: "#C7D2FE",
+		borderWidth: 1,
+		borderRadius: 16,
+		paddingVertical: 6,
+		paddingHorizontal: 12,
+		marginRight: 8,
+		marginBottom: 6,
+	},
+	filterChipText: {
+		color: "#3730A3",
+		fontSize: 13,
+		fontWeight: "600",
+		marginRight: 6,
+	},
+	loadingBox: {
+		alignItems: "center",
+		paddingVertical: 30,
+	},
+	loadingText: {
+		marginTop: 10,
+		color: "#6B7280",
+		fontSize: 14,
+	},
+	emptyState: {
+		alignItems: "center",
+		paddingVertical: 60,
+		paddingHorizontal: 30,
+	},
+	emptyIcon: {
+		width: 80,
+		height: 80,
+		borderRadius: 40,
+		backgroundColor: "#EEF2FF",
+		alignItems: "center",
+		justifyContent: "center",
+		marginBottom: 16,
+	},
+	emptyTitle: {
+		fontSize: 18,
+		fontWeight: "800",
+		color: "#1E1B4B",
+	},
+	emptySubtitle: {
+		marginTop: 6,
+		fontSize: 14,
+		color: "#6B7280",
+		textAlign: "center",
 	},
 });

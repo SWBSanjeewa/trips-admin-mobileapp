@@ -1,1139 +1,792 @@
-import { Select, IndexPath, SelectItem, Button, Card, Avatar, Text ,Divider, IconElement,Input} from "@ui-kitten/components";
-import React,{useState,useEffect,useRef,forwardRef,useImperativeHandle} from "react";
-import { View, ScrollView, TouchableOpacity, Text as RNText, StyleSheet, ActivityIndicator, Pressable,ListRenderItemInfo} from "react-native";
-import { useRoute } from "@react-navigation/native";
-import AppStore from "../../../../store/AppStore";
-import { useStore } from "mobx-store-provider";
-import { RouteBus } from "./data";
-import { observer, inject} from "mobx-react";
-import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
-
-import { CachedImage } from '@georstat/react-native-image-cache';
-
-import {routeBusTypes, operatorTypes, transportAuthorityTypes,getTransportAuthorityTypesIndexNumber, getOperatorTypesIndexNumber,getServiceTypesIndexNumber}  from "../../../../app/routes-common";
-
-import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
-
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import RBSheet from 'react-native-raw-bottom-sheet';
-
-import { DayPicker } from '@routeslk/react-native-picker-weekday';
-
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-
-
-import AntDesign from '@expo/vector-icons/AntDesign';
-
-
-import { SafeAreaLayout } from "../../../../components/safe-area-layout.component";
-
-const client = axios.create({
-	baseURL: 'https://routes.lk:7007'
-});
-
-import { toJS } from "mobx";
-
+import React, { useState, useEffect, useRef } from "react";
 import {
-	MaterialIcons as MDIcon,
-} from '@expo/vector-icons';
-
-import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom/bottom-sheet';
-
-import {routeTypes, getRouteColor, vehcileTypes, getVehicleColor}  from "../../../../app/routes-common";
-
-import EvilIcons from '@expo/vector-icons/EvilIcons';
-
-import { useFocusEffect } from '@react-navigation/native';
+	View, ScrollView, TouchableOpacity, Text as RNText, TextInput, StyleSheet, ActivityIndicator, Alert,
+} from "react-native";
+import { useRoute } from "@react-navigation/native";
+import { observer } from "mobx-react";
+import { useStore } from "mobx-store-provider";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import axios, { AxiosRequestConfig, RawAxiosRequestHeaders } from "axios";
+import RBSheet from "react-native-raw-bottom-sheet";
+import { GooglePlacesAutocomplete } from "react-native-google-places-autocomplete";
 import { LinearGradient } from "expo-linear-gradient";
 import { TimerPickerModal } from "react-native-timer-picker";
+import AppStore from "../../../../store/AppStore";
+import { routeBusTypes, operatorTypes, transportAuthorityTypes } from "../../../../app/routes-common";
+import { getComfortClassStyle } from "../../../../app/schedule-format";
 
+const PRIMARY = "#4F46E5";
+const GOOGLE_PLACES_KEY = "AIzaSyDmFlx79dIq9lzTupQGttpE8m8eQ5ZS5yA";
 
-import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
+const client = axios.create({ baseURL: "https://routes.lk:7007" });
 
-// forwardRef(function MyInput(props, ref) {
-// const MyInput = forwardRef(function MyInput(props, ref) {
-   // const FancyButton = React.forwardRef((props, ref) => (
-//const BusDetailsCard =  forwardRef(function(navigation,ref){
-	//React.forwardRef<View, IButton>((props, ref) => {
-//const BusDetailsCard =  forwardRef((navigation,ref) => {
-//	const BusDetailsAddCard = ({ navigation }): React.ReactElement => {
-//	https://github.com/gorhom/react-native-bottom-sheet/issues/742
-//const BusDetailsCard =  React.forwardRef<BottomSheet>({navigation, bottomSheetRef} => {
-//const BusDetailsCard =  React.forwardRef<BottomSheet>(({navigation},bottomSheetRef): React.ReactElement => {
-// Type 'ForwardedRef<unknown>' is not assignable to type 'Ref<BottomSheetMethods>'.
+const OPERATOR_ICONS: Record<string, keyof typeof MaterialIcons.glyphMap> = {
+	Private: "business",
+	SLTB: "account-balance",
+	Combined: "groups",
+};
 
-//const BusDetailsCard = forwardRef(({ navigation }, bottomSheetRef) => {
-//	React.forwardRef(({ name }, ref) => {
-const BusDetailsCard = React.forwardRef(({navigation},refStandard) => {
+type TextField = "title" | "routeNo" | "distance";
+const TEXT_FIELDS: Record<TextField, { label: string; placeholder: string; icon: keyof typeof MaterialIcons.glyphMap; path: string }> = {
+	title: { label: "Route name", placeholder: "e.g. Kandy to Colombo", icon: "label-outline", path: "title" },
+	routeNo: { label: "Route number", placeholder: "e.g. 01 or EX1", icon: "pin", path: "routeNo" },
+	distance: { label: "Distance (km)", placeholder: "e.g. 116", icon: "straighten", path: "distance" },
+};
 
-	const [journeyWeekdays, setJourneyWeekdays] = React.useState([2,3,4,5,6])
+// Running time is stored as "3h 15mins" or "45 mins".
+const parseRunningTime = (value?: string) => {
+	const v = value || "";
+	const h = v.match(/(\d+)\s*h/);
+	const m = v.match(/(\d+)\s*min/);
+	return { hours: h ? Number(h[1]) : 0, minutes: m ? Number(m[1]) : 0 };
+};
 
-	const [returnJourneyWeekdays, setReturnJourneyWeekdays] = React.useState([2,3,4,5,6])
-	
+const BusEditCard = ({ navigation }): React.ReactElement => {
+
 	const appStore = useStore(AppStore);
-
-	const route = useRoute();
-
-	const refAutoComplete = useRef(null);
-
-
-	const insetsConfig = useSafeAreaInsets();
-		
-	const refStandardConfirmation = useRef();
+	const routeBus = appStore.routeBus;
+	const route = useRoute<any>();
 
 	const [loading, setLoading] = useState(true);
+	const [saving, setSaving] = useState<string>("");   // key of the field being saved
+	const [savedKey, setSavedKey] = useState<string>("");
 
-	const [selectedStopping, setSelectedStopping] = React.useState<string>("");
+	const refFieldSheet = useRef<any>();
+	const [editingField, setEditingField] = useState<TextField | null>(null);
+	const [fieldValue, setFieldValue] = useState("");
+	const [fieldError, setFieldError] = useState("");
 
-	const [journeyEndLocation, setJourneyEndLocation] = useState('');
-	const [journeyEndTime, setJourneyEndTime] = useState('');
+	const [runningTimeVisible, setRunningTimeVisible] = useState(false);
 
-	const [returnJourneyEndLocation, setReturnJourneyEndLocation] = useState('');
-	const [returnJourneyEndTime, setReturnJourneyEndTime] = useState('');
-	
+	const refAutoComplete = useRef<any>(null);
+	const [insertAfter, setInsertAfter] = useState(-1);
 
-	
+	const config = (): AxiosRequestConfig => ({
+		headers: { Accept: "application/json", token: appStore.user.accessToken } as RawAxiosRequestHeaders,
+	});
 
-	const [journeyLiveChecked, setJourneyLiveChecked] = React.useState(false);
+	const id = routeBus.objectId;
 
-	const [returnJourneyLiveChecked, setReturnJourneyLiveChecked] = React.useState(false);
+	// ---------- loading ----------
 
-	const [imageIndex, setImageIndex] = useState(0);
-
-	const [reload, setReload] = useState(true);
-
-	
-
-	const onJourneyLivePressed = async () => {	
-		navigation && navigation.navigate("BusLive", { id: appStore.bus.id ,latitude: appStore.bus.journey.stoppings[0].latitude,  longitude: appStore.bus.journey.stoppings[0].longitude, live: true});
-	};
-
-	const onReturnJourneyLivePressed = async () => {	
-		navigation && navigation.navigate("BusLive", { id: appStore.bus.id ,latitude: appStore.bus.returnJourney.stoppings[0].latitude,  longitude: appStore.bus.returnJourney.stoppings[0].longitude, live: true});
-	};
-
-	const onImagePressed = (): void => {
-		if(appStore.bus.photos.length > imageIndex+1 ){
-			setImageIndex(imageIndex+1);
-		}else{
-			setImageIndex(0);
+	const loadRouteBus = async () => {
+		try {
+			const response = await client.get("/routebuses/" + route.params.id, config());
+			const data = response.data;
+			routeBus.reset();
+			routeBus.populate(data);
+			(data.stoppingPlaces || []).forEach((p: any) =>
+				routeBus.addStoppingPlace(p.place, Number(p.latitude), Number(p.longitude)));
+			(data.journey?.stoppings || []).forEach((s: any) =>
+				routeBus.journey.addStopping(s.place, Number(s.latitude), Number(s.longitude), s.duration));
+			(data.journey?.schedules || []).forEach((schedule: any, si: number) => {
+				routeBus.journey.addSchedule(schedule.fromDate, schedule.toDate);
+				(schedule.timetables || []).forEach((t: any, ti: number) => {
+					routeBus.journey.schedules[si].addTimetable(t.type, t.runningDays);
+					(t.turns || []).forEach((turn: any) =>
+						routeBus.journey.schedules[si].timetables[ti].addTurn(
+							turn.onboardStartTime, turn.startTime, turn.runningNo, turn.stoppings, turn.registrationNo, turn.licenseNo));
+				});
+			});
+			(data.returnJourney?.stoppings || []).forEach((s: any) =>
+				routeBus.returnJourney.addStopping(s.place, Number(s.latitude), Number(s.longitude), s.duration));
+		} catch (err) {
+			console.log(err);
+			Alert.alert("Could not load the route", "Please check your connection and try again.");
 		}
 	};
 
-	const [selectedIndexTransportAuthorityType, setSelectedIndexTransportAuthorityType] = React.useState<IndexPath | IndexPath[]>(new IndexPath(0));
-	const transportAuthorityType = transportAuthorityTypes[selectedIndexTransportAuthorityType.row];
-
-	const [selectedOperatorIndex, setSelectedOperatorIndex] = React.useState<IndexPath | IndexPath[]>(new IndexPath(0));
-	const operatorType = operatorTypes[selectedOperatorIndex.row];
-
-	const [selectedIndexBusType, setSelectedIndexBusType] = React.useState<IndexPath | IndexPath[]>(new IndexPath(0));
-	const routeType = routeBusTypes[selectedIndexBusType.row];
-
-	const [isRunningTimePickerVisible, setRunningTimePickerVisible] = useState(false);
-
-	const refRBSheetTitleEdit = useRef();
-	const [title, setTitle] = useState("");
-
-	const refRBSheetRouteNoEdit = useRef();
-	const [routeNo, setRouteNo] = useState("");
-
-	const refRBSheetDistanceEdit = useRef();
-	const [distance, setDistance] = useState("");
-
-
-	const MenuIcon = (props): IconElement => (
-		<MaterialIcons name="more-vert" size={24} color="black" />
-	);
-
-
-	const onTransportAuthorityUpdate = async() => {
-		console.log(JSON.stringify(toJS(appStore.routeBus)));	
-
-		const config: AxiosRequestConfig = {
-			headers: {
-			  'Accept': 'application/json',
-			  'token': appStore.user.accessToken
-			} as RawAxiosRequestHeaders,
-		  };
-		  try {
-			const response: AxiosResponse = await client.put(`/routebuses/`+appStore.routeBus.objectId+`/transportAuthority/`+appStore.routeBus.transportAuthority , config);
-			console.log(response.status);
-		  } catch(err) {
-			console.log(err);
-		  }  
-	}
-
-	// "operator":"Private","transportAuthority":"NTC","typeOfService":"Normal",
-	const onTypeOfServiceUpdate = async() => {
-		console.log(JSON.stringify(toJS(appStore.routeBus.typeOfService)));	
-
-		const config: AxiosRequestConfig = {
-			headers: {
-			  'Accept': 'application/json',
-			  'token': appStore.user.accessToken
-			} as RawAxiosRequestHeaders,
-		  };
-		  try {
-			console.log("&&&"+`/routebuses/`+appStore.routeBus.objectId+`/typeOfService/`+appStore.routeBus.typeOfService);
-			const response: AxiosResponse = await client.put(`/routebuses/`+appStore.routeBus.objectId+`/typeOfService/`+appStore.routeBus.typeOfService, appStore.routeBus.typeOfService , config);
-			console.log(response.status);
-		  } catch(err) {
-			console.log(err);
-		  }  
-	}
-
-	const onOperatorUpdate = async() => {
-		console.log(JSON.stringify(toJS(appStore.routeBus.operator)));	
-
-		const config: AxiosRequestConfig = {
-			headers: {
-			  'Accept': 'application/json',
-			  'token': appStore.user.accessToken
-			} as RawAxiosRequestHeaders,
-		  };
-		  try {
-			const response: AxiosResponse = await client.put(`/routebuses/`+appStore.routeBus.objectId+`/operator/`+appStore.routeBus.operator, appStore.routeBus.operator , config);
-			console.log(response.status);
-		  } catch(err) {
-			console.log(err);
-		  }  
-	}
-
-	const onTitleUpdate = async() => {
-		console.log(JSON.stringify(toJS(appStore.routeBus.title)));	
-
-		const config: AxiosRequestConfig = {
-			headers: {
-			  'Accept': 'application/json',
-			  'token': appStore.user.accessToken
-			} as RawAxiosRequestHeaders,
-		  };
-		  try {
-			const response: AxiosResponse = await client.put(`/routebuses/`+appStore.routeBus.objectId+`/title/`+appStore.routeBus.operator, appStore.routeBus.title , config);
-			console.log(response.status);
-		  } catch(err) {
-			console.log(err);
-		  }  
-	}
-
-	
-	const loadBusses = async() => {
-		const config: AxiosRequestConfig = {
-			headers: {
-			  'Accept': 'application/json',
-			  'token': appStore.user.accessToken
-			} as RawAxiosRequestHeaders,
-		  };
-		  try {
-			console.log("params.id:"+route.params.id);
-			console.log(JSON.stringify(route));
-			const response: AxiosResponse = await client.get('/routebuses/'+route.params.id , config);
-			console.log(response.status);
-			console.log("##### appStore.user.mobileNumber::"+appStore.user.mobileNumber);
-			console.log("Bus from id:"+response.data); 
-			console.log(JSON.stringify(response.data)); 
-
-			appStore.routeBus.populate(response.data);
-
-			console.log("Populate finished!! XXX");
-			
-			console.log("#### Passengers count :"+response.data.passengers.length);
-			if(response.data.stoppingPlaces != null){
-				response.data.stoppingPlaces.forEach(element => {
-					appStore.routeBus.addStoppingPlace( element.place,Number(element.latitude),Number(element.longitude))
-				});
-		    }
-
-			if(response.data.journey.stoppings != null){
-				response.data.journey.stoppings.forEach(element => {
-					//appStore.routeBus.addStoppingPlace( element.place,element.latitude,element.longitude)
-					appStore.routeBus.journey.addStopping(element.place, Number(element.latitude),Number(element.longitude),element.duration);
-				});
-		    }
-
-			console.log("journey.schedules?.length::"+response.data.journey.schedules?.length);
-
-			if(response.data.journey.schedules != null){
-				response.data.journey.schedules.forEach((schedule,schedule_index) => {
-					appStore.routeBus.journey.addSchedule(schedule.fromDate, schedule.toDate);
-					schedule.timetables.forEach((timetable,timetable_index) => {
-						appStore.routeBus.journey.schedules[schedule_index].addTimetable(timetable.type, timetable.runningDays);
-						timetable.turns.forEach(turn => {
-							appStore.routeBus.journey.schedules[schedule_index].timetables[timetable_index].addTurn(turn.onboardStartTime,turn.startTime,turn.runningNo,turn.stoppings,turn.registrationNo,turn.licenseNo);
-							console.log("Turn"+schedule.fromDate+" "+schedule.toDate);
-						});
-					});
-				});
-		    }
-
-			/*
-			if(response.data.journey.timetables != null){
-				response.data.journey.timetables.forEach((timetable,index) => {
-					appStore.routeBus.journey.addTimetable(timetable.type, timetable.runningDays);
-					timetable.turns.forEach(turn => {
-						appStore.routeBus.journey.timetables[index].addTurn(turn.onboardStartTime,turn.startTime,turn.runningNo,turn.stoppings,turn.registrationNo,turn.licenseNo);
-					});
-				});
-		    }
-			*/
-
-			if(response.data.returnJourney.stoppings != null){
-				response.data.returnJourney.stoppings.forEach(element => {
-					//appStore.routeBus.addStoppingPlace( element.place,element.latitude,element.longitude)
-					appStore.routeBus.returnJourney.addStopping(element.place, Number(element.latitude),Number(element.longitude),element.duration);
-				});
-		    }
-
-			/*
-			if(response.data.returnJourney.timetables != null){
-				response.data.returnJourney.timetables.forEach((timetable,index) => {
-					appStore.routeBus.returnJourney.addTimetable(timetable.type, timetable.runningDays);
-					timetable.turns.forEach(turn => {
-						appStore.routeBus.returnJourney.timetables[index].addTurn(turn.onboardStartTime,turn.startTime,turn.runningNo,turn.stoppings,turn.registrationNo,turn.licenseNo);
-					});
-				});
-		    }
-			*/
-			
-			console.log(JSON.stringify(toJS(appStore.routeBus)));
-
-			
-			
-			//setBusnew(response.data);  
-			console.log(">>> >>>");
-			console.log(JSON.stringify(toJS(appStore.routeBus)));
-		  } catch(err) {
-			console.log(err);
-		  }  
-		
-	};
-
-	const renderItem = (info: ListRenderItemInfo<Passenger>): React.ReactElement => (
-		<Card key={"driver_"+info.index} style={styles.item}>
-			<View style={{ flexDirection: "row",  justifyContent: 'flex-start', margin: 2}}>
-					<View style={{ padding: 5}}>
-						<Avatar {...{source:"https://routes.lk:7007/users/"+info.item.mobileNumber+"/profile-photo.jpg"}} key={"profile_photo_"+info.item.mobileNumber} style={{ borderWidth: 2, borderColor: "grey"}}  ImageComponent={CachedImage} size="large"/>
-					</View>
-					<View style={{ padding: 5}}>
-						<Text>{info.item.name}</Text>
-						<Text>{info.item.mobileNumber}</Text>
-					</View>
-				</View>
-		</Card>
-	);
-
-	const renderOwnerItem = (info: ListRenderItemInfo<Owner>): React.ReactElement => (
-		<Card key={"driver_"+info.index} style={styles.item}>
-			<View style={{ flexDirection: "row",  justifyContent: 'flex-start', margin: 2}}>
-					<View style={{ padding: 5}}>
-						<Avatar {...{source:"https://routes.lk:7007/users/"+info.item.mobileNumber+"/profile-photo.jpg"}} key={"profile_photo_"+info.item.mobileNumber} style={{ borderWidth: 2, borderColor: "grey"}}  ImageComponent={CachedImage} size="large"/>
-					</View>
-					<View style={{ padding: 5}}>
-						<Text>{info.item.name}</Text>
-						<Text>{info.item.mobileNumber}</Text>
-					</View>
-				</View>
-		</Card>
-	);
-
-	
-	const onEditPress = () => {
-		refStandard.current.close();
-		navigation.navigate("RouteBusEdit");
-	};
-
-	const onDeletePress = () => {
-		refStandardConfirmation.current.open();
-		
-	};
-
-	const deleteBusCancelled = () => {
-		refStandardConfirmation.current.close();
-	};
-
-
-	const deleteBusPress = async() => {
-		
-		const config: AxiosRequestConfig = {
-			headers: {
-			  'Accept': 'application/json',
-			  'token': appStore.user.accessToken
-			} as RawAxiosRequestHeaders,
-		  };
-		  try {
-			console.log("Calling delete rest..."+route.params.id); 
-			const response: AxiosResponse = await client.delete(`/buses/`+route.params.id );
-			console.log(response.status);
-			console.log(response.data.json); 
-			console.log("Submitting..."); 
-			appStore.bus.reset();
-			navigation && navigation.navigate("BusHome", {reload: true});
-		  } catch(err) {
-			console.log(err);
-		  }  
-		
-	};
-
-	const onBusTypeSelect = (index): void => {
-		setSelectedIndexBusType(index);
-		appStore.routeBus.setTypeOfService(routeBusTypes[index-1].name);
-		onTypeOfServiceUpdate();
-
-	};
-
-	const onOperatorTypeSelect = (index): void => {
-		setSelectedOperatorIndex(index);
-		appStore.routeBus.setOperator(operatorTypes[index-1].name);
-		onOperatorUpdate();
-	};
-
-	
-
 	useEffect(() => {
-		setTitle(appStore.routeBus.title);
-		setRouteNo(appStore.routeBus.routeNo);
-		setDistance(appStore.routeBus.distance);
-
-		console.log("useefefct:"+appStore.routeBus.transportAuthority);
-		console.log(">>"+getTransportAuthorityTypesIndexNumber(appStore.routeBus.transportAuthority));
-		
-		setSelectedIndexTransportAuthorityType(new IndexPath(getTransportAuthorityTypesIndexNumber(appStore.routeBus.transportAuthority)));
-		setSelectedOperatorIndex(new IndexPath(getOperatorTypesIndexNumber(appStore.routeBus.operator)));
-		setSelectedIndexBusType(new IndexPath(getServiceTypesIndexNumber(appStore.routeBus.typeOfService)));
-		
-
-		if(route.params?.reload){
-			const fetch = async ()=>{
-				console.log("### calling loadbuses");
-				await loadBusses();
-				setLoading(false);
-			}
-			fetch();
-		}else{
+		(async () => {
+			if (route.params?.reload && route.params?.id) await loadRouteBus();
 			setLoading(false);
-		}	
+		})();
 	}, []);
 
-	
+	// ---------- saving ----------
 
-	const onTransportAuthorityTypeSelect = (index): void => {
-		setSelectedIndexTransportAuthorityType(index);
-		appStore.routeBus.setTransportAuthority(transportAuthorityTypes[index-1].name);
-		onTransportAuthorityUpdate();
-	};
-
-	const renderItemHeader = (): React.ReactElement => (
-		<View>
-			<View style={{paddingTop: 10, flexDirection: "row", justifyContent: "flex-end" }}>	
-				<Button appearance='ghost'  size="small"  style={{ borderColor:"#142169", borderWidth: 2, marginHorizontal: 5 }} >{appStore.routeBus.operator}</Button>
-				<Button size="small" onPress={()=>onTransportServicePress(info.item)}>{appStore.routeBus.typeOfService}</Button>
-			</View>	
-		</View>
-	);
-
-	const renderOptionBusTypes = (routeType): React.ReactElement => (
-		<SelectItem key={routeType.name} title={evaProps => <View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-			<FontAwesome5 name="bus" size={24} color={getRouteColor(routeType.name)} />
-			<Text style={{ paddingHorizontal: 5}}>{routeType.name}</Text>
-		</View>} />
-	);
-
-	const onRunningTimePress = (): void => {
-		console.log("$$$ appStore.routeBus.runningTime:"+appStore.routeBus.runningTime);
-		console.log("$$$ appStore.routeBus.runningTime: h"+Number(appStore.routeBus.runningTime?.match(/(\d+)h/)));
-		console.log("$$$ appStore.routeBus.runningTime: min"+Number(appStore.routeBus.runningTime?.match(/(\d+)mins/)));
-		
-		setRunningTimePickerVisible(true);
-	};
-
-	const onAddStopping = (stopping: string) => () =>  {
-       console.log(stopping);
-	   setSelectedStopping(stopping);
-       // setUploadPhotos(prevState => !prevState);
-    };
-
-	const onDeleteStoppingPlace =  (stopping: string) => async() =>  {
-		const config: AxiosRequestConfig = {
-			headers: {
-			  'Accept': 'application/json',
-			  'token': appStore.user.accessToken
-			} as RawAxiosRequestHeaders,
-		  };
-
-		  try {
-			const response: AxiosResponse = await client.put(`/routebuses/`+appStore.routeBus.objectId+`/stoppingPlaces/delete/`+stopping , config);
-			if(response.status == 200){
-				appStore.routeBus.deleteStoppingPlaceByPlace(stopping);
-			}
-			console.log(response.status);
-		  } catch(err) {
-			console.log(err);
-		  }  
-		
-	};
-
-	const onEditTitleButtomPress = async () => {
-		
-		const config: AxiosRequestConfig = {
-			headers: {
-			  'Accept': 'application/json',
-			  'token': appStore.user.accessToken
-			} as RawAxiosRequestHeaders,
-		  };
-
-		  try {
-			const response: AxiosResponse = await client.put(`/routebuses/`+appStore.routeBus.objectId+`/title/`+title , config);
-			console.log(response.status);
-		  } catch(err) {
-			console.log(err);
-		  }  
-
-		appStore.routeBus.setTitle(title);
-			
-		refRBSheetTitleEdit.current.close();
-		
-	};
-
-	const onEditRouteNoButtomPress = async () => {
-		
-		const config: AxiosRequestConfig = {
-			headers: {
-			  'Accept': 'application/json',
-			  'token': appStore.user.accessToken
-			} as RawAxiosRequestHeaders,
-		  };
-
-		  try {
-			console.log(`/routebuses/`+appStore.routeBus.objectId+`/routeNo/`+routeNo);
-			const response: AxiosResponse = await client.put(`/routebuses/`+appStore.routeBus.objectId+`/routeNo/`+encodeURIComponent(routeNo) , config);
-			console.log(response.status);
-		  } catch(err) {
-			console.log(err);
-		  }  
-		appStore.routeBus.setRouteNo(routeNo);	
-		refRBSheetRouteNoEdit.current.close();
-		
-	};
-
-	const onEditDistanceButtomPress = async () => {
-		const config: AxiosRequestConfig = {
-			headers: {
-				'Accept': 'application/json',
-				'token': appStore.user.accessToken
-			} as RawAxiosRequestHeaders,
-		};
-
+	// Every field saves on its own endpoint; the store only changes once the server accepts it.
+	const save = async (key: string, path: string, apply: () => void, body: any = {}) => {
+		setSaving(key);
 		try {
-			const response: AxiosResponse = await client.put(`/routebuses/`+appStore.routeBus.objectId+`/distance/`+encodeURIComponent(distance) , config);
-			console.log(response.status);
-		} catch(err) {
+			const response = await client.put(`/routebuses/${id}/${path}`, body, config());
+			if (response.data?.success === "false") {
+				Alert.alert("Not saved", response.data?.message || "Please try again.");
+				return false;
+			}
+			apply();
+			setSavedKey(key);
+			setTimeout(() => setSavedKey(k => (k === key ? "" : k)), 1800);
+			return true;
+		} catch (err: any) {
 			console.log(err);
-		}  
-		appStore.routeBus.setDistance(distance);	
-		refRBSheetDistanceEdit.current.close();
-		
+			Alert.alert("Not saved", err?.response?.data?.message || "Please check your connection and try again.");
+			return false;
+		} finally {
+			setSaving("");
+		}
 	};
 
-	const onNavigateToRotationPlans = (): void => {
-		navigation.navigate("RouteBusRotationPlansList")
+	const onSelectService = (name: string) => {
+		if (name === routeBus.typeOfService || saving) return;
+		save("typeOfService", `typeOfService/${encodeURIComponent(name)}`, () => routeBus.setTypeOfService(name));
 	};
 
-	const onNavigateToRotationBuses = (): void => {
-		navigation.navigate("RouteBusRotationBusesList")
+	const onSelectOperator = (name: string) => {
+		if (name === routeBus.operator || saving) return;
+		save("operator", `operator/${encodeURIComponent(name)}`, () => routeBus.setOperator(name));
 	};
 
+	const onSelectAuthority = (name: string) => {
+		if (name === routeBus.transportAuthority || saving) return;
+		save("transportAuthority", `transportAuthority/${encodeURIComponent(name)}`, () => routeBus.setTransportAuthority(name));
+	};
 
+	const openField = (key: TextField) => {
+		setEditingField(key);
+		setFieldValue((routeBus as any)[key] || "");
+		setFieldError("");
+		refFieldSheet.current?.open();
+	};
 
-	
-	
+	const onSaveField = async () => {
+		if (!editingField) return;
+		const value = fieldValue.trim();
+		if (!value && editingField !== "distance") {
+			setFieldError(`${TEXT_FIELDS[editingField].label} can't be empty`);
+			return;
+		}
+		if (editingField === "distance" && value && isNaN(Number(value))) {
+			setFieldError("Enter the distance as a number");
+			return;
+		}
+		if (value === ((routeBus as any)[editingField] || "")) {
+			refFieldSheet.current?.close();
+			return;
+		}
+		const key = editingField;
+		const ok = await save(key, `${TEXT_FIELDS[key].path}/${encodeURIComponent(value)}`, () => {
+			if (key === "title") routeBus.setTitle(value);
+			else if (key === "routeNo") routeBus.setRouteNo(value);
+			else routeBus.setDistance(value);
+		});
+		if (ok) refFieldSheet.current?.close();
+	};
+
+	const onRunningTimeConfirm = (picked: any) => {
+		setRunningTimeVisible(false);
+		const hours = picked.hours || 0;
+		const minutes = picked.minutes || 0;
+		const value = hours > 0 ? `${hours}h ${minutes}mins` : `${minutes} mins`;
+		save("runningTime", `runningTime/${encodeURIComponent(value)}`, () => routeBus.setRunningTime(value));
+	};
+
+	// ---------- stops ----------
+
+	const stops: any[] = routeBus.stoppingPlaces.slice();
+
+	const onPlacePicked = async (data: any, details: any) => {
+		if (!details?.geometry?.location) return;
+		let place = data.description || "";
+		if (place.indexOf(",") > 0) place = place.slice(0, place.indexOf(","));
+		const lat = Number(details.geometry.location.lat);
+		const lng = Number(details.geometry.location.lng);
+		refAutoComplete.current?.setAddressText("");
+		const at = insertAfter >= 0 && insertAfter < stops.length ? insertAfter + 1 : -1;
+		const body: any = { place, latitude: lat, longitude: lng };
+		if (at >= 0) body.index = at;
+		const ok = await save("stops", "stoppingPlaces/add", () => {
+			if (at >= 0) routeBus.addStoppingPlaceAtIndex(place, lat, lng, at);
+			else routeBus.addStoppingPlace(place, lat, lng);
+		}, body);
+		if (ok) setInsertAfter(-1);
+	};
+
+	const onRemoveStop = (index: number) => {
+		const s = stops[index];
+		if (!s) return;
+		const duplicates = stops.filter(x => x.place === s.place).length;
+		Alert.alert(
+			`Remove ${s.place}?`,
+			duplicates > 1 ? `Every stop named ${s.place} will be removed from this route.` : "It will be removed from this route's stop list.",
+			[
+				{ text: "Cancel", style: "cancel" },
+				{
+					text: "Remove", style: "destructive", onPress: () =>
+						save("stops", `stoppingPlaces/delete/${encodeURIComponent(s.place)}`, () => {
+							// The server removes every stop with this name, so mirror that.
+							for (let i = routeBus.stoppingPlaces.length - 1; i >= 0; i--) {
+								if (routeBus.stoppingPlaces[i].place === s.place) routeBus.deleteStoppingPlaceByIndex(i);
+							}
+							setInsertAfter(-1);
+						}),
+				},
+			]);
+	};
+
+	// ---------- navigation ----------
+
+	const openJourneyStops = (journeyType: string) => {
+		const j = journeyType === "RouteBusReturnJourney" ? routeBus.returnJourney : routeBus.journey;
+		const first = j?.stoppings?.[0];
+		navigation.navigate("RouteBusJourneyStoppingsListEdit", {
+			id,
+			journeyType,
+			...(first ? { latitude: first.latitude, longitude: first.longitude } : {}),
+		});
+	};
+	const openJourneySchedules = (journeyType: string) =>
+		navigation.navigate("RouteBusJourneySchedulesEdit", { id, journeyType });
+
+	// ---------- render ----------
 
 	if (loading) {
-		return <ActivityIndicator />;
+		return (
+			<View style={styles.loadingBox}>
+				<ActivityIndicator size="large" color={PRIMARY} />
+				<RNText style={styles.loadingText}>Loading route…</RNText>
+			</View>
+		);
 	}
 
+	const service = getComfortClassStyle(routeBus.typeOfService);
+	const first = stops[0]?.place;
+	const last = stops.length > 1 ? stops[stops.length - 1]?.place : "";
+
+	const savingBadge = (key: string) =>
+		saving === key ? <ActivityIndicator size="small" color={PRIMARY} style={{ marginLeft: 8 }} />
+			: savedKey === key ? (
+				<View style={styles.savedBadge}>
+					<MaterialIcons name="check" size={12} color="#047857" />
+					<RNText style={styles.savedText}>Saved</RNText>
+				</View>
+			) : null;
+
+	const renderDetailRow = (
+		key: string,
+		icon: keyof typeof MaterialIcons.glyphMap,
+		label: string,
+		value: string,
+		onPress: () => void,
+		last = false
+	) => (
+		<TouchableOpacity
+			style={[styles.row, !last && styles.rowDivider]}
+			onPress={onPress}
+			disabled={!!saving}
+			activeOpacity={0.8}
+			accessibilityRole="button"
+			accessibilityLabel={`Edit ${label}`}>
+			<View style={[styles.rowIcon, { backgroundColor: "#EEF2FF" }]}>
+				<MaterialIcons name={icon} size={18} color={PRIMARY} />
+			</View>
+			<View style={{ flex: 1 }}>
+				<RNText style={styles.rowLabel}>{label}</RNText>
+				<RNText style={[styles.rowValue, !value && styles.rowValueEmpty]} numberOfLines={1}>{value || "Not set"}</RNText>
+			</View>
+			{savingBadge(key)}
+			<MaterialIcons name="edit" size={18} color="#9CA3AF" style={{ marginLeft: 8 }} />
+		</TouchableOpacity>
+	);
+
+	const renderJourneyCard = (journeyType: "RouteBusJourney" | "RouteBusReturnJourney") => {
+		const isReturn = journeyType === "RouteBusReturnJourney";
+		const j = isReturn ? routeBus.returnJourney : routeBus.journey;
+		const stopCount = j?.stoppings?.length || 0;
+		const schedules: any[] = j?.schedules?.slice() || [];
+		const timetables = schedules.reduce((n, s) => n + (s.timetables?.length || 0), 0);
+		const from = j?.stoppings?.[0]?.place;
+		const to = stopCount > 1 ? j.stoppings[stopCount - 1]?.place : "";
+		const color = isReturn ? "#0E7490" : "#047857";
+		const tint = isReturn ? "#CFFAFE" : "#D1FAE5";
+		return (
+			<View style={styles.panelFlush}>
+				<View style={styles.journeyHeader}>
+					<View style={[styles.rowIcon, { backgroundColor: tint }]}>
+						<MaterialIcons name={isReturn ? "arrow-back" : "arrow-forward"} size={18} color={color} />
+					</View>
+					<View style={{ flex: 1 }}>
+						<RNText style={styles.journeyTitle}>{isReturn ? "Return journey" : "Journey"}</RNText>
+						<RNText style={styles.journeyEnds} numberOfLines={1}>
+							{from ? `${from}${to ? "  →  " + to : ""}` : "No stops yet"}
+						</RNText>
+					</View>
+				</View>
+				<TouchableOpacity style={[styles.row, styles.rowDivider, styles.rowTopDivider]} onPress={() => openJourneyStops(journeyType)} activeOpacity={0.8}>
+					<MaterialIcons name="place" size={18} color="#6B7280" style={{ marginRight: 10 }} />
+					<RNText style={styles.subRowTitle}>Stops</RNText>
+					<View style={styles.countPill}><RNText style={styles.countPillText}>{stopCount}</RNText></View>
+					<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+				</TouchableOpacity>
+				<TouchableOpacity style={styles.row} onPress={() => openJourneySchedules(journeyType)} activeOpacity={0.8}>
+					<MaterialIcons name="date-range" size={18} color="#6B7280" style={{ marginRight: 10 }} />
+					<RNText style={styles.subRowTitle}>Schedules</RNText>
+					<RNText style={styles.subRowMeta}>{timetables > 0 ? `${timetables} timetable${timetables === 1 ? "" : "s"}` : ""}</RNText>
+					<View style={styles.countPill}><RNText style={styles.countPillText}>{schedules.length}</RNText></View>
+					<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+				</TouchableOpacity>
+			</View>
+		);
+	};
+
 	return (
-		
-		<ScrollView style={{ flex: 1}} keyboardShouldPersistTaps='handled'>
-		
+		<View style={styles.screen}>
+			<ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
 
-		<View>
-
-				<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-					<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-						<Text style={{ padding: 5, paddingLeft: 10}}>Transport Authority Type</Text>
-						<View style={{ margin: 10}}>
-							<Select
-								placeholder='Default'
-								value={transportAuthorityType.name}
-								selectedIndex={selectedIndexTransportAuthorityType}
-								onSelect={(index: IndexPath) => onTransportAuthorityTypeSelect(index)}>
-								{transportAuthorityTypes.map(renderOptionBusTypes)}
-							</Select>
+				{/* Header */}
+				<View style={styles.preview}>
+					<View style={styles.routeBoard}>
+						<RNText style={styles.routeBoardLabel}>ROUTE</RNText>
+						<RNText style={styles.routeBoardNo} numberOfLines={1} adjustsFontSizeToFit>{routeBus.routeNo || "—"}</RNText>
+					</View>
+					<View style={{ flex: 1, marginLeft: 14 }}>
+						<RNText style={styles.previewTitle} numberOfLines={2}>{routeBus.title || "Untitled route"}</RNText>
+						<RNText style={styles.previewEnds} numberOfLines={1}>
+							{first ? `${first}${last ? "  →  " + last : ""}` : "No stops yet"}
+						</RNText>
+						<View style={styles.previewChips}>
+							{!!routeBus.typeOfService && (
+								<View style={[styles.chip, { backgroundColor: service.bg, borderColor: service.border }]}>
+									<MaterialIcons name={service.icon as any} size={12} color={service.fg} />
+									<RNText style={[styles.chipText, { color: service.fg }]}>{routeBus.typeOfService}</RNText>
+								</View>
+							)}
+							{!!routeBus.operator && <View style={styles.chip}><RNText style={styles.chipText}>{routeBus.operator}</RNText></View>}
+							{!!routeBus.transportAuthority && <View style={styles.chip}><RNText style={styles.chipText}>{routeBus.transportAuthority}</RNText></View>}
 						</View>
 					</View>
 				</View>
-
-				<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-					<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-						<Text style={{ padding: 5, paddingLeft: 10}}>Service Type</Text>
-						<View style={{ margin: 10}}>
-							<Select
-								placeholder='Default'
-								value={routeType.name}
-								selectedIndex={selectedIndexBusType}
-								onSelect={(index: IndexPath) => onBusTypeSelect(index)}>
-								{routeBusTypes.map(renderOptionBusTypes)}
-							</Select>
-						</View>
-					</View>
+				<View style={styles.autosave}>
+					<MaterialIcons name="cloud-done" size={14} color="#6B7280" />
+					<RNText style={styles.autosaveText}>Changes save as you make them</RNText>
 				</View>
 
-				<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-					<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-						<Text style={{ padding: 5, paddingLeft: 10}}>Operator Type</Text>
-						<View style={{ margin: 10}}>
-							<Select
-								placeholder='Default'
-								value={operatorType.name}
-								selectedIndex={selectedOperatorIndex}
-								onSelect={(index: IndexPath) => onOperatorTypeSelect(index)}>
-								{operatorTypes.map(renderOptionBusTypes)}
-							</Select>
-						</View>
-					</View>
+				{/* Details */}
+				<RNText style={styles.sectionTitle}>Route details</RNText>
+				<View style={styles.panelFlush}>
+					{renderDetailRow("title", "label-outline", "Route name", routeBus.title, () => openField("title"))}
+					{renderDetailRow("routeNo", "pin", "Route number", routeBus.routeNo, () => openField("routeNo"))}
+					{renderDetailRow("distance", "straighten", "Distance", routeBus.distance ? `${routeBus.distance} km` : "", () => openField("distance"))}
+					{renderDetailRow("runningTime", "schedule", "Running time", routeBus.runningTime, () => setRunningTimeVisible(true), true)}
 				</View>
 
-				<Card style={{ margin: 10}}>
-					<Text style={styles.itemHeaderTitle}>Title</Text>
-					<View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-						<Text>{appStore.routeBus.title}</Text>
-						<MDIcon name="arrow-forward" style={styles.itemContentIcon} onPress={() => refRBSheetTitleEdit.current.open()}/>
-					</View>
-				</Card>
-
-				<Card style={{ margin: 10}}>
-					<Text style={styles.itemHeaderTitle}>Route No.</Text>
-					<View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-						<Text>{appStore.routeBus.routeNo}</Text>
-						<MDIcon name="arrow-forward" style={styles.itemContentIcon} onPress={() => refRBSheetRouteNoEdit.current.open()}/>
-					</View>
-				</Card>
-
-				<Card style={{ margin: 10}}>
-					<Text style={styles.itemHeaderTitle}>Distance (km)</Text>
-					<View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-						<Text>{appStore.routeBus.distance}</Text>
-						<MDIcon name="arrow-forward" style={styles.itemContentIcon} onPress={() => refRBSheetDistanceEdit.current.open()}/>
-					</View>
-				</Card>
-
-
-				<Card style={{ margin: 10, borderRadius:10}}>
-					<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-						<Text style={{ padding: 5, paddingLeft: 10}}>Running Time</Text>
-						<View style={{backgroundColor: "#F1F1F1"}}>
-							<Pressable onPress={() => onRunningTimePress()}>
-							<View pointerEvents="none">
-								<Input placeholder="Running time..." value={appStore.routeBus.runningTime}/>
+				{/* Service type */}
+				<View style={styles.sectionHeader}>
+					<RNText style={styles.sectionTitleInline}>Service type</RNText>
+					{savingBadge("typeOfService")}
+				</View>
+				{routeBusTypes.map(t => {
+					const active = routeBus.typeOfService === t.name;
+					const s = getComfortClassStyle(t.name);
+					return (
+						<TouchableOpacity
+							key={t.name}
+							style={[styles.option, active && { borderColor: s.fg, backgroundColor: s.bg }]}
+							onPress={() => onSelectService(t.name)}
+							disabled={!!saving}
+							activeOpacity={0.85}
+							accessibilityRole="radio"
+							accessibilityState={{ selected: active }}>
+							<View style={[styles.optionIcon, { backgroundColor: active ? "#FFFFFF" : s.bg }]}>
+								<MaterialIcons name={s.icon as any} size={18} color={s.fg} />
 							</View>
-						</Pressable>
-						
-						</View>
-						
-						
-					</View>
-				</Card>
-
-				<View style={{ margin: 10}}>
-					<View style={styles.labelContainer}>
-						<Text style={styles.label}>Stopping Locations</Text>
-					</View>
-					<View style={styles.descriptionInputContainer}>
-					<View style={{flexDirection: "row", flexWrap: "wrap"}}>
-					{appStore.routeBus.stoppingPlaces.map(function(stopping, index){
-						if(stopping == selectedStopping){
-							return <TouchableOpacity key={index} style={{flexDirection: "row" ,borderWidth: 1, padding: 2, margin: 2, borderColor: "#222"}} onPress={onAddStopping(stopping)}>
-										<Text style={{padding: 2}}>{stopping.place}</Text>
-										<AntDesign style={{top: 4}} name="close" size={18} color="red" onPress={onDeleteStoppingPlace(stopping.place)} />
-								</TouchableOpacity>
-						}else{
-							return <TouchableOpacity key={index} style={{flexDirection: "row" ,borderWidth: 1, padding: 2, margin: 2, borderColor: "#bbb"}} onPress={onAddStopping(stopping)}>
-										<Text style={{padding: 2}}>{stopping.place}</Text>
-										<AntDesign style={{top: 4}} name="close" size={18} color="red" onPress={onDeleteStoppingPlace(stopping.place)} />
-								</TouchableOpacity>
-						}
-						
-					})}	
-					</View>	
-						<GooglePlacesAutocomplete
-				keyboardShouldPersistTaps={ "handled" }
-				ref={refAutoComplete}
-				styles={{
-					container:{
-						
-						borderColor: "grey",
-						borderWidth: 1
-					},
-					textInputContainer: {
-						marginTop: 0,
-						borderColor: 'grey',
-						borderWidth: 1
-					},
-					textInput: {
-						height: 38,
-						color: 'grey',
-						fontSize: 16
-					}
-				}}
-				
-				renderRow={(rowData) => {
-				const title = rowData.structured_formatting.main_text;
-				var address=""
-				if(rowData.structured_formatting.secondary_text){
-					var lastIndex=rowData.structured_formatting.secondary_text.lastIndexOf(",");
-					if(lastIndex>0)
-						address = rowData.structured_formatting.secondary_text.slice(0,lastIndex);
-				}
-				
-				return (
-					<View style={{ padding: 0 }}>
-					
-					<Text style={{ fontSize: 14 }}>{title}</Text>
-					<Text style={{ fontSize: 14, color: '#777777',}}>{address}</Text>
-					</View>
+							<View style={{ flex: 1 }}>
+								<View style={{ flexDirection: "row", alignItems: "center" }}>
+									<RNText style={[styles.optionTitle, active && { color: s.fg }]}>{t.name}</RNText>
+									{t.ac && (
+										<View style={styles.acBadge}>
+											<MaterialIcons name="ac-unit" size={11} color="#0E7490" />
+											<RNText style={styles.acBadgeText}>A/C</RNText>
+										</View>
+									)}
+								</View>
+								<RNText style={styles.optionSubtitle} numberOfLines={1}>{t.details}</RNText>
+							</View>
+							<MaterialIcons name={active ? "radio-button-checked" : "radio-button-unchecked"} size={20} color={active ? s.fg : "#D1D5DB"} />
+						</TouchableOpacity>
 					);
-				}}
-				placeholder='Enter Location'
-				textInputProps={{
-					selectionColor:"#142169",
-					cursorColor:"#142169"
-				}}
-				minLength={2}
-				fetchDetails={true}
-				onPress={async (data, details = null) => {
-					// 'details' is provided when fetchDetails = true
-					console.log(data);
-					console.log("*****");
-					console.log(data.description)
-					console.log(Number(details.geometry.location.lat)+":"+Number(details.geometry.location.lng))
-					
-					var address=data.description;
-					
-					if(data.description.indexOf(",")>0){
-					   var index=data.description.indexOf(",");
-				       address = data.description.slice(0,index);
-					}
-					
-					
-					refAutoComplete.current?.setAddressText("");
-					
-					if(selectedStopping != ""){
-						var index = appStore.routeBus.getIndex(selectedStopping);
-						const data = {
-											place: address,
-											latitude: details.geometry.location.lat,
-											longitude: details.geometry.location.lng,
-											index: index+1
-											};
-						console.log("data>> "+JSON.stringify(data));
-						//const jsonObject = JSON.parse(jsonString);
-						const config: AxiosRequestConfig = {
-							headers: {
-								'Accept': 'application/json',
-								'token': appStore.user.accessToken
-							} as RawAxiosRequestHeaders,
-						};
+				})}
 
-						try {
-							const response: AxiosResponse = await client.put(`/routebuses/`+appStore.routeBus.objectId+`/stoppingPlaces/add` , data, config);
-							console.log(response.status);
-							if(response.status == 200){
-								appStore.routeBus.addStoppingPlaceAtIndex(address,Number(details.geometry.location.lat),Number(details.geometry.location.lng),index+1);
-								setSelectedStopping("");
-							}
-						} catch(err) {
-							console.log(err);
-						}  
-						
-						
-					}else{
-						
-							
-						const data = {
-											place: address,
-											latitude: details.geometry.location.lat,
-											longitude: details.geometry.location.lng
-											};
-						console.log("data>> "+JSON.stringify(data));
-						//const jsonObject = JSON.parse(jsonString);
-						const config: AxiosRequestConfig = {
-							headers: {
-								'Accept': 'application/json',
-								'token': appStore.user.accessToken
-							} as RawAxiosRequestHeaders,
-						};
-
-						try {
-							const response: AxiosResponse = await client.put(`/routebuses/`+appStore.routeBus.objectId+`/stoppingPlaces/add` , data, config);
-							console.log(response.status);
-						} catch(err) {
-							console.log(err);
-						}  
-						appStore.routeBus.addStoppingPlace(address,Number(details.geometry.location.lat),Number(details.geometry.location.lng));
-					}
-					
-				}}
-
-				onFail={(error) => console.error(error)}
-
-				predefinedPlaces={[]}
-				debounce={200}
-				timeout={20000}
-			
-			
-				query={{
-					key: 'AIzaSyDmFlx79dIq9lzTupQGttpE8m8eQ5ZS5yA',
-					language: 'en',
-					components: 'country:lk',
-					componentRestrictions:'country:lk',
-					libraries: 'places'
-				}}
-			/>
-					</View>	
-					
+				{/* Operator */}
+				<View style={styles.sectionHeader}>
+					<RNText style={styles.sectionTitleInline}>Operator</RNText>
+					{savingBadge("operator")}
+				</View>
+				<View style={styles.segment}>
+					{operatorTypes.map(o => {
+						const active = routeBus.operator === o.name;
+						return (
+							<TouchableOpacity
+								key={o.name}
+								style={[styles.segmentItem, active && styles.segmentItemActive]}
+								onPress={() => onSelectOperator(o.name)}
+								disabled={!!saving}
+								activeOpacity={0.85}
+								accessibilityRole="radio"
+								accessibilityState={{ selected: active }}>
+								<MaterialIcons name={OPERATOR_ICONS[o.name] || "business"} size={18} color={active ? "#FFFFFF" : "#6B7280"} />
+								<RNText style={[styles.segmentText, active && styles.segmentTextActive]}>{o.name}</RNText>
+							</TouchableOpacity>
+						);
+					})}
 				</View>
 
-		</View>		
-		
-		<Card style={styles.item} onPress={() => navigation.navigate("RouteBusJourneyDetails", {id: appStore.routeBus.objectId})}>
-			<View style={{flex: 1, flexDirection: "row", justifyContent: "space-between"}}>
-				<Text style={{ flex: 1 , margin: 5}} category="h6">Journey</Text>
-			</View>
-
-		
-			<Card style={{ marginTop: 10, borderRadius:10}} onPress={() => navigation.navigate("RouteBusJourneyStoppingsListEdit", {id: appStore.routeBus.objectId, latitude: appStore.routeBus.journey.stoppings[0].latitude,  longitude: appStore.routeBus.journey.stoppings[0].longitude, journeyType: "RouteBusJourney"})}>
-				<View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-					<Text>Stoppings</Text>
-					<MDIcon name="arrow-forward" style={styles.itemContentIcon} onPress={() => navigation.navigate("RouteBusJourneyStoppingsListEdit",{id: appStore.routeBus.objectId, journeyType: "RouteBusJourney"})}/>
+				{/* Authority */}
+				<View style={styles.sectionHeader}>
+					<RNText style={styles.sectionTitleInline}>Transport authority</RNText>
+					{savingBadge("transportAuthority")}
 				</View>
-			</Card>
-			<Card style={{ marginTop: 10, borderRadius:10}} onPress={() => navigation.navigate("RouteBusJourneySchedulesEdit", {id: appStore.routeBus.objectId, journeyType: "RouteBusJourney"})}>
-				<View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-					<Text>Schedules</Text>
-					<MDIcon name="arrow-forward" style={styles.itemContentIcon} onPress={() => navigation.navigate("RouteBusJourneySchedulesEdit", {id: appStore.routeBus.objectId, journeyType: "RouteBusJourney"})}/>
+				<View style={styles.panelFlush}>
+					{transportAuthorityTypes.map((a, i) => {
+						const active = routeBus.transportAuthority === a.name;
+						return (
+							<TouchableOpacity
+								key={a.name}
+								style={[styles.row, i < transportAuthorityTypes.length - 1 && styles.rowDivider]}
+								onPress={() => onSelectAuthority(a.name)}
+								disabled={!!saving}
+								activeOpacity={0.8}
+								accessibilityRole="radio"
+								accessibilityState={{ selected: active }}>
+								<View style={[styles.authorityCode, active && { backgroundColor: PRIMARY }]}>
+									<RNText style={[styles.authorityCodeText, active && { color: "#FFFFFF" }]} numberOfLines={1} adjustsFontSizeToFit>{a.name}</RNText>
+								</View>
+								<RNText style={[styles.authorityName, active && { color: "#1E1B4B", fontWeight: "700" }]} numberOfLines={2}>{a.details}</RNText>
+								<MaterialIcons name={active ? "radio-button-checked" : "radio-button-unchecked"} size={20} color={active ? PRIMARY : "#D1D5DB"} />
+							</TouchableOpacity>
+						);
+					})}
 				</View>
-			</Card>
-		</Card>
 
-		<Card style={styles.item}>
-			<View style={{flex: 1, flexDirection: "row", justifyContent: "space-between"}}>
-				<Text style={{ flex: 1 , margin: 5}} category="h6">Return Journey</Text>
-			</View>
-			<Divider />
-			
-			
-			<Card style={{ marginTop: 10, borderRadius:10}} onPress={() => navigation.navigate("RouteBusJourneyStoppingsListEdit", {id: appStore.routeBus.objectId, latitude: appStore.routeBus.returnJourney.stoppings[0].latitude,  longitude: appStore.routeBus.returnJourney.stoppings[0].longitude, journeyType: "RouteBusReturnJourney"})}>
-				<View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-					<Text>Stoppings</Text>
-					<MDIcon name="arrow-forward" style={styles.itemContentIcon} onPress={() => navigation.navigate("RouteBusJourneyStoppingsListEdit",{id: appStore.routeBus.objectId, journeyType: "RouteBusReturnJourney"})}/>
+				{/* Stops */}
+				<View style={styles.sectionHeader}>
+					<RNText style={styles.sectionTitleInline}>Route stops</RNText>
+					{stops.length > 0 && <RNText style={styles.sectionCount}>{stops.length}</RNText>}
+					{savingBadge("stops")}
 				</View>
-			</Card>
-
-			<Card style={{ marginTop: 10, borderRadius:10}} onPress={() => navigation.navigate("RouteBusJourneySchedulesEdit", {id: appStore.routeBus.objectId, journeyType: "RouteBusReturnJourney"})}>
-				<View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-					<Text>Schedules</Text>
-					<MDIcon name="arrow-forward" style={styles.itemContentIcon} onPress={() => navigation.navigate("RouteBusJourneySchedulesEdit", {id: appStore.routeBus.objectId, journeyType: "RouteBusReturnJourney"})}/>
-				</View>
-			</Card>
-		</Card>
-		<Card style={{ margin: 10, borderRadius:10}} onPress={onNavigateToRotationBuses}>
-			<View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-				<Text>Rotation Buses</Text>
-				<MDIcon name="arrow-forward" style={styles.itemContentIcon} onPress={onNavigateToRotationBuses}/>
-			</View>
-		</Card>
-		<Card style={{ margin: 10, borderRadius:10}} onPress={onNavigateToRotationPlans}>
-			<View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-				<Text>Rotation Plans</Text>
-				<MDIcon name="arrow-forward" style={styles.itemContentIcon} onPress={onNavigateToRotationPlans}/>
-			</View>
-		</Card>
-
-
-		<RBSheet draggable dragOnContent key="busActions" ref={refStandard} height={250}>
-			<View style={{ paddingHorizontal: 10}}>
-				<View style={{ flexDirection: "row",  justifyContent: 'center' , padding: 5, margin: 5}}>
-					<RNText style={{ fontWeight: "500", fontSize: 18}}>Actions</RNText>
-				</View>
-				<TouchableOpacity onPress={onEditPress} style={{ flexDirection: "row",  justifyContent: 'space-between' , margin: 5, padding: 10, borderColor: "grey", borderWidth: 1, borderRadius: 5 }}>
-					<MDIcon name="edit" style={styles.editItemContentIcon}/>
-					<Text>Edit</Text>
-					<MDIcon name="arrow-forward" style={styles.itemContentIcon} onPress={onEditPress}/>
-				</TouchableOpacity>
-
-				<TouchableOpacity onPress={onDeletePress} style={{ flexDirection: "row",  justifyContent: 'space-between' , margin: 5, padding: 10, borderColor: "grey", borderWidth: 1, borderRadius: 5 }}>
-					<MDIcon name="delete" style={styles.deleteItemContentIcon}/>
-					<Text>Delete</Text>
-					<MDIcon name="arrow-forward" style={styles.itemContentIcon} onPress={onEditPress}/>
-				</TouchableOpacity>
-				
-			</View>
-
-			<RBSheet draggable dragOnContent key="busDeleteConfirmation" ref={refStandardConfirmation} height={300}>
-				<View style={{ paddingHorizontal: 10}}>
-					<View style={{ flexDirection: "row",  justifyContent: 'center' , padding: 5, margin: 5}}>
-						<RNText style={{ fontWeight: "500", fontSize: 18}}>Confirmation</RNText>
-					</View>
-					
-					<Text style={{ padding: 5 }}>Are you sure?  You want to delete Bus</Text>
-						
-					<View style={{flex: 1,flexDirection: "row", justifyContent: "space-between"}}>
-							<Button size="large" style={{ flex: 3 , margin: 5, backgroundColor: "#D69200" , borderRadius:50, margin: 10, borderColor: "#D69200" }} onPress={deleteBusCancelled} >Cancel</Button>
-							<Button size="large" style={{ flex: 3 , margin: 5, backgroundColor: "#B12048", borderRadius:50, margin: 10, borderColor: "#B12048"}} onPress={deleteBusPress}>Delete</Button>
-					</View>
-				</View>
-			</RBSheet>
-		</RBSheet>
-
-		<RBSheet draggable dragOnContent key="titleEdit" ref={refRBSheetTitleEdit} height={200}>
-			<View>
-			<Input
-				style={{paddingHorizontal: 10}}
-				placeholder="Title"
-				value={title}
-				selectionColor="#197519"
-				cursorColor="#197519"
-				onChangeText={(text) => setTitle(text)} 
-			/>
-				
-				<View style={{flex: 1,flexDirection: "row", justifyContent: "space-between"}}>
-				<Button style={{ flex: 1, borderRadius:50, margin: 10}} size="large" onPress={onEditTitleButtomPress}>Update</Button>
-				</View>
-			</View>
-		</RBSheet>
-
-		<RBSheet draggable dragOnContent key="routeNoEdit" ref={refRBSheetRouteNoEdit} height={200}>
-			<View>
-			<Input
-				style={{paddingHorizontal: 10}}
-				placeholder="Route No."
-				value={routeNo}
-				selectionColor="#197519"
-				cursorColor="#197519"
-				onChangeText={(text) => setRouteNo(text)} 
-			/>
-				
-				<View style={{flex: 1,flexDirection: "row", justifyContent: "space-between"}}>
-				<Button style={{ flex: 1, borderRadius:50, margin: 10}} size="large" onPress={onEditRouteNoButtomPress}>Update</Button>
-				</View>
-			</View>
-		</RBSheet>
-
-		<RBSheet draggable dragOnContent key="distanceEdit" ref={refRBSheetDistanceEdit} height={200}>
-			<View>
-			<Input
-				style={{paddingHorizontal: 10}}
-				placeholder="Distance"
-				value={distance}
-				selectionColor="#197519"
-				cursorColor="#197519"
-				onChangeText={(text) => setDistance(text)} 
-			/>
-				
-				<View style={{flex: 1,flexDirection: "row", justifyContent: "space-between"}}>
-				<Button style={{ flex: 1, borderRadius:50, margin: 10}} size="large" onPress={onEditDistanceButtomPress}>Update</Button>
-				</View>
-			</View>
-		</RBSheet>
-
-		<TimerPickerModal
-						    visible={isRunningTimePickerVisible}
-              				setIsVisible={setRunningTimePickerVisible}
-							hideDays={true}
-							hideSeconds
-							LinearGradient={LinearGradient}
-							minuteLabel="mins"
-							initialValue={{
-								hours: appStore?.routeBus?.runningTime ? Number(appStore?.routeBus?.runningTime.match(/(\d+)\s*h\s*(\d+)\s*mins/)?.[1] || 0) : 0,
-								minutes: appStore?.routeBus?.runningTime ? Number(appStore?.routeBus?.runningTime.match(/(\d+)\s*h\s*(\d+)\s*mins/)?.[2] || 0) : 0
+				<View style={styles.panel}>
+					{stops.length === 0 ? (
+						<View style={styles.stopsEmpty}>
+							<MaterialIcons name="place" size={22} color="#A5B4FC" />
+							<RNText style={styles.stopsEmptyText}>No stops yet. Search below to add them in travel order.</RNText>
+						</View>
+					) : (
+						stops.map((s, i) => {
+							const isFirst = i === 0;
+							const isLast = i === stops.length - 1;
+							const selected = insertAfter === i;
+							return (
+								<View key={i + "_" + s.place} style={styles.stopRow}>
+									<View style={styles.stopRail}>
+										<View style={[styles.railLine, isFirst && { backgroundColor: "transparent" }]} />
+										<View style={[styles.stopDot, (isFirst || isLast) && styles.stopDotEnd]} />
+										<View style={[styles.railLine, isLast && { backgroundColor: "transparent" }]} />
+									</View>
+									<TouchableOpacity
+										style={[styles.stopBody, selected && styles.stopBodySelected]}
+										onPress={() => setInsertAfter(selected ? -1 : i)}
+										activeOpacity={0.8}
+										accessibilityLabel={`${s.place}. Tap to add the next stop after this one`}>
+										<RNText style={[styles.stopName, (isFirst || isLast) && { fontWeight: "800" }]} numberOfLines={1}>{s.place}</RNText>
+										{(isFirst || isLast || selected) && (
+											<RNText style={[styles.stopTag, selected && { color: PRIMARY }]}>
+												{selected ? "Adding after this stop" : isFirst ? "Start" : "End"}
+											</RNText>
+										)}
+									</TouchableOpacity>
+									<TouchableOpacity
+										onPress={() => onRemoveStop(i)}
+										disabled={!!saving}
+										style={styles.stopRemove}
+										hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+										accessibilityLabel={`Remove ${s.place}`}>
+										<MaterialIcons name="close" size={18} color="#9CA3AF" />
+									</TouchableOpacity>
+								</View>
+							);
+						})
+					)}
+					<View style={styles.placesWrap}>
+						<GooglePlacesAutocomplete
+							ref={refAutoComplete}
+							placeholder={insertAfter >= 0 ? `Add a stop after ${stops[insertAfter]?.place}` : "Search a place to add a stop"}
+							minLength={2}
+							fetchDetails={true}
+							debounce={200}
+							timeout={20000}
+							predefinedPlaces={[]}
+							keyboardShouldPersistTaps="handled"
+							onPress={onPlacePicked}
+							onFail={(error) => console.log(error)}
+							query={{ key: GOOGLE_PLACES_KEY, language: "en", components: "country:lk" }}
+							textInputProps={{ selectionColor: PRIMARY, cursorColor: PRIMARY, placeholderTextColor: "#9CA3AF" }}
+							renderLeftButton={() => (
+								<View style={styles.placesIcon}>
+									<MaterialIcons name="add-location-alt" size={18} color={PRIMARY} />
+								</View>
+							)}
+							renderRow={(rowData) => {
+								const t = rowData.structured_formatting?.main_text;
+								let address = rowData.structured_formatting?.secondary_text || "";
+								const lastComma = address.lastIndexOf(",");
+								if (lastComma > 0) address = address.slice(0, lastComma);
+								return (
+									<View>
+										<RNText style={styles.placeTitle}>{t}</RNText>
+										{!!address && <RNText style={styles.placeAddress}>{address}</RNText>}
+									</View>
+								);
 							}}
-							padWithNItems={1}
-							hourLabel="h"
-							onConfirm={async (pickedDuration) => {
-								console.log("pickedDuration::"+pickedDuration.minutes);
-								setRunningTimePickerVisible(false);
-								var runningTime="";
-								if(pickedDuration.hours > 0){
-									runningTime = pickedDuration.hours.toString()+"h "+pickedDuration.minutes.toString()+"mins"
-								}else{
-									runningTime = pickedDuration.minutes.toString()+" mins"
-									
-								}
-								const config: AxiosRequestConfig = {
-									headers: {
-										'Accept': 'application/json',
-										'token': appStore.user.accessToken
-									} as RawAxiosRequestHeaders,
-								};
-
-								try {
-									const response: AxiosResponse = await client.put(`/routebuses/`+appStore.routeBus.objectId+`/runningTime/`+encodeURIComponent(runningTime) , config);
-									if(response.status==200){
-										appStore.routeBus.setRunningTime(runningTime);
-									}
-									console.log(response.status);
-								} catch(err) {
-									console.log(err);
-								}  
-								
-							}}
-							
-							
 							styles={{
-
-								button:{
-								  fontSize: 10,
-								  fontWeight: "bold"
-								},
-								
-								pickerLabel: {
-									fontSize: 16,
-									fontWeight: "600",
-									color: "#888888",
-								},
-								
-								pickerItem: {
-									fontSize: 24,
-									color: "#cccccc",
-								},
-								
-								selectedPickerItem: {
-									fontSize: 28,
-									fontWeight: "bold",
-									color: "#000000",
-								}
+								container: { flex: 0 },
+								textInputContainer: styles.placesInputContainer,
+								textInput: styles.placesInput,
+								listView: styles.placesList,
+								row: { paddingVertical: 10, paddingHorizontal: 12 },
+								separator: { height: 1, backgroundColor: "#F3F4F6" },
 							}}
 						/>
-		
-		</ScrollView>
-	
-		
+					</View>
+					{insertAfter >= 0 && (
+						<TouchableOpacity onPress={() => setInsertAfter(-1)} style={styles.insertCancel}>
+							<RNText style={styles.insertCancelText}>Add to the end instead</RNText>
+						</TouchableOpacity>
+					)}
+				</View>
+
+				{/* Journeys */}
+				<RNText style={styles.sectionTitle}>Timetables</RNText>
+				{renderJourneyCard("RouteBusJourney")}
+				<View style={{ height: 10 }} />
+				{renderJourneyCard("RouteBusReturnJourney")}
+
+				{/* Rotation */}
+				<RNText style={styles.sectionTitle}>Rotation</RNText>
+				<View style={styles.panelFlush}>
+					<TouchableOpacity style={[styles.row, styles.rowDivider]} onPress={() => navigation.navigate("RouteBusRotationBusesList")} activeOpacity={0.8}>
+						<View style={[styles.rowIcon, { backgroundColor: "#FEF3C7" }]}>
+							<MaterialIcons name="directions-bus" size={18} color="#B45309" />
+						</View>
+						<View style={{ flex: 1 }}>
+							<RNText style={styles.subRowTitle}>Rotation buses</RNText>
+							<RNText style={styles.rowLabel}>Buses that take turns on this route</RNText>
+						</View>
+						{(routeBus.rotationBuses?.length || 0) > 0 && (
+							<View style={styles.countPill}><RNText style={styles.countPillText}>{routeBus.rotationBuses.length}</RNText></View>
+						)}
+						<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+					</TouchableOpacity>
+					<TouchableOpacity style={styles.row} onPress={() => navigation.navigate("RouteBusRotationPlansList")} activeOpacity={0.8}>
+						<View style={[styles.rowIcon, { backgroundColor: "#FEF3C7" }]}>
+							<MaterialIcons name="autorenew" size={18} color="#B45309" />
+						</View>
+						<View style={{ flex: 1 }}>
+							<RNText style={styles.subRowTitle}>Rotation plans</RNText>
+							<RNText style={styles.rowLabel}>Which bus runs which turn</RNText>
+						</View>
+						{(routeBus.rotationPlans?.length || 0) > 0 && (
+							<View style={styles.countPill}><RNText style={styles.countPillText}>{routeBus.rotationPlans.length}</RNText></View>
+						)}
+						<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+					</TouchableOpacity>
+				</View>
+			</ScrollView>
+
+			{/* Text field editor */}
+			<RBSheet
+				ref={refFieldSheet}
+				draggable
+				height={260}
+				customStyles={{ container: styles.sheet, draggableIcon: styles.sheetHandle }}>
+				{editingField && (
+					<View style={styles.sheetBody}>
+						<RNText style={styles.sheetTitle}>{TEXT_FIELDS[editingField].label}</RNText>
+						<View style={[styles.inputWrap, !!fieldError && styles.inputWrapError]}>
+							<MaterialIcons name={TEXT_FIELDS[editingField].icon} size={18} color={fieldError ? "#DC2626" : PRIMARY} />
+							<TextInput
+								style={styles.input}
+								value={fieldValue}
+								onChangeText={(v) => { setFieldValue(editingField === "distance" ? v.replace(/[^0-9.]/g, "") : v); setFieldError(""); }}
+								placeholder={TEXT_FIELDS[editingField].placeholder}
+								placeholderTextColor="#9CA3AF"
+								keyboardType={editingField === "distance" ? "decimal-pad" : "default"}
+								autoCapitalize={editingField === "routeNo" ? "characters" : "words"}
+								autoFocus
+								returnKeyType="done"
+								onSubmitEditing={onSaveField}
+								selectionColor={PRIMARY}
+								cursorColor={PRIMARY} />
+							{editingField === "distance" && <RNText style={styles.inputSuffix}>km</RNText>}
+						</View>
+						{!!fieldError && <RNText style={styles.errorText}>{fieldError}</RNText>}
+						<TouchableOpacity
+							style={[styles.primaryButton, saving === editingField && { opacity: 0.7 }]}
+							onPress={onSaveField}
+							disabled={saving === editingField}
+							activeOpacity={0.85}>
+							{saving === editingField
+								? <ActivityIndicator color="#FFFFFF" />
+								: <RNText style={styles.primaryButtonText}>Save</RNText>}
+						</TouchableOpacity>
+					</View>
+				)}
+			</RBSheet>
+
+			<TimerPickerModal
+				visible={runningTimeVisible}
+				setIsVisible={setRunningTimeVisible}
+				hideDays
+				hideSeconds
+				LinearGradient={LinearGradient}
+				hourLabel="h"
+				minuteLabel="mins"
+				initialValue={parseRunningTime(routeBus.runningTime)}
+				padWithNItems={1}
+				modalTitle="Running time"
+				onConfirm={onRunningTimeConfirm}
+				styles={{
+					confirmButton: { borderColor: PRIMARY, color: PRIMARY },
+					pickerLabel: { fontSize: 16, fontWeight: "600", color: "#6B7280" },
+					pickerItem: { fontSize: 24, color: "#D1D5DB" },
+					selectedPickerItem: { fontSize: 28, fontWeight: "bold", color: "#111827" },
+				}}
+			/>
+		</View>
 	);
-});
+};
+
+const shadow = {
+	shadowColor: "#312E81",
+	shadowOffset: { width: 0, height: 4 },
+	shadowOpacity: 0.08,
+	shadowRadius: 10,
+	elevation: 3,
+};
 
 const styles = StyleSheet.create({
-	
-	listContent: {
-		paddingHorizontal: 32,
-		paddingVertical: 8,
+	screen: { flex: 1, backgroundColor: "#F5F7FF" },
+	content: { padding: 14, paddingBottom: 40 },
+	loadingBox: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#F5F7FF" },
+	loadingText: { marginTop: 12, color: "#6B7280", fontSize: 14 },
+
+	preview: { flexDirection: "row", alignItems: "center", backgroundColor: "#FFFFFF", borderRadius: 20, padding: 14, ...shadow },
+	routeBoard: {
+		width: 72, height: 72, borderRadius: 16, backgroundColor: "#1E1B4B",
+		alignItems: "center", justifyContent: "center", paddingHorizontal: 6,
 	},
-	containerContent: {
-		flexDirection: "column",
-		justifyContent: 'flex-start'
+	routeBoardLabel: { color: "#A5B4FC", fontSize: 9, fontWeight: "800", letterSpacing: 1.2 },
+	routeBoardNo: { color: "#FDE047", fontSize: 24, fontWeight: "900", marginTop: 2 },
+	previewTitle: { fontSize: 17, fontWeight: "800", color: "#1E1B4B" },
+	previewEnds: { fontSize: 13, color: "#6B7280", marginTop: 3 },
+	previewChips: { flexDirection: "row", flexWrap: "wrap", marginTop: 8 },
+	chip: {
+		flexDirection: "row", alignItems: "center", backgroundColor: "#F3F4F6", borderColor: "#E5E7EB",
+		borderWidth: 1, borderRadius: 999, paddingVertical: 3, paddingHorizontal: 8, marginRight: 6, marginBottom: 4,
 	},
-	itemPhotos: {
-		marginVertical: 0,
-		margin: 5
+	chipText: { fontSize: 11, fontWeight: "700", color: "#4B5563", marginLeft: 2 },
+	autosave: { flexDirection: "row", alignItems: "center", justifyContent: "center", marginTop: 10 },
+	autosaveText: { marginLeft: 4, fontSize: 12, color: "#6B7280" },
+
+	sectionTitle: {
+		marginTop: 22, marginBottom: 8, marginLeft: 4, fontSize: 12, fontWeight: "800",
+		color: "#6B7280", textTransform: "uppercase", letterSpacing: 0.8,
 	},
-	item: {
-		marginVertical: 8,
-		margin: 5
+	sectionHeader: { flexDirection: "row", alignItems: "center", marginTop: 22, marginBottom: 8, marginLeft: 4, minHeight: 20 },
+	sectionTitleInline: { fontSize: 12, fontWeight: "800", color: "#6B7280", textTransform: "uppercase", letterSpacing: 0.8 },
+	sectionCount: {
+		marginLeft: 8, backgroundColor: "#EEF2FF", color: PRIMARY, fontSize: 11, fontWeight: "800",
+		paddingHorizontal: 7, paddingVertical: 1, borderRadius: 999, overflow: "hidden",
 	},
-	itemHeader: {
-		height: 220,
+	savedBadge: {
+		flexDirection: "row", alignItems: "center", backgroundColor: "#D1FAE5",
+		borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1, marginLeft: 8,
 	},
-	itemHeaderTitle: {
-		fontWeight: "500",
-		fontSize: 18
+	savedText: { fontSize: 10, fontWeight: "800", color: "#047857", marginLeft: 2 },
+
+	panel: { backgroundColor: "#FFFFFF", borderRadius: 18, padding: 14, ...shadow },
+	panelFlush: { backgroundColor: "#FFFFFF", borderRadius: 18, overflow: "hidden", ...shadow },
+
+	row: { flexDirection: "row", alignItems: "center", paddingVertical: 12, paddingHorizontal: 14 },
+	rowDivider: { borderBottomWidth: 1, borderBottomColor: "#F3F4F6" },
+	rowTopDivider: { borderTopWidth: 1, borderTopColor: "#F3F4F6" },
+	rowIcon: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center", marginRight: 12 },
+	rowLabel: { fontSize: 12, color: "#6B7280" },
+	rowValue: { fontSize: 15, fontWeight: "700", color: "#111827", marginTop: 1 },
+	rowValueEmpty: { color: "#9CA3AF", fontWeight: "500" },
+	subRowTitle: { flex: 1, fontSize: 15, fontWeight: "700", color: "#111827" },
+	subRowMeta: { fontSize: 12, color: "#6B7280", marginRight: 8 },
+	countPill: { backgroundColor: "#EEF2FF", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, marginRight: 4 },
+	countPillText: { color: PRIMARY, fontSize: 12, fontWeight: "800" },
+
+	journeyHeader: { flexDirection: "row", alignItems: "center", padding: 14 },
+	journeyTitle: { fontSize: 16, fontWeight: "800", color: "#1E1B4B" },
+	journeyEnds: { fontSize: 13, color: "#6B7280", marginTop: 1 },
+
+	option: {
+		flexDirection: "row", alignItems: "center", backgroundColor: "#FFFFFF", borderWidth: 1.5,
+		borderColor: "#E5E7EB", borderRadius: 16, padding: 12, marginBottom: 8,
 	},
-	itemContent: {
-		marginVertical: 2,
+	optionIcon: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center", marginRight: 12 },
+	optionTitle: { fontSize: 15, fontWeight: "700", color: "#111827" },
+	optionSubtitle: { fontSize: 12, color: "#6B7280", marginTop: 1 },
+	acBadge: {
+		flexDirection: "row", alignItems: "center", backgroundColor: "#CFFAFE",
+		borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1, marginLeft: 6,
 	},
-	itemFooter: {
-		flexDirection: "row",
-		marginHorizontal: -8,
+	acBadgeText: { color: "#0E7490", fontSize: 10, fontWeight: "800", marginLeft: 2 },
+
+	segment: { flexDirection: "row", backgroundColor: "#FFFFFF", borderRadius: 16, padding: 4, ...shadow },
+	segmentItem: { flex: 1, alignItems: "center", paddingVertical: 10, borderRadius: 12 },
+	segmentItemActive: { backgroundColor: PRIMARY },
+	segmentText: { marginTop: 3, fontSize: 13, fontWeight: "700", color: "#4B5563" },
+	segmentTextActive: { color: "#FFFFFF" },
+
+	authorityCode: {
+		width: 64, paddingVertical: 6, borderRadius: 8, backgroundColor: "#EEF2FF",
+		alignItems: "center", marginRight: 12, paddingHorizontal: 4,
 	},
-	iconButton: {
-		paddingHorizontal: 0,
+	authorityCodeText: { fontSize: 12, fontWeight: "800", color: PRIMARY },
+	authorityName: { flex: 1, fontSize: 13, color: "#4B5563", marginRight: 8 },
+
+	stopsEmpty: { flexDirection: "row", alignItems: "center", marginBottom: 12 },
+	stopsEmptyText: { flex: 1, marginLeft: 8, fontSize: 13, color: "#6B7280" },
+	stopRow: { flexDirection: "row", alignItems: "stretch", minHeight: 44 },
+	stopRail: { width: 20, alignItems: "center" },
+	railLine: { flex: 1, width: 2, backgroundColor: "#C7D2FE" },
+	stopDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: "#FFFFFF", borderWidth: 2, borderColor: PRIMARY },
+	stopDotEnd: { width: 14, height: 14, borderRadius: 7, backgroundColor: PRIMARY },
+	stopBody: { flex: 1, justifyContent: "center", paddingVertical: 6, paddingHorizontal: 10, marginLeft: 6, borderRadius: 10 },
+	stopBodySelected: { backgroundColor: "#EEF2FF" },
+	stopName: { fontSize: 15, color: "#111827", fontWeight: "600" },
+	stopTag: { fontSize: 11, color: "#6B7280", fontWeight: "700", marginTop: 1, textTransform: "uppercase", letterSpacing: 0.4 },
+	stopRemove: { justifyContent: "center", paddingHorizontal: 6 },
+	placesWrap: { marginTop: 10 },
+	placesIcon: { justifyContent: "center", paddingLeft: 12 },
+	placesInputContainer: { borderWidth: 1, borderColor: "#E5E7EB", backgroundColor: "#F9FAFB", borderRadius: 12, alignItems: "center" },
+	placesInput: { height: 44, marginBottom: 0, backgroundColor: "transparent", fontSize: 15, color: "#111827" },
+	placesList: { borderWidth: 1, borderColor: "#E5E7EB", borderRadius: 12, marginTop: 6, backgroundColor: "#FFFFFF" },
+	placeTitle: { fontSize: 14, fontWeight: "600", color: "#111827" },
+	placeAddress: { fontSize: 12, color: "#6B7280", marginTop: 1 },
+	insertCancel: { alignSelf: "flex-start", marginTop: 8 },
+	insertCancelText: { color: PRIMARY, fontSize: 13, fontWeight: "700" },
+
+	sheet: { borderTopLeftRadius: 22, borderTopRightRadius: 22, backgroundColor: "#FFFFFF" },
+	sheetHandle: { backgroundColor: "#D1D5DB", width: 40 },
+	sheetBody: { paddingHorizontal: 18, paddingTop: 4, paddingBottom: 18 },
+	sheetTitle: { fontSize: 18, fontWeight: "800", color: "#1E1B4B", textAlign: "center", marginBottom: 14 },
+	inputWrap: {
+		flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: PRIMARY,
+		backgroundColor: "#FFFFFF", borderRadius: 12, paddingHorizontal: 12,
 	},
-	itemAuthoringContainer: {
-		flex: 1,
-		justifyContent: "center",
-		marginHorizontal: 16,
+	inputWrapError: { borderColor: "#FCA5A5", backgroundColor: "#FEF2F2" },
+	input: { flex: 1, paddingVertical: 12, paddingHorizontal: 8, fontSize: 16, color: "#111827" },
+	inputSuffix: { color: "#6B7280", fontSize: 14, fontWeight: "600" },
+	errorText: { color: "#DC2626", fontSize: 12, marginTop: 6 },
+	primaryButton: {
+		alignItems: "center", justifyContent: "center", backgroundColor: PRIMARY,
+		paddingVertical: 14, borderRadius: 14, marginTop: 16, minHeight: 50,
 	},
-	itemContentIcon: {
-		fontSize: 20,
-		color: '#666',
-	},
-	editItemContentIcon: {
-		fontSize: 20,
-		color: '#D69200',
-	},
-	deleteItemContentIcon: {
-		fontSize: 20,
-		color: '#B12048',
-	},
-	listContainer: {
-		flex: 1,
-		padding: 25,
-	},
-	  listTitle: {
-		fontSize: 16,
-		marginBottom: 20,
-		color: 'black',
-	  },
-	  listButton: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		paddingVertical: 10,
-	  },
-	  listIcon: {
-		fontSize: 26,
-		color: '#666',
-		width: 60,
-	  },
-	  listDeleteIcon: {
-		fontSize: 26,
-		color: 'red',
-		width: 60,
-	  },
-	  listLabel: {
-		fontSize: 16,
-	  },
-	  inputContainer: {
-		flex: 1,
-		flexDirection: "row", 
-		justifyContent: "space-between",
-		borderColor: "#ddd",
-        borderWidth: 1, // Create border
-        borderRadius: 8, // Not needed. Just make it look nicer.
-        padding: 8, // Also used to make it look nicer
-        zIndex: 0, // Ensure border has z-index of 0
-    },
-	label: {
-		color:"#142169"
-	},
-	labelContainer: {
-        backgroundColor: "white", // Same color as background
-        alignSelf: "flex-start", // Have View be same width as Text inside
-        paddingHorizontal: 3, // Amount of spacing between border and first/last letter
-        marginStart: 10, // How far right do you want the label to start
-        zIndex: 1, // Label must overlap border
-        elevation: 1, // Needed for android
-        shadowColor: "white", // Same as background color because elevation: 1 creates a shadow that we don't want
-        position: "absolute", // Needed to be able to precisely overlap label with border
-        top: -12, // Vertical position of label. Eyeball it to see where label intersects border.
-    },
-	descriptionInputContainer: {
-		flex: 1,
-		flexDirection: "column", 
-		justifyContent: "space-between",
-		borderColor: "#ddd",
-        borderWidth: 1, // Create border
-        borderRadius: 8, // Not needed. Just make it look nicer.
-        padding: 8, // Also used to make it look nicer
-        zIndex: 0, // Ensure border has z-index of 0
-    }
+	primaryButtonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
 });
 
-export default observer(BusDetailsCard);
+export default observer(BusEditCard);
