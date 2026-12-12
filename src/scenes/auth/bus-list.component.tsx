@@ -13,6 +13,13 @@ import { BackButton } from "../../components/back-button.component";
 import { useRoute } from "@react-navigation/native";
 import { routeTypeLabel } from "../../app/routes-common";
 
+// "staff-service" -> "Staff Services"; types that aren't a service -> "Tour Buses".
+const listTitle = (routeType?: string): string => {
+	const label = routeTypeLabel(routeType);
+	if (!label) return "Buses";
+	return label.endsWith("Service") ? `${label}s` : `${label} Buses`;
+};
+
 export const BusListScreen = ({ navigation }): React.ReactElement => {
 	
 	const refFrom = useRef<typeof GooglePlacesAutocomplete>();
@@ -73,7 +80,7 @@ export const BusListScreen = ({ navigation }): React.ReactElement => {
 			<SafeAreaLayout style={styles.container} insets="bottom">
 			<TopNavigation title={props => (	
 				<Text style={{fontWeight: '500', fontSize: 18}}>
-					{routeTypeLabel(route.params?.routeType || appStore.bus.routeType) ? `${routeTypeLabel(route.params?.routeType || appStore.bus.routeType)} Buses` : "Buses"}
+					{listTitle(route.params?.routeType || appStore.bus.routeType)}
 				</Text>)}  accessoryLeft={renderBackAction} accessoryRight={renderAddAction}/>
 			<ContentView navigation={navigation} searchCallback={setSearchCallback} search={search} ref={{refFrom: refFrom,refTo: refTo, refScrollView: refScrollView}}/>
 		</SafeAreaLayout>

@@ -42,12 +42,12 @@ const HomeComponent = ({ navigation }): React.ReactElement => {
 
 	const [selectedIndex, setSelectedIndex] = React.useState(0);
 
-	const onStaffBusPress = (): void => {
+	const onStaffServicePress = (): void => {
 		appStore.bus.setRouteType("staff-service");
 		navigation.navigate("BusList", {reload: true, routeType: "staff-service"});
 	};
 
-	const onSchoolBusPress = (): void => {
+	const onSchoolServicePress = (): void => {
 		appStore.bus.setRouteType("school-service");
 		navigation.navigate("BusList", {reload: true, routeType: "school-service"});
 	};
@@ -97,21 +97,21 @@ const HomeComponent = ({ navigation }): React.ReactElement => {
 	const services: Service[] = [
 		{
 			key: "staff",
-			title: "Staff Bus",
+			title: "Staff Service",
 			description: "Daily employee transport",
 			image: require("./../../../../assets/images/routeslk/staff-bus.png"),
 			accent: "#4F46E5",
 			tint: "#EEF2FF",
-			onPress: onStaffBusPress,
+			onPress: onStaffServicePress,
 		},
 		{
 			key: "school",
-			title: "School Bus",
+			title: "School Service",
 			description: "Safe rides for students",
 			image: require("./../../../../assets/images/routeslk/school-bus.png"),
 			accent: "#D97706",
 			tint: "#FEF3C7",
-			onPress: onSchoolBusPress,
+			onPress: onSchoolServicePress,
 		},
 		{
 			key: "tour",
