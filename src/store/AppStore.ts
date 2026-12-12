@@ -678,6 +678,18 @@ const NewBusStore = types
       owner.name=name;
     },
     */
+    // Stops are edited by position in the list: copied ones have no coordinates to tell them apart.
+    updateStoppingAt(isReturn, index, place, latitude, longitude, time){
+      const stopping = (isReturn ? self.returnJourney : self.journey).stoppings[index];
+      if(!stopping) return;
+      stopping.place = place;
+      stopping.latitude = latitude;
+      stopping.longitude = longitude;
+      stopping.time = time;
+    },
+    deleteStoppingAt(isReturn, index){
+      (isReturn ? self.returnJourney : self.journey).stoppings.splice(index, 1);
+    },
     setJourneyLive(live){
       self.journey.live = live;
     },

@@ -132,6 +132,12 @@ const LocationAdd = ({ navigation }): React.ReactElement => {
 		const name = (placeName || "").trim();
 		const wipPassenger = appStore.wipPassenger;
 		const p = params;
+		// The service bus stop pages re-read their params, so go back to the open page and keep its other params.
+		// The round tour ones only read them when they open, so they still need a new page.
+		const returnToStop = (stop: any) =>
+			["BusStoppingAddScreen", "BusStoppingEditScreen"].includes(p.returnroute)
+				? navigation.popTo(p.returnroute, stop, { merge: true })
+				: navigation.navigate(p.returnroute, stop);
 		if (p.id == "intermediate") {
 			navigation.navigate(p.returnroute, { id: p.id, index: p.index, latttude: region.latitude, latitude: region.latitude, longitude: region.longitude, description: place.description || name });
 		} else if (p.id == "start") {
@@ -153,9 +159,9 @@ const LocationAdd = ({ navigation }): React.ReactElement => {
 			wipPassenger.updateReturnJourneyEnd(name, region.latitude, region.longitude);
 			navigation.navigate(p.returnroute, { id: p.id, name: p.name, mobileNumber: p.mobileNumber, latitude: region.latitude, longitude: region.longitude, placeName: name });
 		} else if (p.id == "stopping") {
-			navigation.navigate(p.returnroute, { id: p.id, latitude: region.latitude, longitude: region.longitude, index: p.index, place: name, returnRoute: p.parentReturnRoute, journeyType: p.journeyType });
+			returnToStop({ id: p.id, latitude: region.latitude, longitude: region.longitude, index: p.index, place: name, returnRoute: p.parentReturnRoute, journeyType: p.journeyType });
 		} else if (p.id == "stopping-edit") {
-			navigation.navigate(p.returnroute, { id: p.id, latitude: region.latitude, longitude: region.longitude, place: name, oldLatitude: p.oldLatitude, oldLongitude: p.oldLongitude, time: p.time, parentReturnRoute: p.parentReturnRoute, journeyType: p.journeyType });
+			returnToStop({ id: p.id, latitude: region.latitude, longitude: region.longitude, place: name, oldLatitude: p.oldLatitude, oldLongitude: p.oldLongitude, time: p.time, parentReturnRoute: p.parentReturnRoute, journeyType: p.journeyType });
 		} else if (p.id == "routebus-stopping") {
 			navigation.navigate(p.returnroute, { id: p.id, latitude: region.latitude, longitude: region.longitude, index: p.index, place: name, returnRoute: p.parentReturnRoute, journeyType: p.journeyType, duration: p.duration });
 		} else if (p.id == "routebus-stopping-edit") {

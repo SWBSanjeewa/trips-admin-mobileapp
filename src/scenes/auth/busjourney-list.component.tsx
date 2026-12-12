@@ -15,8 +15,8 @@ export const BusJourneyListScreen = ({ navigation }): React.ReactElement => {
 
 	return (
 		<SafeAreaLayout style={styles.container} insets="top">
-		<TopNavigation title={props => (
-			<Text {...props} style={{fontWeight: "500", fontSize: 18}}>
+		<TopNavigation style={{ backgroundColor: "#F5F7FF" }} title={props => (
+			<Text {...props} style={{fontWeight: "600", fontSize: 18, color: "#1E1B4B"}}>
 			Journey
 			</Text>)} accessoryLeft={renderBackAction} />
 		<ContentView navigation={navigation} />
@@ -27,5 +27,6 @@ export const BusJourneyListScreen = ({ navigation }): React.ReactElement => {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
+		backgroundColor: "#F5F7FF",
 	},
 });

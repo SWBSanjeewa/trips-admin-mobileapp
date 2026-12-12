@@ -1,254 +1,160 @@
-import { TopNavigation, Button, Card, Layout, List, Divider, Input } from "@ui-kitten/components";
-import React,{useState,useEffect,useReducer} from "react";
-
-import { useRoute } from "@react-navigation/native"
-import { StyleSheet, View , ScrollView,Text, TouchableOpacity,Pressable} from "react-native";
-import { data } from "../../../scenes/libraries/data";
-import AppStore from "../../../store/AppStore";
-import { observer, inject} from "mobx-react";
+import React, { useState } from "react";
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { TopNavigation } from "@ui-kitten/components";
+import { useRoute } from "@react-navigation/native";
+import { observer } from "mobx-react";
 import { useStore } from "mobx-store-provider";
-import DateTimePickerModal from "react-native-modal-datetime-picker";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { format } from 'date-fns'
+import AppStore from "../../../store/AppStore";
 import { BackButton } from "../../../components/back-button.component";
+import { StopFields } from "../journey-stops/stop-fields.component";
+import { stopTime } from "../journey-stops/stop-time";
 
+const PRIMARY = "#4F46E5";
 
-//export default inject("store")(observer(BusAddScreen));
 const BusStoppingAdd = ({ navigation }): React.ReactElement => {
 
-	const route = useRoute();
-	//const [place, setPlace] = useState("");
-	const [time, setTime ]= useState("");
-	const [date, setDate ]= useState(new Date());
-	const [place, setPlace] = useState("");
-	const [latitude, setLatitude] = useState(7.183527);
-	const [longitude, setLongitude] = useState(80.132246);
-	const [index, setIndex] = useState(0);
-	const [journeyType, setJourneyType] = useState("");
-	const appStore = useStore(AppStore);
+	// The place and its position live in the params: the location picker returns its choice through them.
+	const params: any = useRoute().params;
+	const { place, latitude, longitude, journeyType } = params;
+	// Where to insert the stop; 0 or missing adds it to the end.
+	const insertAt: number = params.index || 0;
 
-	const [locationErrorMessage, setLocationErrorMessage] = React.useState<string>("");
+	const bus = useStore(AppStore).bus;
+	const insets = useSafeAreaInsets();
+	const [time, setTime] = useState("");
+	const [showErrors, setShowErrors] = useState(false);
+	const [addedCount, setAddedCount] = useState(0);
 
-	const [timeErrorMessage, setTimeErrorMessage] = React.useState<string>("");
+	const isReturn = journeyType === "ReturnJourney";
+	const stops: any[] = (isReturn ? bus.returnJourney : bus.journey).stoppings.slice();
+	const position = insertAt || stops.length;
+	const previous = stops[position - 1];
+	const color = isReturn ? "#0E7490" : "#047857";
+	const tint = isReturn ? "#CFFAFE" : "#D1FAE5";
 
-	const [isDatePickerVisible, setDatePickerVisibility] = useState(false);
+	// After adding some stops the empty form has nothing to save, so the main button just finishes.
+	const isDone = addedCount > 0 && !place && !time;
 
-	const showDatePicker = () => {
-		setDatePickerVisibility(true);
-	};
-
-	const hideDatePicker = () => {
-		setDatePickerVisibility(false);
-	};
-
-	const isValidValues = (): any => {
-		
-		var inputValid =true;
-
-		if(!place){
-			setLocationErrorMessage("Location is mandatory");	
-			inputValid =false;
+	const save = (): boolean => {
+		if (!place || !time) {
+			setShowErrors(true);
+			return false;
 		}
-
-		if(!time){
-			setTimeErrorMessage("Time is mandatory");	
-			inputValid =false;
+		if (isReturn) {
+			if (insertAt) bus.addReturnJourneyStoppingAtIndex(place, latitude, longitude, insertAt, time);
+			else bus.addReturnJourneyStopping(place, latitude, longitude, time);
+		} else {
+			if (insertAt) bus.addJourneyStoppingAtIndex(place, latitude, longitude, insertAt, time);
+			else bus.addJourneyStopping(place, latitude, longitude, time);
 		}
-        return inputValid;
-	}
-
-
-	const handleTimeChange = (time, validTime) => {
-		if (!validTime) return;
-	
-		setTime(time);
-	  }
-	  
-	const handleConfirm = (date) => {
-		//console.warn("A date has been picked: ", date);
-		//setTime(date);
-	//	var newdate  = new TZDate("2024-09-12T00:00:00Z", "Asia/Singapore");
-
-		hideDatePicker();  
-		//const timeZoneOffsetInMinutes = date.getTimezoneOffset();
-		//console.log(">>"+timeZoneOffsetInMinutes);
-  		//const utcTime = date.getTime() - (timeZoneOffsetInMinutes * 60000);
-  		//const actualDate = new Date(utcTime); //setting the actual date on dateTimePicker renders the correct date on calendar.
-		console.warn("A date has been actualDate: ", date);
-		console.warn("A date has been actualDate: ", format(date, 'hh:mm a'));
-		setTime(format(date, 'hh:mm a'));
-		setDate(date);
-		
+		return true;
 	};
 
-	useEffect(() => {
-		if(route.params){
-			if(route.params.id == "stopping"){
-				setPlace(route.params.place);
-				setLatitude(route.params.latitude);
-				setLongitude(route.params.longitude);
-				route.params.id="";
-			}
-			if(route.params.index)
-				setIndex(route.params.index);
-			setJourneyType(route.params.journeyType);
-			
-			
-		}
-	});
-
-	const reset = (): void => {
-		setLatitude(7.183527);
-		setLongitude(0.132246);
-		setPlace(null);
-		setTime(null);
+	const onSavePress = () => {
+		if (isDone || save()) navigation.popTo(isReturn ? "BusReturnJourneyList" : "BusJourneyList");
 	};
 
-	const onSetStartLocationPress = (): void => {
-		navigation && navigation.navigate("LocationAdd", {id: "stopping", "journeyType": route.params.journeyType,latitude:latitude , longitude:longitude, placeName:place, returnroute: "BusStoppingAddScreen" ,index: index });
+	const onAddAnotherPress = () => {
+		if (!save()) return;
+		navigation.setParams({
+			place: undefined, latitude: undefined, longitude: undefined,
+			index: insertAt ? insertAt + 1 : 0,
+		});
+		setTime("");
+		setShowErrors(false);
+		setAddedCount(addedCount + 1);
 	};
 
-	const onNextStoppingPress = (): void => {
-		console.log("Index::::"+index);
-		if(isValidValues()){
-			if(journeyType == "Journey"){
-				if(index==0){
-					appStore.bus.addJourneyStopping(place,latitude,longitude,time);	
-				}else{
-					appStore.bus.addJourneyStoppingAtIndex(place,latitude,longitude,index,time);
-				}
-			} else if(journeyType == "ReturnJourney"){
-				if(index==0){
-					appStore.bus.addReturnJourneyStopping(place,latitude,longitude,time);
-				}else{
-					appStore.bus.addReturnJourneyStoppingAtIndex(place,latitude,longitude,index,time);
-				}
-			}
-			route.params.index=index+1;
-			reset();
-		}
-		//setIndex(index+1)
-		
-		
-	};
-
-	const onSetTimePress = (): void => {
-		setDatePickerVisibility(true);
-	};
-
-	const onFinishPress = (): void => {
-		if(isValidValues()){
-			if(place !=null && journeyType == "Journey"){
-				if(index==0){
-					appStore.bus.addJourneyStopping(place,latitude,longitude,time);
-				}else{
-					appStore.bus.addJourneyStoppingAtIndex(place,latitude,longitude,index,time);
-				}
-				console.log(JSON.stringify(appStore.bus));
-				navigation.navigate("BusJourneyList");
-			}else if(place !=null && journeyType == "ReturnJourney"){
-				if(index==0){
-					appStore.bus.addReturnJourneyStopping(place,latitude,longitude,time);
-				}else{
-					appStore.bus.addReturnJourneyStoppingAtIndex(place,latitude,longitude,index,time);
-				}
-				console.log(JSON.stringify(appStore.bus));
-				navigation.navigate("BusReturnJourneyList");
-			}
-		}	
-	};
-
-	const renderBackAction = (): React.ReactElement => (
-		<BackButton onPress={navigation.goBack} />
-	);
-
-	
-
-	
+	const onLocationPress = () =>
+		navigation.navigate("LocationAdd", {
+			id: "stopping", journeyType, latitude, longitude, placeName: place || "",
+			index: insertAt, returnroute: "BusStoppingAddScreen",
+		});
 
 	return (
-		
-		<ScrollView>
-			<TopNavigation title={props => (
-				<Text style={{fontWeight: '500', fontSize: 18}}>
-					Add Stopping
-				</Text>)} accessoryLeft={renderBackAction} />
-			<Card style={styles.item}	>
-				<View>
-					<Pressable onPress={() => onSetStartLocationPress()}>
-						<View pointerEvents="none">
-							<Input placeholder="Location..." value={place}/>
-						</View>
-					</Pressable>
-					{locationErrorMessage!="" && (
-						<Text style={styles.errorLabel}>{locationErrorMessage}</Text>	
-					)}
-					<Pressable onPress={() => onSetTimePress()}>
-						<View pointerEvents="none">
-							<Input placeholder="Time..." value={time}/>
-						</View>
-					</Pressable>
-					{timeErrorMessage!="" && (
-						<Text style={styles.errorLabel}>{timeErrorMessage}</Text>	
-					)}
-					
+		<View style={styles.screen}>
+			<TopNavigation
+				style={styles.header}
+				title={() => <Text style={styles.headerTitle}>Add Stopping</Text>}
+				accessoryLeft={() => <BackButton onPress={navigation.goBack} />} />
+
+			<ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+
+				{/* Where the new stop goes */}
+				<View style={styles.summary}>
+					<View style={[styles.badge, { backgroundColor: tint }]}>
+						<Text style={[styles.badgeText, { color }]}>{position + 1}</Text>
+					</View>
+					<View style={{ flex: 1 }}>
+						<Text style={styles.summaryTitle}>{isReturn ? "Return journey" : "Journey"} · Stop {position + 1}</Text>
+						<Text style={styles.summaryText} numberOfLines={2}>
+							{previous
+								? `After ${[previous.place || "unnamed stop", stopTime(previous)].filter(Boolean).join(" · ")}`
+								: "This is where the journey starts"}
+						</Text>
+					</View>
 				</View>
-			    
-			</Card>
-			
-			<View style={{flex: 1,flexDirection: "row", justifyContent: "space-between"}}>
-				<Button style={styles.actionButton} onPress={()=>onNextStoppingPress()}>
-				Next stopping
-				</Button>
-				<Button style={styles.actionButton} onPress={()=>onFinishPress()}>
-				Finish
-				</Button>
+
+				{addedCount > 0 ? (
+					<View style={styles.added} accessibilityLiveRegion="polite">
+						<MaterialIcons name="check-circle" size={18} color="#047857" />
+						<Text style={styles.addedText}>{addedCount} {addedCount === 1 ? "stop" : "stops"} added</Text>
+					</View>
+				) : null}
+
+				<Text style={styles.sectionTitle}>STOP DETAILS</Text>
+				<StopFields
+					place={place}
+					latitude={latitude}
+					longitude={longitude}
+					time={time}
+					suggestedTime={stopTime(previous)}
+					showErrors={showErrors}
+					onLocationPress={onLocationPress}
+					onTimeChange={setTime} />
+			</ScrollView>
+
+			<View style={[styles.footer, { paddingBottom: 12 + insets.bottom }]}>
+				{!isDone ? (
+					<TouchableOpacity style={[styles.btn, styles.secondaryBtn]} activeOpacity={0.85} onPress={onAddAnotherPress} accessibilityRole="button">
+						<Text style={[styles.btnText, { color: PRIMARY }]}>Save & Add Next</Text>
+					</TouchableOpacity>
+				) : null}
+				<TouchableOpacity style={[styles.btn, styles.primaryBtn]} activeOpacity={0.85} onPress={onSavePress} accessibilityRole="button">
+					<Text style={styles.btnText}>{isDone ? "Done" : "Save Stop"}</Text>
+				</TouchableOpacity>
 			</View>
-			<DateTimePickerModal
-				isVisible={isDatePickerVisible}
-				date={date}
-				mode="time"
-				timeZoneName={'Asia/Colombo'} 
-				onConfirm={handleConfirm}
-				onCancel={hideDatePicker}/>	
-		</ScrollView>
-		
-		
+		</View>
 	);
 };
 
 const styles = StyleSheet.create({
-	errorLabel: {
-		color: "#8B0000", 
-		fontSize:12,
-		padding: 10
+	screen: { flex: 1, backgroundColor: "#F5F7FF" },
+	header: { backgroundColor: "#F5F7FF" },
+	headerTitle: { fontWeight: "600", fontSize: 18, color: "#1E1B4B" },
+	content: { padding: 16, paddingBottom: 24 },
+	sectionTitle: { marginTop: 18, marginBottom: 8, marginLeft: 4, fontSize: 12, fontWeight: "700", color: "#6B7280", letterSpacing: 0.8 },
+
+	summary: {
+		flexDirection: "row", alignItems: "center", backgroundColor: "#fff", borderRadius: 18, padding: 14,
+		shadowColor: "#312E81", shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3,
 	},
-	parentContainer: {
-		flex: 1,
-		flexDirection: "row",
-		
-	},
-	listContent: {
-		paddingHorizontal: 32,
-		paddingVertical: 8,
-	},
-	nextButton: {
-		marginVertical: 8,
-	},
-	actionButton: {
-		flex: 2 , 
-		margin: 10,
-		borderRadius:50
-	},
-	item: {
-		marginVertical: 8,
-	},
-	
-	itemContent: {
-		marginVertical: 8,
-	},
-	
+	badge: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", marginRight: 12 },
+	badgeText: { fontSize: 18, fontWeight: "800" },
+	summaryTitle: { fontSize: 16, fontWeight: "800", color: "#1E1B4B" },
+	summaryText: { fontSize: 13, color: "#6B7280", marginTop: 2 },
+
+	added: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12, backgroundColor: "#D1FAE5", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
+	addedText: { fontSize: 13, fontWeight: "700", color: "#047857" },
+
+	footer: { flexDirection: "row", gap: 10, paddingHorizontal: 16, paddingTop: 12, backgroundColor: "#F5F7FF", borderTopWidth: 1, borderTopColor: "#E5E7EB" },
+	btn: { flex: 1, alignItems: "center", justifyContent: "center", borderRadius: 16, paddingVertical: 15, paddingHorizontal: 8 },
+	primaryBtn: { backgroundColor: PRIMARY },
+	secondaryBtn: { backgroundColor: "#EEF2FF" },
+	btnText: { color: "#fff", fontSize: 15, fontWeight: "700" },
 });
 
-//export default observer(BusJourneyAdd);
 export default observer(BusStoppingAdd);
