@@ -38,7 +38,7 @@ import {
 
 import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 
-import {routeTypes, getRouteColor, vehcileTypes, getVehicleColor}  from "../../../../app/routes-common";
+import {routeTypes, vehcileTypes, getVehicleColor}  from "../../../../app/routes-common";
 
 import EvilIcons from '@expo/vector-icons/EvilIcons';
 
@@ -318,7 +318,6 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 	const photos: string[] = !photo ? [] : vehiclePhotos.length > 0 ? vehiclePhotos : [photo];
 	const onPhotoError = (url: string) =>
 		setFailedPhotos((prev) => (prev.includes(url) ? prev : [...prev, url]));
-	const routeColor = getRouteColor(bus.routeType) || PRIMARY;
 	const serviceColor = serviceThemeColor || "#142169";
 	const stoppings: any[] = bus.stoppings || [];
 	const passengerCount = (bus.passengers || []).length;
@@ -452,13 +451,6 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 					<View style={styles.photoCountBadge} pointerEvents="none">
 						<MaterialIcons name="photo-library" size={13} color="#FFFFFF" />
 						<RNText style={styles.photoCountText}>{photos.length}</RNText>
-					</View>
-				)}
-
-				{!!bus.routeType && (
-					<View style={styles.routeTypeBadge} pointerEvents="none">
-						<View style={[styles.routeTypeDot, { backgroundColor: routeColor }]} />
-						<RNText style={styles.routeTypeText}>{bus.routeType}</RNText>
 					</View>
 				)}
 
@@ -670,29 +662,6 @@ const styles = StyleSheet.create({
 		color: "#FFFFFF",
 		fontSize: 12,
 		fontWeight: "600",
-	},
-	routeTypeBadge: {
-		position: "absolute",
-		top: 12,
-		left: 12,
-		flexDirection: "row",
-		alignItems: "center",
-		backgroundColor: "rgba(255,255,255,0.95)",
-		paddingVertical: 5,
-		paddingHorizontal: 10,
-		borderRadius: 14,
-	},
-	routeTypeDot: {
-		width: 8,
-		height: 8,
-		borderRadius: 4,
-		marginRight: 6,
-	},
-	routeTypeText: {
-		fontSize: 12,
-		fontWeight: "700",
-		color: "#1E1B4B",
-		textTransform: "capitalize",
 	},
 	heroBottom: {
 		position: "absolute",
