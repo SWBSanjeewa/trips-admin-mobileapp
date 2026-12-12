@@ -124,7 +124,7 @@ const TransportService = ({ navigation }): React.ReactElement => {
 
 	const onBusesByTypePress = (routeType: string) => {
 		appStore.bus.setRouteType(routeType);
-		navigation.navigate("BusList", {reload: true});
+		navigation.navigate("BusList", {reload: true, routeType});
 	};
 
 	const onVehiclesPress = () => {

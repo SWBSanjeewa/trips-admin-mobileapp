@@ -41,6 +41,8 @@ import AntDesign from '@expo/vector-icons/AntDesign';
 import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 
 import { toJS } from "mobx";
+import { getSnapshot } from "mobx-state-tree";
+import { vehicleKey, seatLayoutPhotoUrl, busVehiclePhotoUrl } from "../../../components/vehicle-select-dropdown.component";
 
 
 //export default ({ navigation , search}): React.ReactElement => {
@@ -173,12 +175,53 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 	// Coordinates are stored as strings; buses without a journey get empty ones instead of breaking the list.
 	const coord = (value: any): string => (value == null ? "" : String(value));
 
+	// Card photo and name per vehicle id, from each bus's transport service vehicles.
+	const [vehiclesById, setVehiclesById] = useState<Record<string, { seatLayoutPhoto: string; title: string; vehicleType: string }>>({});
+	// Theme colour per transport service id, from the same vehicles request.
+	const [serviceColors, setServiceColors] = useState<Record<string, string>>({});
+	const loadedServiceIds = useRef<Set<string>>(new Set());
+	const loadVehicles = async (data: any[]) => {
+		const serviceIds = Array.from(new Set(
+			data.filter((b) => b?.vehicleId && b?.transportServiceId).map((b) => String(b.transportServiceId)),
+		)).filter((id) => !loadedServiceIds.current.has(id));
+		if (serviceIds.length === 0) return;
+		serviceIds.forEach((id) => loadedServiceIds.current.add(id));
+		const config: AxiosRequestConfig = {
+			headers: { Accept: "application/json", token: appStore.user.accessToken } as RawAxiosRequestHeaders,
+		};
+		const results = await Promise.allSettled(serviceIds.map((id) => client.get(`/transportServices/${id}/vehicles`, config)));
+		const found: Record<string, { seatLayoutPhoto: string; title: string; vehicleType: string }> = {};
+		const colors: Record<string, string> = {};
+		results.forEach((r, i) => {
+			if (r.status !== "fulfilled") { loadedServiceIds.current.delete(serviceIds[i]); return; }
+			if (r.value.data?.themeColor) colors[serviceIds[i]] = r.value.data.themeColor;
+			(r.value.data?.vehicles || []).forEach((v: any) => {
+				const key = vehicleKey(v);
+				if (!key) return;
+				found[key] = { seatLayoutPhoto: seatLayoutPhotoUrl(v.vehicleSeatLayoutId), title: v.title || "", vehicleType: v.vehicleType || "" };
+			});
+		});
+		setVehiclesById((prev) => ({ ...prev, ...found }));
+		setServiceColors((prev) => ({ ...prev, ...colors }));
+	};
+
+	// The list's stop model holds strings only; buses store stops in a few shapes ({ place } only, numeric coordinates, nulls).
+	const toListStops = (stoppings: any): any[] =>
+		(Array.isArray(stoppings) ? stoppings : []).map((st: any) => ({
+			place: st?.place != null ? String(st.place) : "",
+			latitude: st?.latitude != null ? String(st.latitude) : "",
+			longitude: st?.longitude != null ? String(st.longitude) : "",
+			time: st?.time != null ? String(st.time) : "",
+		}));
+
 	const populateBusses = (data: any) => {
+		loadVehicles(Array.isArray(data) ? data : []);
 		appStore.busses.reset();
 		(Array.isArray(data) ? data : []).forEach((element) => {
 			const journeyStart = element.journey?.stoppings?.[0];
 			const returnStart = element.returnJourney?.stoppings?.[0];
-			appStore.busses.addBus(element.id,element.objectId,element.transportServiceId,element.transportServiceName,element.transportServiceThemeColor,element.vehicleType,element.routeType,element.registrationNumber,element.title,element.description,element.stoppings || [],(element.photos || []).filter((url: string) => !!url),
+			// Buses created without an `id` are opened by Mongo's `_id` (the backend accepts either).
+			appStore.busses.addBus(String(element.id || element._id || ""),String(element.objectId || element._id || ""),element.transportServiceId,element.transportServiceName,element.transportServiceThemeColor || "",element.vehicleType || "",element.routeType,element.registrationNumber,element.title,element.description,toListStops(element.stoppings),element.vehicleId,
 				coord(journeyStart?.latitude),coord(journeyStart?.longitude),coord(returnStart?.latitude),coord(returnStart?.longitude));
 		});
 	};
@@ -282,12 +325,16 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 		setFailedPhotos(prev => (prev.includes(url) ? prev : [...prev, url]));
 
 	const renderItemHeader = (info: ListRenderItemInfo<any>): React.ReactElement => {
-		const photos: string[] = (info.item.photos ?? []).filter((url: string) => !!url && !failedPhotos.includes(url));
-		const routeColor = getRouteColor(info.item.routeType) || "#4F46E5";
+		// The card image is the vehicle's first photo, served by GET /transportServices/:id/vehicles/:regNumber/photo;
+		// if the vehicle has no photo, its seat layout photo.
+		const vehicle = info.item.vehicleId ? vehiclesById[info.item.vehicleId] : undefined;
+		const candidates = [busVehiclePhotoUrl(info.item.transportServiceId, info.item.registrationNumber), vehicle?.seatLayoutPhoto || ""];
+		const photoUrl = candidates.find((u) => !!u && !failedPhotos.includes(u)) || "";
+		const showPhoto = !!photoUrl;
 		return (
 			<View style={styles.heroContainer}>
-				{photos.length > 0 ? (
-					<Image contentFit="cover" source={photos[0]} style={styles.heroImage} transition={250} onError={() => onPhotoError(photos[0])} />
+				{showPhoto ? (
+					<Image contentFit="cover" source={photoUrl} style={styles.heroImage} transition={250} onError={() => onPhotoError(photoUrl)} />
 				) : (
 					<View style={[styles.heroImage, styles.heroPlaceholder]}>
 						<MaterialIcons name="directions-bus" size={56} color="#A5B4FC" />
@@ -302,21 +349,10 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 				/>
 
 				<View style={styles.heroTopRow} pointerEvents="box-none">
-					{!!info.item.routeType && (
-						<TouchableOpacity
-							style={styles.routeTypeBadge}
-							onPress={() => onRouteTypePress(info.item.routeType)}
-							activeOpacity={0.8}
-							accessibilityRole="button"
-							accessibilityLabel={`Show only ${info.item.routeType} buses`}>
-							<View style={[styles.routeTypeDot, { backgroundColor: routeColor }]} />
-							<RNText style={styles.routeTypeText}>{info.item.routeType}</RNText>
-						</TouchableOpacity>
-					)}
-					{photos.length > 1 && (
+					{!!vehicle?.title && (
 						<View style={styles.photoCountBadge} pointerEvents="none">
-							<MaterialIcons name="photo-library" size={13} color="#FFFFFF" />
-							<RNText style={styles.photoCountText}>{photos.length}</RNText>
+							<MaterialIcons name="directions-bus" size={13} color="#FFFFFF" />
+							<RNText style={styles.photoCountText} numberOfLines={1}>{vehicle.title}</RNText>
 						</View>
 					)}
 				</View>
@@ -407,7 +443,10 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 
 	const renderItem = (info: ListRenderItemInfo<any>): React.ReactElement => {
 		const stoppings: any[] = info.item.stoppings ?? [];
-		const serviceColor = info.item.transportServiceThemeColor || "#142169";
+		// Type and colour come from the bus's vehicle and its transport service; older buses still carry their own.
+		const busVehicle = info.item.vehicleId ? vehiclesById[info.item.vehicleId] : undefined;
+		const vehicleType: string = busVehicle?.vehicleType || info.item.vehicleType || "";
+		const serviceColor = serviceColors[info.item.transportServiceId] || info.item.transportServiceThemeColor || "#142169";
 		return (
 			<View style={styles.busCard} key={"bus_" + info.index}>
 				<TouchableOpacity activeOpacity={0.9} onPress={() => onItemPress(info)}>
@@ -436,10 +475,10 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 					)}
 
 					<View style={styles.chipRow}>
-						{!!info.item.vehicleType && (
+						{!!vehicleType && (
 							<View style={styles.vehicleChip}>
 								<MaterialIcons name="airport-shuttle" size={13} color="#0E7490" />
-								<RNText style={styles.vehicleChipText}>{info.item.vehicleType}</RNText>
+								<RNText style={styles.vehicleChipText}>{vehicleType}</RNText>
 							</View>
 						)}
 						{!!info.item.transportServiceName && (
@@ -858,8 +897,9 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 			<List
 				style={styles.list}
 				contentContainerStyle={styles.listContent}
-				data={appStore.busses.busses}
-				extraData={failedPhotos}
+				// Plain snapshot: reloading resets the store, and cards must not hold the removed bus nodes.
+				data={getSnapshot(appStore.busses.busses)}
+				extraData={[failedPhotos, vehiclesById, serviceColors]}
 				renderItem={renderItem}
 				ListEmptyComponent={renderEmpty}
 			/>
@@ -940,30 +980,11 @@ const styles = StyleSheet.create({
 		left: 12,
 		right: 12,
 		flexDirection: "row",
-		justifyContent: "space-between",
+		justifyContent: "flex-end",
 		alignItems: "center",
-	},
-	routeTypeBadge: {
-		flexDirection: "row",
-		alignItems: "center",
-		backgroundColor: "rgba(255,255,255,0.95)",
-		paddingVertical: 5,
-		paddingHorizontal: 10,
-		borderRadius: 14,
-	},
-	routeTypeDot: {
-		width: 8,
-		height: 8,
-		borderRadius: 4,
-		marginRight: 6,
-	},
-	routeTypeText: {
-		fontSize: 12,
-		fontWeight: "700",
-		color: "#1E1B4B",
-		textTransform: "capitalize",
 	},
 	photoCountBadge: {
+		maxWidth: "55%",
 		flexDirection: "row",
 		alignItems: "center",
 		backgroundColor: "rgba(17,24,39,0.55)",
@@ -972,6 +993,7 @@ const styles = StyleSheet.create({
 		borderRadius: 12,
 	},
 	photoCountText: {
+		flexShrink: 1,
 		marginLeft: 4,
 		color: "#FFFFFF",
 		fontSize: 12,

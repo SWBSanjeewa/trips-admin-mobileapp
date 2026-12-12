@@ -133,6 +133,10 @@ export const noOfFoldableSeats = Array.from({ length: 10 }, (_, i) => ({
 
 
 
+// "staff-service" -> "Staff Service"
+export const routeTypeLabel = (type?: string): string =>
+	(type || "").split("-").filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+
 export const getRouteColor = (routeType) => {
 	const rType = routeTypes.find(p => p.name === routeType);
 	//console.log("routeType"+routeType+" "+rType?.themeColor);
@@ -140,11 +144,18 @@ export const getRouteColor = (routeType) => {
 }
 
 export const vehcileTypes = [
-	{name: "Luxury Bus", details: "A/C Toyota Coaster/ Mitsubishi Rosa Bus", themeColor: "#013220"},
-	{name: "Super Luxury Bus", details: "A/C Kinglong/Yutong Coach", themeColor: "#00008B"},
-	{name: "Normal Bus", details: "Leyland,Tata Bus", themeColor: "#FAD5A5"}
+	{name: "Van", details: "Passenger van: Toyota KDH, Nissan Caravan (up to 15 seats)", themeColor: "#9F1239"},
+	{name: "Bus", details: "Passenger bus: Toyota Coaster, Mitsubishi Rosa, King Long", themeColor: "#0F766E"},
+	{name: "Lorry", details: "Light/medium goods: Isuzu Elf, Mitsubishi Canter, Tata", themeColor: "#075985"},
+	{name: "Truck", details: "Heavy goods: multi-axle, prime mover, container", themeColor: "#1F2937"}
 ]
 
+
+// MaterialIcons name for a vehicle type.
+export const vehicleTypeIcon = (vehicleType?: string) =>
+	vehicleType === "Van" ? "airport-shuttle"
+	: vehicleType === "Lorry" || vehicleType === "Truck" ? "local-shipping"
+	: "directions-bus";
 
 export const getVehicleColor = (vehicleType) => {
 	const vType = vehcileTypes.find(p => p.name === vehicleType);

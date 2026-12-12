@@ -109,7 +109,7 @@ const VehicleAdd = ({ navigation }): React.ReactElement => {
 			inputValid =false;
 		}
 
-		if(appStore.bus.photos && appStore.bus.photos.length == 0){
+		if(!appStore.vehicle.photos || appStore.vehicle.photos.length == 0){
 			setPhotosErrorMessage("At least one photo should be there");
 			inputValid =false;	
 		}

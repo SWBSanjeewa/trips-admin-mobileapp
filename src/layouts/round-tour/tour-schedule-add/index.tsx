@@ -211,7 +211,6 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 					console.log("Id::"+response.data[0]._id);
 					appStore.bus.setTransportServiceId(response.data[0]._id);
 					appStore.bus.setTransportServiceName(response.data[0].name);
-					appStore.bus.setTransportServiceThemeColor(response.data[0].themeColor);
 				}else{
 					setTransportServiceErrorMessage("Please create Transport Service first.");
 				}

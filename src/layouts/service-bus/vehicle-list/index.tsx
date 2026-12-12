@@ -11,8 +11,10 @@ import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { Image } from "expo-image";
 import Galeria from "@nandorojo/galeria/build/GaleriaView";
 import AppStore from "../../../store/AppStore";
-import { vehcileTypes } from "../../../app/routes-common";
+import { vehcileTypes, vehicleTypeIcon } from "../../../app/routes-common";
 import { getSeatLayoutCapacity } from "../../../app/seat-layout-capacity";
+import { SeatLayoutSelectDropdown } from "../../../components/seat-layout-select-dropdown.component";
+import { VehicleTypeSelectDropdown } from "../../../components/vehicle-type-select-dropdown.component";
 import VehiclePhotosAddCard from "../vehicle-photos-add/extra/vehiclephotos-add-card.component";
 
 const BASE_URL = "https://routes.lk:7007";
@@ -22,6 +24,10 @@ const TYPE_STYLES: Record<string, { color: string; tint: string }> = {
 	"Super Luxury Bus": { color: "#6D28D9", tint: "#EDE9FE" },
 	"Luxury Bus": { color: "#047857", tint: "#D1FAE5" },
 	"Normal Bus": { color: "#B45309", tint: "#FEF3C7" },
+	"Van": { color: "#BE123C", tint: "#FFE4E6" },
+	"Bus": { color: "#0F766E", tint: "#CCFBF1" },
+	"Lorry": { color: "#0369A1", tint: "#E0F2FE" },
+	"Truck": { color: "#334155", tint: "#E2E8F0" },
 };
 const typeStyle = (type?: string) => TYPE_STYLES[type || ""] || { color: "#4B5563", tint: "#F3F4F6" };
 
@@ -256,7 +262,7 @@ const VehicleList = ({ navigation }): React.ReactElement => {
 						</Galeria>
 					) : (
 						<TouchableOpacity style={[styles.photo, styles.photoPlaceholder]} {...cardPressProps}>
-							<MaterialIcons name="directions-bus" size={48} color="#C7D2FE" />
+							<MaterialIcons name={vehicleTypeIcon(v.vehicleType)} size={48} color="#C7D2FE" />
 							<RNText style={styles.photoPlaceholderText}>No photo yet</RNText>
 						</TouchableOpacity>
 					)}
@@ -355,32 +361,11 @@ const VehicleList = ({ navigation }): React.ReactElement => {
 				</View>
 
 				<RNText style={styles.sectionTitle}>Vehicle type</RNText>
-				<View style={styles.typeGrid}>
-					{vehcileTypes.map(t => {
-						const active = form.vehicleType === t.name;
-						const ts = typeStyle(t.name);
-						return (
-							<TouchableOpacity
-								key={t.name}
-								style={[styles.typeOption, active && { borderColor: ts.color, backgroundColor: ts.tint }]}
-								onPress={() => setForm(f => ({ ...f, vehicleType: t.name }))}
-								activeOpacity={0.85}
-								accessibilityRole="radio"
-								accessibilityState={{ selected: active }}>
-								<View style={[styles.typeIcon, { backgroundColor: active ? "#FFFFFF" : ts.tint }]}>
-									<MaterialIcons name="directions-bus" size={18} color={ts.color} />
-								</View>
-								<View style={{ flex: 1 }}>
-									<RNText style={[styles.typeName, active && { color: ts.color }]}>{t.name}</RNText>
-									<RNText style={styles.typeDetails} numberOfLines={1}>{t.details}</RNText>
-								</View>
-								<MaterialIcons
-									name={active ? "radio-button-checked" : "radio-button-unchecked"}
-									size={20}
-									color={active ? ts.color : "#D1D5DB"} />
-							</TouchableOpacity>
-						);
-					})}
+				<View style={[styles.panel, styles.typePanel]}>
+					<VehicleTypeSelectDropdown
+						value={form.vehicleType}
+						colorsFor={typeStyle}
+						onChange={vehicleType => setForm(f => ({ ...f, vehicleType }))} />
 				</View>
 
 				<RNText style={styles.sectionTitle}>Details</RNText>
@@ -390,43 +375,11 @@ const VehicleList = ({ navigation }): React.ReactElement => {
 				</View>
 
 				<RNText style={styles.sectionTitle}>Seat layout</RNText>
-				<View style={styles.panel}>
-					{layouts.length === 0 ? (
-						<View style={styles.inlineEmpty}>
-							<MaterialIcons name="grid-view" size={20} color="#9CA3AF" />
-							<RNText style={styles.inlineEmptyText}>No seat layouts yet. Create one from Vehicle Seat Layouts.</RNText>
-						</View>
-					) : (
-						layouts.map((l, i) => {
-							const id = layoutId(l);
-							const active = form.vehicleSeatLayoutId === id;
-							return (
-								<TouchableOpacity
-									key={id || i}
-									style={[styles.layoutOption, i === layouts.length - 1 && { borderBottomWidth: 0 }]}
-									onPress={() => setForm(f => ({ ...f, vehicleSeatLayoutId: active ? "" : id }))}
-									activeOpacity={0.8}
-									accessibilityRole="radio"
-									accessibilityState={{ selected: active }}>
-									<MaterialIcons
-										name={active ? "radio-button-checked" : "radio-button-unchecked"}
-										size={20}
-										color={active ? PRIMARY : "#D1D5DB"} />
-									<View style={{ flex: 1, marginLeft: 10 }}>
-										<RNText style={[styles.layoutOptionTitle, active && { color: PRIMARY }]} numberOfLines={1}>{l.title || "Untitled layout"}</RNText>
-										<RNText style={styles.layoutOptionMeta}>
-											{(Number(l.noOfColumnsLeft) || 0)}+{(Number(l.noOfColumnsRight) || 0)} · {Number(l.noOfRows) || 0} rows
-											{l.transportServiceId ? " · this service" : ""}
-										</RNText>
-									</View>
-									<View style={styles.pill}>
-										<MaterialIcons name="event-seat" size={13} color={PRIMARY} />
-										<RNText style={styles.pillText}>{getSeatLayoutCapacity(l)}</RNText>
-									</View>
-								</TouchableOpacity>
-							);
-						})
-					)}
+				<View style={[styles.panel, styles.layoutPanel]}>
+					<SeatLayoutSelectDropdown
+						layouts={layouts}
+						value={form.vehicleSeatLayoutId}
+						onChange={vehicleSeatLayoutId => setForm(f => ({ ...f, vehicleSeatLayoutId }))} />
 				</View>
 
 				{!isAdd && (
@@ -668,14 +621,9 @@ const styles = StyleSheet.create({
 		color: "#6B7280", textTransform: "uppercase", letterSpacing: 0.8,
 	},
 	panel: { backgroundColor: "#FFFFFF", borderRadius: 18, padding: 14, ...shadow },
-	typeGrid: {},
-	typeOption: {
-		flexDirection: "row", alignItems: "center", backgroundColor: "#FFFFFF", borderWidth: 1.5,
-		borderColor: "#E5E7EB", borderRadius: 16, padding: 12, marginBottom: 8,
-	},
-	typeIcon: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center", marginRight: 12 },
-	typeName: { fontSize: 15, fontWeight: "700", color: "#111827" },
-	typeDetails: { fontSize: 12, color: "#6B7280", marginTop: 1 },
+	// Lifted above the sections below so the dropdown list overlays them.
+	typePanel: { zIndex: 10, elevation: 10 },
+	layoutPanel: { zIndex: 9, elevation: 9 },
 
 	field: { marginBottom: 12 },
 	fieldLabel: { fontSize: 13, fontWeight: "700", color: "#374151", marginBottom: 6 },
@@ -688,12 +636,6 @@ const styles = StyleSheet.create({
 	input: { flex: 1, paddingVertical: 12, paddingHorizontal: 8, fontSize: 15, color: "#111827" },
 	errorText: { color: "#DC2626", fontSize: 12, marginTop: 4 },
 
-	layoutOption: {
-		flexDirection: "row", alignItems: "center", paddingVertical: 10,
-		borderBottomWidth: 1, borderBottomColor: "#F3F4F6",
-	},
-	layoutOptionTitle: { fontSize: 15, fontWeight: "700", color: "#111827" },
-	layoutOptionMeta: { fontSize: 12, color: "#6B7280", marginTop: 1 },
 	inlineEmpty: { flexDirection: "row", alignItems: "center" },
 	inlineEmptyText: { flex: 1, marginLeft: 8, color: "#6B7280", fontSize: 13 },
 

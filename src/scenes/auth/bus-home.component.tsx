@@ -35,9 +35,8 @@ export const BusHomeScreen = ({ navigation }): React.ReactElement => {
 
 	const onBusAddPress = (): void => {
 		appStore.bus.setRouteType("staff-service");
-		appStore.bus.setVehicleType("Small Bus");
 		appStore.bus.setCountryCode(appStore.user.countryCode);
-		navigation && navigation.navigate("BusAdd");
+		navigation && navigation.navigate("BusAdd", { routeType: "staff-service" });
 	};
 
 	const onBusSearchPress = (): void => {

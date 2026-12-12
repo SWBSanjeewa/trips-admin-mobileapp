@@ -10,6 +10,8 @@ import AppStore from "../../store/AppStore";
 import { useStore } from "mobx-store-provider";
 import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
 import { BackButton } from "../../components/back-button.component";
+import { useRoute } from "@react-navigation/native";
+import { routeTypeLabel } from "../../app/routes-common";
 
 export const BusListScreen = ({ navigation }): React.ReactElement => {
 	
@@ -20,6 +22,7 @@ export const BusListScreen = ({ navigation }): React.ReactElement => {
 	const refScrollView = useRef<typeof ScrollView>();
 
 	const appStore = useStore(AppStore);
+	const route = useRoute<any>();
 	
 	const [search, setSearch] = React.useState<boolean>(false);
 
@@ -37,13 +40,13 @@ export const BusListScreen = ({ navigation }): React.ReactElement => {
 	const onBusAddPress = (): void => {
 		console.log("$$$$"+appStore.bus.routeType);
 		//appStore.bus.setRouteType("staff-service");
-		appStore.bus.setVehicleType("Small Bus");
 		appStore.bus.setCountryCode(appStore.user.countryCode);
 		if(appStore.bus.routeType == "route"){
 			console.log("$$$$ RouteBusAdd "+appStore.bus.routeType);
 			navigation && navigation.navigate("RouteBusAdd");
 		}else{
-			navigation && navigation.navigate("BusAdd");
+			// Add Bus takes the route type of the bus home tile that opened this list.
+			navigation && navigation.navigate("BusAdd", { routeType: route.params?.routeType || appStore.bus.routeType });
 		}
 	};
 
@@ -70,7 +73,7 @@ export const BusListScreen = ({ navigation }): React.ReactElement => {
 			<SafeAreaLayout style={styles.container} insets="bottom">
 			<TopNavigation title={props => (	
 				<Text style={{fontWeight: '500', fontSize: 18}}>
-					Buses
+					{routeTypeLabel(route.params?.routeType || appStore.bus.routeType) ? `${routeTypeLabel(route.params?.routeType || appStore.bus.routeType)} Buses` : "Buses"}
 				</Text>)}  accessoryLeft={renderBackAction} accessoryRight={renderAddAction}/>
 			<ContentView navigation={navigation} searchCallback={setSearchCallback} search={search} ref={{refFrom: refFrom,refTo: refTo, refScrollView: refScrollView}}/>
 		</SafeAreaLayout>

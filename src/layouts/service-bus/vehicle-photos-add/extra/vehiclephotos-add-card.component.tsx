@@ -297,10 +297,10 @@ const VehiclePhotosAddCard = ({ navigation , errorMessageHandler, update, vehicl
 
 	
 	  const onPhotoDeletePress = async () => {
-		  console.log("appStore.bus.photos.length"+appStore.bus.photos.length);
+		  console.log("appStore.vehicle.photos.length"+(appStore.vehicle.photos?.length || 0));
 		  errorMessageHandler("");
 		  if(update){
-			  if(appStore.bus.photos.length == 1){
+			  if((appStore.vehicle.photos?.length || 0) == 1){
 				errorMessageHandler("One photo is mandatory, Please upload new photo before deleting the last.");
 			  }else{	
 				onPhotoDeleteLocal();

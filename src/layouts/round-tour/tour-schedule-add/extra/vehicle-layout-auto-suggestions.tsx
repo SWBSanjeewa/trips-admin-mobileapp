@@ -10,7 +10,17 @@ import AppStore from "../../../../store/AppStore";
 import { useStore } from "mobx-store-provider";
 import { getSeatLayoutCapacity } from "../../../../app/seat-layout-capacity";
 
-export const VehicleLayoutSuggestions = memo(({ onSeatCapacityChange, initialLayout, ...props }: Omit<IAutocompleteDropdownProps, 'ref' | 'dataSet'> & { onSeatCapacityChange?: (capacity: number) => void; initialLayout?: any }) => {
+type LayoutSuggestionsProps = Omit<IAutocompleteDropdownProps, 'ref' | 'dataSet'> & {
+  onSeatCapacityChange?: (capacity: number) => void;
+  initialLayout?: any;
+  // When given, the selection is reported here instead of being written to the tour schedule,
+  // so other screens (e.g. Add Bus) can reuse this picker. id is "" when cleared.
+  onLayoutChange?: (id: string, layout: any | null) => void;
+  // The id already chosen by the caller; used with onLayoutChange.
+  selectedLayoutId?: string;
+};
+
+export const VehicleLayoutSuggestions = memo(({ onSeatCapacityChange, initialLayout, onLayoutChange, selectedLayoutId, ...props }: LayoutSuggestionsProps) => {
   const [loading, setLoading] = useState(false)
   const [remoteDataSet, setRemoteDataSet] = useState<AutocompleteDropdownItem[] | null>(null)
   // In edit mode the schedule's current layout is shown as selected.
@@ -46,6 +56,13 @@ export const VehicleLayoutSuggestions = memo(({ onSeatCapacityChange, initialLay
       console.log("VehicleSeatLayoutId::"+value.id);
       // The dropdown also reports the prefilled layout when it opens in edit mode.
       // Same layout as the schedule already has: keep its saved seat limits.
+      if(onLayoutChange){
+        if(value.id === selectedLayoutId) return;
+        const layout = await loadFullLayout(value);
+        onLayoutChange(value.id, layout);
+        onSeatCapacityChange && onSeatCapacityChange(getSeatLayoutCapacity(layout));
+        return;
+      }
       if(value.id === appStore.tourSchedule.vehicleSeatLayoutId) return;
       appStore.tourSchedule.setVehicleSeatLayoutId(value.id);
       const layout = await loadFullLayout(value);
@@ -56,10 +73,14 @@ export const VehicleLayoutSuggestions = memo(({ onSeatCapacityChange, initialLay
 
   const onClearPress = useCallback(() => {
      setSelectedItem(null);
-     appStore.tour.setVehicleSeatLayoutId("");
-     appStore.tourSchedule.setVehicleSeatLayoutId("");
+     if(onLayoutChange){
+       onLayoutChange("", null);
+     }else{
+       appStore.tour.setVehicleSeatLayoutId("");
+       appStore.tourSchedule.setVehicleSeatLayoutId("");
+     }
      onSeatCapacityChange && onSeatCapacityChange(0);
-   }, [onSeatCapacityChange])
+   }, [onSeatCapacityChange, onLayoutChange])
 
   
   // Skip records without an id or title; they render as blank rows.

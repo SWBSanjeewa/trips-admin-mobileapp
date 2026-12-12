@@ -9,14 +9,19 @@ import AppStore from "../../store/AppStore";
 import { observer, inject} from "mobx-react";
 import { useStore } from "mobx-store-provider";
 import { BackButton } from "../../components/back-button.component";
+import { useRoute } from "@react-navigation/native";
+import { routeTypes, routeTypeLabel } from "../../app/routes-common";
 
 export const BusAddScreen = ({ navigation }): React.ReactElement => {
 
 	const appStore = useStore(AppStore);
+	const route = useRoute<any>();
+	// Same source as the Add Bus form: the route type passed from the bus home / bus list.
+	const routeType: string = route.params?.routeType || appStore.bus.routeType || routeTypes[0].name;
 
 	const onAddDriverPress = () => {
 		appStore.bus.reset();	
-		navigation.popTo('BusList', {reload: false});
+		navigation.popTo('BusList', {reload: false, routeType});
 	};
 
 	const renderBackAction = (): React.ReactElement => (
@@ -26,9 +31,9 @@ export const BusAddScreen = ({ navigation }): React.ReactElement => {
 
 	return (
 		<SafeAreaLayout style={styles.container} insets="top">
-			<TopNavigation title={props => (
-				<Text {...props} style={{fontWeight: "500", fontSize: 18}}>
-				Add Bus
+			<TopNavigation style={{ backgroundColor: "#F5F7FF" }} title={props => (
+				<Text {...props} style={{fontWeight: "600", fontSize: 18, color: "#1E1B4B"}}>
+					Add {routeTypeLabel(routeType)} Bus
 				</Text>)} accessoryLeft={renderBackAction} />
 			<ContentView navigation={navigation} />
 		</SafeAreaLayout>
@@ -38,5 +43,6 @@ export const BusAddScreen = ({ navigation }): React.ReactElement => {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
+		backgroundColor: "#F5F7FF",
 	},
 });

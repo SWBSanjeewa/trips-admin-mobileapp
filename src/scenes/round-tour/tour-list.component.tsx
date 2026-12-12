@@ -51,7 +51,6 @@ export const TourListScreen = ({ navigation }): React.ReactElement => {
 	const onBusAddPress = (): void => {
 		console.log("$$$$"+appStore.bus.routeType);
 		//appStore.bus.setRouteType("staff-service");
-		appStore.bus.setVehicleType("Small Bus");
 		appStore.bus.setCountryCode(appStore.user.countryCode);
 		console.log("appStore.bus.routeType>>"+appStore.bus.routeType);
 		

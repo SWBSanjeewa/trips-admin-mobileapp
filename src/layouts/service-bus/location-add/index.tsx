@@ -353,7 +353,7 @@ const styles = StyleSheet.create({
 	searchIcon: { height: 44, width: 40, alignItems: "center", justifyContent: "center", paddingLeft: 6 },
 	readOnlyTitle: { fontSize: 16, fontWeight: "700", color: "#1E1B4B" },
 
-	resultRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+	resultRow: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
 	resultIcon: { width: 30, height: 30, borderRadius: 8, backgroundColor: "#EEF2FF", alignItems: "center", justifyContent: "center" },
 	resultTitle: { fontSize: 14, fontWeight: "600", color: "#1E1B4B" },
 	resultSub: { fontSize: 12, color: "#6B7280", marginTop: 1 },

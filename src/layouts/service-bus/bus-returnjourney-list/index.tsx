@@ -40,7 +40,7 @@ const BusReturnJourneyList = ({ navigation }): React.ReactElement => {
 
 
 	const onStoppingAddPress = (): void => {
-		appStore.bus.setJourneyRunningDays(runningDays.toString());
+		appStore.bus.setReturnJourneyRunningDays(runningDays.toString());
 		navigation && navigation.navigate("BusStoppingAddScreen",{ "journeyType": "ReturnJourney"});
 	};
 

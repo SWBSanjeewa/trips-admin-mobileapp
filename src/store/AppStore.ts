@@ -376,18 +376,15 @@ const NewBusStore = types
     objectId: types.optional(types.string, ""),
     transportServiceId: types.optional(types.string, ""),
     transportServiceName: types.optional(types.string, ""),
-    transportServiceThemeColor: types.optional(types.string, "#142169"),
     drivers: types.array(Driver),
-    vehicleType: types.optional(types.string, "Van"),
     routeType: types.optional(types.string, "staff-service"),
     registrationNumber: types.optional(types.string, ""),
     title: types.optional(types.string, ""),
     description: types.optional(types.string, ""),
     stoppings: types.array(StoppingPlace),
-    noOfSeats: types.optional(types.string, ""),
+    vehicleId: types.optional(types.string, ""),
     countryCode: types.optional(types.string, ""),
     passengers: types.array(Passenger),
-    photos: types.array(types.string),
     journey: types.optional(Route, {
       stoppings: [],
       runningDays: "2,3,4,5,6",
@@ -404,23 +401,20 @@ const NewBusStore = types
       console.log("self::"+self);
       self.id = "";
       self.objectId = "";
-      self.vehicleType = "";
       self.routeType = "";
       self.registrationNumber = "";
       self.title = "";
       self.description = "";
-      self.noOfSeats = "";
+      self.vehicleId = "";
       self.stoppings= String[0];
       self.drivers = Driver[0];
       self.passengers = Passenger[0];
-      self.photos = String[0];
       self.journey.stoppings = Stopping[0];
       self.returnJourney.stoppings = Stopping[0];
       self.journey.live=false;
       self.returnJourney.live=false;
       self.transportServiceId = "";
       self.transportServiceName = "";
-      self.transportServiceThemeColor = "#142169";
       self.countryCode="";
       
     },
@@ -430,17 +424,14 @@ const NewBusStore = types
       self.registrationNumber = bus.registrationNumber;
       self.title = bus.title;
       self.description = bus.description;
-      self.vehicleType = bus.vehicleType;
       self.routeType = bus.routeType;
       self.drivers = bus.drivers;
       //self.owners = bus.owners;
-      self.noOfSeats = bus.noOfSeats;
+      self.vehicleId = bus.vehicleId || "";
       self.countryCode = bus.countryCode;
       //self.passengers = bus.passengers;
-      self.photos = bus.photos;
       self.transportServiceId = bus.transportServiceId;
       self.transportServiceName = bus.transportServiceName;
-      self.transportServiceThemeColor = bus.transportServiceThemeColor;
       
       //self.journey.stoppings = bus.journey.stoppings;
       //self.returnJourney = bus.returnJourney;
@@ -460,12 +451,6 @@ const NewBusStore = types
     setTransportServiceName(transportServiceName) {
       self.transportServiceName = transportServiceName;
     },
-    setTransportServiceThemeColor(transportServiceThemeColor) {
-      self.transportServiceThemeColor = transportServiceThemeColor;
-    },
-    setVehicleType(vehicleType) {
-      self.vehicleType = vehicleType;
-    },
     setRouteType(routeType) {
       self.routeType = routeType;
     },
@@ -478,23 +463,9 @@ const NewBusStore = types
     setDescription(description) {
       self.description = description;
     },
-    setNoOfSeats(noOfSeats) {
-      self.noOfSeats = noOfSeats;
-    },
-    addPhoto(photo){
-      self.photos.push(photo);
-      console.log("No of photo:"+self.photos.length);
-    },
-    getPhoto(index){
-      console.log("getPhotos No of photo:"+self.photos.length);
-      console.log("GetPhotos index:"+index);
-      return self.photos[index];
-    },
-    deletePhoto(index){
-      console.log("No of photo before deletion:"+self.photos.length);
-      console.log("GetPhotos index:"+index);
-      self.photos.remove(self.photos[index]);
-      console.log("No of photo after deletion:"+self.photos.length);
+    // The transport service vehicle this bus runs as; "" when none is chosen.
+    setVehicleId(vehicleId) {
+      self.vehicleId = vehicleId || "";
     },
 
     /*
@@ -797,7 +768,8 @@ const BusStopping = types.model({
   place: types.optional(types.string, ""),
   latitude: types.optional(types.string, ""),
   longitude: types.optional(types.string, ""),
-  time: types.string,
+  // Buses created from Add Bus store stopping locations as { place } only, without a time.
+  time: types.optional(types.string, ""),
 })
 .actions((self) => ({
   setTime(time) {
@@ -819,7 +791,7 @@ const Bus = types
     title: types.optional(types.string, ""),
     description: types.optional(types.string, ""),
     stoppings: types.array(BusStopping),
-    photos: types.array(types.string),
+    vehicleId: types.optional(types.string, ""),
     journeyStartLatitude: types.optional(types.string, ""),
     journeyStartLongitude: types.optional(types.string, ""),
     returnJourneyStartLatitude: types.optional(types.string, ""),
@@ -836,7 +808,7 @@ const Bus = types
       self.title = "";
       self.description = "";
       self.stoppings= String[0];
-      self.photos = String[0];
+      self.vehicleId = "";
       self.transportServiceId = "";
       self.transportServiceName = "";
       self.transportServiceThemeColor = "#142169";  
@@ -857,7 +829,7 @@ const Bus = types
       self.description = bus.description;
       self.vehicleType = bus.vehicleType;
       self.routeType = bus.routeType;
-      self.photos = bus.photos;
+      self.vehicleId = bus.vehicleId || "";
       self.transportServiceId = bus.transportServiceId;
       self.transportServiceName = bus.transportServiceName;
       self.transportServiceThemeColor = bus.transportServiceThemeColor;
@@ -1082,10 +1054,10 @@ const Busses = types.model({
   busses: types.array(Bus),
 })
 .actions((self) => ({
-  addBus(id,objectId,transportServiceId,transportServiceName,transportServiceThemeColor,vehicleType,routeType,registrationNumber,title,description,stoppings,photos,journeyStartLatitude,journeyStartLongitude,returnJourneyStartLatitude,returnJourneyStartLongitude){
+  addBus(id,objectId,transportServiceId,transportServiceName,transportServiceThemeColor,vehicleType,routeType,registrationNumber,title,description,stoppings,vehicleId,journeyStartLatitude,journeyStartLongitude,returnJourneyStartLatitude,returnJourneyStartLongitude){
     console.log("::"+title);
       self.busses.push({
-      id,objectId,transportServiceId,transportServiceName,transportServiceThemeColor,vehicleType,routeType,registrationNumber,title,description,stoppings,photos,journeyStartLatitude,journeyStartLongitude,returnJourneyStartLatitude,returnJourneyStartLongitude
+      id,objectId,transportServiceId,transportServiceName,transportServiceThemeColor,vehicleType,routeType,registrationNumber,title,description,stoppings,vehicleId: vehicleId || "",journeyStartLatitude,journeyStartLongitude,returnJourneyStartLatitude,returnJourneyStartLongitude
     })
   },
   reset(){

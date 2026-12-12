@@ -44,12 +44,12 @@ const HomeComponent = ({ navigation }): React.ReactElement => {
 
 	const onStaffBusPress = (): void => {
 		appStore.bus.setRouteType("staff-service");
-		navigation.navigate("BusList", {reload: true});
+		navigation.navigate("BusList", {reload: true, routeType: "staff-service"});
 	};
 
 	const onSchoolBusPress = (): void => {
 		appStore.bus.setRouteType("school-service");
-		navigation.navigate("BusList", {reload: true});
+		navigation.navigate("BusList", {reload: true, routeType: "school-service"});
 	};
 
 	const onRouteBusPress = (): void => {

@@ -102,13 +102,6 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 		navigation && navigation.navigate("BusLive", { id: appStore.bus.id ,latitude: appStore.bus.returnJourney.stoppings[0].latitude,  longitude: appStore.bus.returnJourney.stoppings[0].longitude, live: true});
 	};
 
-	const onImagePressed = (): void => {
-		if(appStore.bus.photos.length > imageIndex+1 ){
-			setImageIndex(imageIndex+1);
-		}else{
-			setImageIndex(0);
-		}
-	};
 
 	var fullPhotoUrls;
 

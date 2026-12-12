@@ -4,10 +4,12 @@ import { View, ScrollView, TouchableOpacity, Image, Text as RNText, StyleSheet, 
 import { useRoute } from "@react-navigation/native";
 import AppStore from "../../../../store/AppStore";
 import { useStore } from "mobx-store-provider";
+import { observer } from "mobx-react";
 import { Passenger,Owner } from "./data";
 
 import { CachedImage } from '@georstat/react-native-image-cache';
 import { Image as ExpoImage } from 'expo-image';
+import Galeria from "@nandorojo/galeria/build/GaleriaView";
 import { LinearGradient } from 'expo-linear-gradient';
 
 import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
@@ -41,6 +43,7 @@ import {routeTypes, getRouteColor, vehcileTypes, getVehicleColor}  from "../../.
 import EvilIcons from '@expo/vector-icons/EvilIcons';
 
 import { useFocusEffect } from '@react-navigation/native';
+import { useBusVehicle, busVehiclePhotoUrl, seatLayoutPhotoUrl } from "../../../../components/vehicle-select-dropdown.component";
 
 // forwardRef(function MyInput(props, ref) {
 // const MyInput = forwardRef(function MyInput(props, ref) {
@@ -56,7 +59,8 @@ import { useFocusEffect } from '@react-navigation/native';
 
 //const BusDetailsCard = forwardRef(({ navigation }, bottomSheetRef) => {
 //	React.forwardRef(({ name }, ref) => {
-export const BusDetailsCard = React.forwardRef(({navigation},refStandard) => {
+// Observes the bus so the page refreshes after Edit Bus changes it.
+export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandard) => {
 
 	const [journeyWeekdays, setJourneyWeekdays] = React.useState([2,3,4,5,6])
 
@@ -71,11 +75,7 @@ export const BusDetailsCard = React.forwardRef(({navigation},refStandard) => {
 
 	const [loading, setLoading] = useState(true);
 
-	const [journeyEndLocation, setJourneyEndLocation] = useState('');
-	const [journeyEndTime, setJourneyEndTime] = useState('');
 
-	const [returnJourneyEndLocation, setReturnJourneyEndLocation] = useState('');
-	const [returnJourneyEndTime, setReturnJourneyEndTime] = useState('');
 	
 
 	const route = useRoute();
@@ -84,7 +84,12 @@ export const BusDetailsCard = React.forwardRef(({navigation},refStandard) => {
 
 	const [returnJourneyLiveChecked, setReturnJourneyLiveChecked] = React.useState(false);
 
-	const [imageIndex, setImageIndex] = useState(0);
+	// Photo URLs that failed to load; the hero falls back to the next one.
+	const [failedPhotos, setFailedPhotos] = useState<string[]>([]);
+
+	// Photo, type and seat count come from the bus's transport service vehicle; the colour from its service.
+	const { vehicle: busVehicle, themeColor: serviceThemeColor } = useBusVehicle(
+		appStore.user.accessToken, appStore.bus.transportServiceId, appStore.bus.vehicleId, appStore.bus.registrationNumber);
 
 	
 
@@ -109,13 +114,6 @@ export const BusDetailsCard = React.forwardRef(({navigation},refStandard) => {
 		navigation && navigation.navigate("BusLive", { ...mapParams(appStore.bus.returnJourney.stoppings[0]), live: true });
 	};
 
-	const onImagePressed = (): void => {
-		if(appStore.bus.photos.length > imageIndex+1 ){
-			setImageIndex(imageIndex+1);
-		}else{
-			setImageIndex(0);
-		}
-	};
 
 	
 	
@@ -141,6 +139,8 @@ export const BusDetailsCard = React.forwardRef(({navigation},refStandard) => {
 			console.log("Bus from id:"+response.data); 
 			console.log(JSON.stringify(response.data)); 
 
+			// Clear whatever bus was open before; the stops and passengers below are appended.
+			appStore.bus.reset();
 			appStore.bus.populate(response.data);
 
 			console.log("Populate finished!!");
@@ -200,15 +200,7 @@ export const BusDetailsCard = React.forwardRef(({navigation},refStandard) => {
 
 
 
-			if(appStore.bus.journey.stoppings.length>1){
-				setJourneyEndLocation(appStore.bus.journey.stoppings[appStore.bus.journey.stoppings.length-1].place);
-				setJourneyEndTime(appStore.bus.journey.stoppings[appStore.bus.journey.stoppings.length-1].time);
-			}
 
-			if(appStore.bus.returnJourney.stoppings.length>1){
-				setReturnJourneyEndLocation(appStore.bus.returnJourney.stoppings[appStore.bus.returnJourney.stoppings.length-1].place);
-				setReturnJourneyEndTime(appStore.bus.returnJourney.stoppings[appStore.bus.returnJourney.stoppings.length-1].time);
-			}
 			
 			//setBusnew(response.data);  
 			//console.log(JSON.stringify(toJS(newBusStore)));
@@ -310,10 +302,24 @@ export const BusDetailsCard = React.forwardRef(({navigation},refStandard) => {
 	}
 
 	const bus = appStore.bus;
-	const photos: string[] = (bus.photos || []).filter((url: string) => !!url);
-	const photo = photos[imageIndex] || photos[0];
+	// Last stop of each journey, read from the store so it is current after editing.
+	const lastStop = (stops: any[]) => (stops.length > 1 ? stops[stops.length - 1] : undefined);
+	const journeyEnd = lastStop(bus.journey.stoppings);
+	const returnJourneyEnd = lastStop(bus.returnJourney.stoppings);
+	// Cover: same image as the bus list card, the vehicle's first photo from
+	// GET /transportServices/:id/vehicles/:regNumber/photo, else its seat layout photo.
+	const photo = [
+		busVehiclePhotoUrl(bus.transportServiceId, bus.registrationNumber),
+		seatLayoutPhotoUrl(busVehicle?.vehicleSeatLayoutId),
+	].find((u) => !!u && !failedPhotos.includes(u)) || "";
+	// Tapping the cover opens Galeria with the photos from the vehicle details loaded from the backend
+	// (GET /transportServices/:id/vehicles), as in the tour list; the cover alone until they load.
+	const vehiclePhotos = (busVehicle?.photos || []).filter((u) => !!u && !failedPhotos.includes(u));
+	const photos: string[] = !photo ? [] : vehiclePhotos.length > 0 ? vehiclePhotos : [photo];
+	const onPhotoError = (url: string) =>
+		setFailedPhotos((prev) => (prev.includes(url) ? prev : [...prev, url]));
 	const routeColor = getRouteColor(bus.routeType) || PRIMARY;
-	const serviceColor = bus.transportServiceThemeColor || "#142169";
+	const serviceColor = serviceThemeColor || "#142169";
 	const stoppings: any[] = bus.stoppings || [];
 	const passengerCount = (bus.passengers || []).length;
 	const driverCount = (bus.drivers || []).length;
@@ -426,23 +432,28 @@ export const BusDetailsCard = React.forwardRef(({navigation},refStandard) => {
 	return (
 		<SafeAreaLayout style={styles.screen} insets="bottom">
 		<ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-
-			{/* Photo, tap to see the next one */}
-			<TouchableOpacity
-				style={styles.hero}
-				onPress={onImagePressed}
-				activeOpacity={photos.length > 1 ? 0.9 : 1}
-				disabled={photos.length < 2}
-				accessibilityRole="imagebutton"
-				accessibilityLabel={photos.length > 1 ? `Photo ${imageIndex + 1} of ${photos.length}, tap for next` : "Bus photo"}>
+			
+			{/* Vehicle photo; tap to open the photo viewer */}
+			<View style={styles.hero}>
 				{photo ? (
-					<ExpoImage contentFit="cover" source={photo} style={styles.heroImage} transition={200} />
+					<Galeria urls={photos}>
+						<Galeria.Image>
+							<ExpoImage contentFit="cover" source={photo} style={styles.heroImage} transition={200} onError={() => onPhotoError(photo)} />
+						</Galeria.Image>
+					</Galeria>
 				) : (
 					<View style={[styles.heroImage, styles.heroPlaceholder]}>
 						<MaterialIcons name="directions-bus" size={64} color="#A5B4FC" />
 					</View>
 				)}
 				<LinearGradient colors={["transparent", "rgba(17,24,39,0.85)"]} style={styles.heroGradient} pointerEvents="none" />
+
+				{photos.length > 1 && (
+					<View style={styles.photoCountBadge} pointerEvents="none">
+						<MaterialIcons name="photo-library" size={13} color="#FFFFFF" />
+						<RNText style={styles.photoCountText}>{photos.length}</RNText>
+					</View>
+				)}
 
 				{!!bus.routeType && (
 					<View style={styles.routeTypeBadge} pointerEvents="none">
@@ -459,15 +470,7 @@ export const BusDetailsCard = React.forwardRef(({navigation},refStandard) => {
 						</View>
 					)}
 				</View>
-
-				{photos.length > 1 && (
-					<View style={styles.photoDots} pointerEvents="none">
-						{photos.map((_, i) => (
-							<View key={"dot_" + i} style={[styles.photoDot, i === imageIndex && styles.photoDotActive]} />
-						))}
-					</View>
-				)}
-			</TouchableOpacity>
+			</View>
 
 			{/* Overview */}
 			<View style={styles.card}>
@@ -478,16 +481,16 @@ export const BusDetailsCard = React.forwardRef(({navigation},refStandard) => {
 							<RNText style={[styles.serviceChipText, { color: serviceColor }]} numberOfLines={1}>{bus.transportServiceName}</RNText>
 						</View>
 					)}
-					{!!bus.vehicleType && (
+					{!!busVehicle?.vehicleType && (
 						<View style={styles.vehicleChip}>
 							<MaterialIcons name="airport-shuttle" size={13} color="#0E7490" />
-							<RNText style={styles.vehicleChipText}>{bus.vehicleType}</RNText>
+							<RNText style={styles.vehicleChipText}>{busVehicle.vehicleType}</RNText>
 						</View>
 					)}
-					{!!bus.noOfSeats && (
+					{(busVehicle?.seats || 0) > 0 && (
 						<View style={styles.seatsChip}>
 							<MaterialIcons name="event-seat" size={13} color="#047857" />
-							<RNText style={styles.seatsChipText}>{bus.noOfSeats} seats</RNText>
+							<RNText style={styles.seatsChipText}>{busVehicle?.seats} seats</RNText>
 						</View>
 					)}
 				</View>
@@ -511,10 +514,10 @@ export const BusDetailsCard = React.forwardRef(({navigation},refStandard) => {
 				{!!bus.description && <RNText style={styles.description}>{bus.description}</RNText>}
 			</View>
 
-			{renderJourney("Journey", bus.journey, journeyEndLocation, journeyEndTime, onJourneyLivePressed,
+			{renderJourney("Journey", bus.journey, journeyEnd?.place || "", journeyEnd?.time || "", onJourneyLivePressed,
 				() => navigation.navigate("BusJourneyStoppings", mapParams(journeyStart())))}
 
-			{renderJourney("Return Journey", bus.returnJourney, returnJourneyEndLocation, returnJourneyEndTime, onReturnJourneyLivePressed,
+			{renderJourney("Return Journey", bus.returnJourney, returnJourneyEnd?.place || "", returnJourneyEnd?.time || "", onReturnJourneyLivePressed,
 				() => navigation.navigate("BusReturnJourneyStoppings", mapParams(returnJourneyStart())))}
 
 			{/* People */}
@@ -597,7 +600,7 @@ export const BusDetailsCard = React.forwardRef(({navigation},refStandard) => {
 		</ScrollView>
 		</SafeAreaLayout>
 	);
-});
+}));
 
 const PRIMARY = "#4F46E5";
 
@@ -650,6 +653,23 @@ const styles = StyleSheet.create({
 		right: 0,
 		bottom: 0,
 		height: 130,
+	},
+	photoCountBadge: {
+		position: "absolute",
+		top: 12,
+		right: 12,
+		flexDirection: "row",
+		alignItems: "center",
+		backgroundColor: "rgba(17,24,39,0.55)",
+		paddingVertical: 4,
+		paddingHorizontal: 8,
+		borderRadius: 12,
+	},
+	photoCountText: {
+		marginLeft: 4,
+		color: "#FFFFFF",
+		fontSize: 12,
+		fontWeight: "600",
 	},
 	routeTypeBadge: {
 		position: "absolute",
@@ -706,25 +726,6 @@ const styles = StyleSheet.create({
 		fontSize: 13,
 		fontWeight: "800",
 		letterSpacing: 0.8,
-	},
-	photoDots: {
-		position: "absolute",
-		bottom: 8,
-		left: 0,
-		right: 0,
-		flexDirection: "row",
-		justifyContent: "center",
-	},
-	photoDot: {
-		width: 6,
-		height: 6,
-		borderRadius: 3,
-		backgroundColor: "rgba(255,255,255,0.5)",
-		marginHorizontal: 3,
-	},
-	photoDotActive: {
-		width: 16,
-		backgroundColor: "#FFFFFF",
 	},
 
 	// Cards
