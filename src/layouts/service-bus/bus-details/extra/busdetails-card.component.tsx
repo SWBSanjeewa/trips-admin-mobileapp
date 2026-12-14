@@ -78,7 +78,7 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 
 	
 
-	const route = useRoute();
+	const route = useRoute<any>();
 
 	const [journeyLiveChecked, setJourneyLiveChecked] = React.useState(false);
 
@@ -96,7 +96,7 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 	// First stop of a journey, used to centre maps; buses without stops fall back to the other journey.
 	const journeyStart = () => appStore.bus.journey.stoppings[0] || appStore.bus.returnJourney.stoppings[0];
 	const returnJourneyStart = () => appStore.bus.returnJourney.stoppings[0] || appStore.bus.journey.stoppings[0];
-	const mapParams = (stop: any) => ({ id: appStore.bus.id, latitude: stop?.latitude, longitude: stop?.longitude });
+	const mapParams = (stop: any) => ({ id: route.params.id, latitude: stop?.latitude, longitude: stop?.longitude });
 
 	const onJourneyLivePressed = async () => {	
 		if (!appStore.bus.journey.stoppings[0]) {

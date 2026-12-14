@@ -372,7 +372,6 @@ const Route = types.model({
 
 const NewBusStore = types
   .model({
-    id: types.optional(types.string, ""),
     objectId: types.optional(types.string, ""),
     transportServiceId: types.optional(types.string, ""),
     transportServiceName: types.optional(types.string, ""),
@@ -399,7 +398,6 @@ const NewBusStore = types
   .actions((self) => ({
     reset() {
       console.log("self::"+self);
-      self.id = "";
       self.objectId = "";
       self.routeType = "";
       self.registrationNumber = "";
@@ -419,7 +417,6 @@ const NewBusStore = types
       
     },
     populate(bus) {
-      self.id = bus.id;
       self.objectId = bus._id;
       self.registrationNumber = bus.registrationNumber;
       self.title = bus.title;
@@ -435,9 +432,6 @@ const NewBusStore = types
       
       //self.journey.stoppings = bus.journey.stoppings;
       //self.returnJourney = bus.returnJourney;
-    },
-    setId(id) {
-      self.id = id;
     },
     setObjectId(objectId) {
       self.objectId = objectId;

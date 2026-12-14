@@ -150,11 +150,11 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 	
 
 	const onJourneyLivePressed = async () => {	
-		navigation && navigation.navigate("BusLive", { id: appStore.bus.id ,latitude: appStore.bus.journey.stoppings[0].latitude,  longitude: appStore.bus.journey.stoppings[0].longitude, live: true});
+		navigation && navigation.navigate("BusLive", { id: appStore.bus.objectId ,latitude: appStore.bus.journey.stoppings[0].latitude,  longitude: appStore.bus.journey.stoppings[0].longitude, live: true});
 	};
 
 	const onReturnJourneyLivePressed = async () => {	
-		navigation && navigation.navigate("BusLive", { id: appStore.bus.id ,latitude: appStore.bus.returnJourney.stoppings[0].latitude,  longitude: appStore.bus.returnJourney.stoppings[0].longitude, live: true});
+		navigation && navigation.navigate("BusLive", { id: appStore.bus.objectId ,latitude: appStore.bus.returnJourney.stoppings[0].latitude,  longitude: appStore.bus.returnJourney.stoppings[0].longitude, live: true});
 	};
 
 

@@ -220,8 +220,8 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 		(Array.isArray(data) ? data : []).forEach((element) => {
 			const journeyStart = element.journey?.stoppings?.[0];
 			const returnStart = element.returnJourney?.stoppings?.[0];
-			// Buses created without an `id` are opened by Mongo's `_id` (the backend accepts either).
-			appStore.busses.addBus(String(element.id || element._id || ""),String(element.objectId || element._id || ""),element.transportServiceId,element.transportServiceName,element.transportServiceThemeColor || "",element.vehicleType || "",element.routeType,element.registrationNumber,element.title,element.description,toListStops(element.stoppings),element.vehicleId,
+			// The backend finds buses by Mongo's `_id` only.
+			appStore.busses.addBus(String(element._id || ""),String(element._id || ""),element.transportServiceId,element.transportServiceName,element.transportServiceThemeColor || "",element.vehicleType || "",element.routeType,element.registrationNumber,element.title,element.description,toListStops(element.stoppings),element.vehicleId,
 				coord(journeyStart?.latitude),coord(journeyStart?.longitude),coord(returnStart?.latitude),coord(returnStart?.longitude));
 		});
 	};

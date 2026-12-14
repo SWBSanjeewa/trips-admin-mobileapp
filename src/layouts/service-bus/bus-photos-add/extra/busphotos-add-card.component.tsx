@@ -34,6 +34,8 @@ const BusPhotosAddCard = ({ navigation , errorMessageHandler, update}): CardElem
 		timeout: 500000,
 	});
 
+	// Folder the photos are kept in on the server; the first upload returns a new one when empty.
+	const [photoFolderId, setPhotoFolderId] = useState<string>(appStore.bus.objectId);
 	const [photoIndex, setPhotoIndex] = useState(-1);
 	const [photoDeleteEnable, setPhotoDeleteEnable] = useState(false);
 	const [photoPrevEnable, setPhotoPrevEnable] = useState(false);
@@ -134,13 +136,13 @@ const BusPhotosAddCard = ({ navigation , errorMessageHandler, update}): CardElem
 		  };
 		  try {
 			
-			const response: AxiosResponse = await client.post(`/photos/upload`, {id: appStore.bus.id, transportServiceId: appStore.bus.transportServiceId , name: name, image: data} , config);
+			const response: AxiosResponse = await client.post(`/photos/upload`, {id: photoFolderId, transportServiceId: appStore.bus.transportServiceId , name: name, image: data} , config);
 			console.log(response.status);
 			console.log(">>"+response.data.id);
-			if(appStore.bus.id == "")
+			if(photoFolderId == "")
 			    console.log("setting Id:"+response.data.id);
 				console.log("setting Id:"+response.data.id);
-				appStore.bus.setId(response.data.id); 
+				setPhotoFolderId(response.data.id); 
 				appStore.bus.addPhoto(BASE_URL+'/transport-services/'+appStore.bus.transportServiceId+'/buses/'+response.data.id+'/'+name);
 				setImageUrl(BASE_URL+'/transport-services/'+appStore.bus.transportServiceId+'/buses/'+response.data.id+'/'+name);
 		  } catch(err) {
@@ -172,7 +174,7 @@ const BusPhotosAddCard = ({ navigation , errorMessageHandler, update}): CardElem
 			} as RawAxiosRequestHeaders,
 		  };
 		try {	
-			const response: AxiosResponse = await client.post('/buses/photos/delete', { id: appStore.bus.objectId, busId: appStore.bus.id, transportServiceId: appStore.bus.transportServiceId, photoName: imageUrl.substring(imageUrl.lastIndexOf('/')+1) }, config);
+			const response: AxiosResponse = await client.post('/buses/photos/delete', { id: appStore.bus.objectId, busId: photoFolderId, transportServiceId: appStore.bus.transportServiceId, photoName: imageUrl.substring(imageUrl.lastIndexOf('/')+1) }, config);
 			console.log("### "+response.data);
 		} catch(err) {
 			console.log(err);

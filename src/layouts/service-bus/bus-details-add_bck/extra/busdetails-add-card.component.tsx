@@ -103,7 +103,6 @@ const BusDetailsAddCard = ({ navigation }): CardElement => {
 		console.log("Bud details add 1");
 		if(route.params != null ){
 			console.log("Bus details add..."+route.params.id);
-			appStore.bus.setId(route.params.id);
 			appStore.bus.setObjectId(route.params.id);
 			console.log("#### "+appStore.bus.vehicleType);
 			var indexNo = getIndexNumber(appStore.bus.vehicleType)

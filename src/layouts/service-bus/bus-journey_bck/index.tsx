@@ -76,7 +76,7 @@ export const BusJourneyCard = ({ navigation }): CardElement => {
 
 	const appStore = useStore(AppStore);
 
-	const route = useRoute();
+	const route = useRoute<any>();
 
 	const [observing, setObserving] = useState(false);
 
@@ -215,7 +215,7 @@ export const BusJourneyCard = ({ navigation }): CardElement => {
 		  };
 		  try {
 			
-			  const busId = appStore.bus.id;
+			  const busId = route.params.id;
 			  const journeyType = "Journey";
 			  const date = format(new Date(), "yyyy-MM-dd");
 			 
@@ -477,7 +477,7 @@ export const BusJourneyCard = ({ navigation }): CardElement => {
 
 			console.log("submitStopping:");
 			
-			const busId = appStore.bus.id;
+			const busId = route.params.id;
 			const journeyType = "Journey";
 			const date = format(new Date(), "yyyy-MM-dd");
 		   

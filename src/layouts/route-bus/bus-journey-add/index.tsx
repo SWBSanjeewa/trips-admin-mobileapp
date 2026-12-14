@@ -52,9 +52,9 @@ const RouteBusJourneyAdd = ({ navigation }): React.ReactElement => {
 	const to = (stops.length > 1 ? stops[stops.length - 1]?.place : "") || (fallbackEnds.length > 1 ? fallbackEnds[fallbackEnds.length - 1]?.place : "");
 
 	const onStopsPress = () =>
-		navigation.navigate("RouteBusJourneyStoppingsList", { id: appStore.bus.id, journeyType });
+		navigation.navigate("RouteBusJourneyStoppingsList", { id: appStore.routeBus.objectId, journeyType });
 	const onSchedulesPress = () =>
-		navigation.navigate("RouteBusJourneySchedulesList", { id: appStore.routeBus.id, journeyType });
+		navigation.navigate("RouteBusJourneySchedulesList", { id: appStore.routeBus.objectId, journeyType });
 
 	// Show the first few and the last stop, with a "+N more" line in between.
 	const previewStops = stops.length <= PREVIEW_STOPS
