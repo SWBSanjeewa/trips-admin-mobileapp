@@ -25,13 +25,11 @@ export const TourEditScreen = ({ navigation }): React.ReactElement => {
 
 	return (
 		<SafeAreaLayout style={styles.container} insets="top">
-			<SafeAreaLayout style={styles.container} insets="bottom">
-			<TopNavigation title={props => (
-				<Text {...props} style={{fontWeight: "500", fontSize: 18}}>
+			<TopNavigation style={{ backgroundColor: "#F5F7FF" }} title={props => (
+				<Text {...props} style={{fontWeight: "600", fontSize: 18, color: "#1E1B4B"}}>
 				Edit Tour
 				</Text>)} accessoryLeft={renderBackAction} />
 			<ContentView navigation={navigation} />
-			</SafeAreaLayout>
 		</SafeAreaLayout>
 	);
 };
@@ -39,5 +37,6 @@ export const TourEditScreen = ({ navigation }): React.ReactElement => {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
+		backgroundColor: "#F5F7FF",
 	},
 });

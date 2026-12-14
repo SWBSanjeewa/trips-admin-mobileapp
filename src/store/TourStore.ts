@@ -125,6 +125,9 @@ const TourStore = types
     setTitle(title) {
       self.title = title;
     },
+    setTags(tags) {
+      self.tags = tags;
+    },
     setVehicleSeatLayoutId(vehicleSeatLayoutId) {
       self.vehicleSeatLayoutId = vehicleSeatLayoutId;
     },
