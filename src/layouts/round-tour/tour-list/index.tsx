@@ -268,7 +268,7 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 		
 		//console.log(bus.title);
 		//console.log(" info.item._id"+ info.item._id+" journeyStartLatitude:"+bus.journey.stoppings[0].latitude);
-		navigation && navigation.navigate("TourSchedules", { id: tour.id });
+		navigation && navigation.navigate("TourDetails", { id: tour.id });
 	};
 
 	
@@ -448,7 +448,7 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 					)}
 
 					<View style={styles.cardFooter}>
-						<RNText style={styles.cardFooterText}>View schedules</RNText>
+						<RNText style={styles.cardFooterText}>View details</RNText>
 						<View style={styles.cardFooterArrow}>
 							<MaterialIcons name="arrow-forward" size={16} color="#FFFFFF" />
 						</View>

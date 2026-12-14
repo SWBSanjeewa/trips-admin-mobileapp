@@ -15,7 +15,7 @@ export const TourEditScreen = ({ navigation }): React.ReactElement => {
 	const appStore = useStore(AppStore);
 
 	const onBackPress = () => {
-		navigation.navigate("TourDetails", {reload: false});
+		navigation.popTo("TourDetails", {id: appStore.tour.id});
 	};
 
 	const renderBackAction = (): React.ReactElement => (

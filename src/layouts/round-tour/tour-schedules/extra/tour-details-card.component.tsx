@@ -184,6 +184,8 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 			console.log("Bus from id:"+response.data); 
 			console.log(JSON.stringify(response.data)); 
 
+			// Tour Details has already filled this in; the places and photos below are appended.
+			appStore.tour.reset();
 			appStore.tour.populate(response.data);
 
 			console.log("Populate finished!!");

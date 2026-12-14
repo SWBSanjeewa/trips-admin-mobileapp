@@ -496,7 +496,7 @@ const TourEditCard = React.forwardRef(({navigation},refStandard) => {
 
 
 	const onSchedulesPress = (): void => {
-		navigation.navigate("TourSchedules")
+		navigation.navigate("TourSchedules", {id: appStore.tour.id})
 	};
 
 
