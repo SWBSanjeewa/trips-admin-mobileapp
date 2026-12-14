@@ -12,7 +12,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import axios, { AxiosRequestConfig, RawAxiosRequestHeaders } from "axios";
 
 import AppStore from "../../../store/AppStore";
-import { routeTypes, routeTypeLabel } from "../../../app/routes-common";
 import { VehicleSelectDropdown, SelectedVehicle, useBusVehicle } from "../../../components/vehicle-select-dropdown.component";
 
 const PRIMARY = "#4F46E5";
@@ -209,10 +208,6 @@ const BusEdit = ({ navigation }): React.ReactElement => {
 		if (title === bus.title || await save("title", { title }, () => bus.setTitle(title))) refTitleSheet.current?.close();
 	};
 
-	const onRouteTypePress = (routeType: string) => {
-		if (routeType !== bus.routeType) save("routeType", { routeType }, () => bus.setRouteType(routeType));
-	};
-
 	// The bus's reg. no comes from its vehicle. Clearing the field only starts a new search: a bus
 	// always keeps a vehicle, so nothing is saved until another one is chosen.
 	const onVehicleChange = async (next: SelectedVehicle | null) => {
@@ -398,29 +393,6 @@ const BusEdit = ({ navigation }): React.ReactElement => {
 						{renderSaveState("title")}
 						<MaterialIcons name="edit" size={18} color="#9CA3AF" style={{ marginLeft: 8 }} />
 					</TouchableOpacity>
-
-					<View style={[styles.labelRow, { marginTop: 16 }]}>
-						<Text style={styles.fieldLabelInline}>Route type</Text>
-						{renderSaveState("routeType")}
-					</View>
-					<View style={styles.chips}>
-						{routeTypes.map((t) => {
-							const active = t.name === bus.routeType;
-							return (
-								<TouchableOpacity
-									key={t.name}
-									style={[styles.chip, active && styles.chipActive]}
-									activeOpacity={0.8}
-									accessibilityRole="radio"
-									accessibilityState={{ selected: active }}
-									disabled={states.routeType === "saving"}
-									onPress={() => onRouteTypePress(t.name)}>
-									<View style={[styles.chipDot, { backgroundColor: t.themeColor }]} />
-									<Text style={[styles.chipText, active && styles.chipTextActive]}>{routeTypeLabel(t.name)}</Text>
-								</TouchableOpacity>
-							);
-						})}
-					</View>
 				</View>
 
 				{/* Stopping locations */}
@@ -642,13 +614,6 @@ const styles = StyleSheet.create({
 
 	serviceRow: { flexDirection: "row", alignItems: "center" },
 	serviceName: { fontSize: 15, fontWeight: "700", color: "#1E1B4B", marginTop: 1 },
-
-	chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-	chip: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 999, borderWidth: 1, borderColor: "#E4E9F2", backgroundColor: "#F7F9FC", paddingHorizontal: 12, paddingVertical: 8 },
-	chipActive: { borderColor: PRIMARY, backgroundColor: "#EEF2FF" },
-	chipDot: { width: 8, height: 8, borderRadius: 4 },
-	chipText: { fontSize: 13, fontWeight: "600", color: "#374151" },
-	chipTextActive: { color: PRIMARY },
 
 	factsRow: { flexDirection: "row", marginTop: 14, backgroundColor: "#F5F7FF", borderRadius: 12, padding: 12, gap: 8 },
 	fact: { flex: 1 },
