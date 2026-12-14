@@ -333,6 +333,7 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 		const showPhoto = !!photoUrl;
 		return (
 			<View style={styles.heroContainer}>
+				
 				{showPhoto ? (
 					<Image contentFit="cover" source={photoUrl} style={styles.heroImage} transition={250} onError={() => onPhotoError(photoUrl)} />
 				) : (
@@ -365,6 +366,7 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 						</View>
 					)}
 				</View>
+				
 			</View>
 		);
 	};
