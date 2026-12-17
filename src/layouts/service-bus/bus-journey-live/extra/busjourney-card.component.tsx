@@ -28,7 +28,7 @@ export const ITEM_WIDTH = Math.round(SLIDER_WIDTH * 0.7)
 
 const { width, height } = Dimensions.get("window");
 
-//import { useInterval } from 'usehooks-ts'
+import { useInterval } from 'usehooks-ts'
 
 import { getDay } from 'date-fns'
 
@@ -330,6 +330,8 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 		//if(route.params.liveLocationEnabled){
 		
 		setLiveLocationEnabled(route.params.live);
+		// Bus Details shows LIVE from this, however the user leaves this page.
+		appStore.bus.setJourneyLive(!!route.params.live);
 		//}
 
 		//setBusId(appStore.bus.id);
@@ -346,7 +348,7 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 	};
 
 
-	/*
+	
 	const liveStoppingSubmit = useInterval( async () => {
 		
 		console.log("liveStoppingSubmit::");
@@ -354,9 +356,7 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 		var result = await setPassingPassengers();	
 		
 	}, liveLocationEnabled ? 10000 : null,);
-	*/
-
-	/*
+	
 	const liveLocationSubmit = useInterval( async () => {
 		console.log("liveLocationSubmit::");
 		
@@ -364,7 +364,7 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 		await updateLiveLocation(currentLocation.latitude, currentLocation.longitude);
 		
 	}, liveLocationEnabled ? 10000 : null,);
-	*/
+	
 	
 	
 	const setPassingPassengers = async () => {
@@ -502,9 +502,7 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 			Geolocation.clearWatch(watchId.current);
 			Geolocation.stopObserving();
 		}
-		console.log("Called toggleLiveLocation"+liveLocationEnabled);
-		setLiveLocationEnabled(!liveLocationEnabled);
-		appStore.bus.setJourneyLive(!liveLocationEnabled);
+		// Going back keeps the current state; only the live button changes it.
 		navigation.goBack()
 	};
 

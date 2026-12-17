@@ -340,6 +340,8 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 		const stopCount = journey.stoppings.length;
 		const days = parseRunningDays(journey.runningDays);
 		const runsOnDate = days.includes(selectedDate.getDay() + 1);
+		// Live positions are always sent for today, so other dates can't go live.
+		const canGoLive = isToday(selectedDate);
 		return (
 			<View style={styles.card}>
 				<View style={styles.cardHeader}>
@@ -347,20 +349,31 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 						<MaterialIcons name={title === "Journey" ? "east" : "west"} size={18} color={PRIMARY} />
 					</View>
 					<RNText style={styles.cardTitle}>{title}</RNText>
-					{journey.live ? (
-						<View style={styles.livePill} accessibilityLabel={`${title} is live`}>
+					{journey.live && canGoLive ? (
+						<TouchableOpacity
+							style={styles.livePill}
+							onPress={onLivePress}
+							activeOpacity={0.7}
+							hitSlop={6}
+							accessibilityRole="button"
+							accessibilityLabel={`${title} is live`}
+							accessibilityHint="Opens the live journey">
 							<View style={styles.liveDot} />
 							<RNText style={styles.livePillText}>LIVE</RNText>
-						</View>
+							<MaterialIcons name="chevron-right" size={16} color="#DC2626" />
+						</TouchableOpacity>
 					) : (
 						<TouchableOpacity
-							style={styles.goLiveButton}
+							style={[styles.goLiveButton, !canGoLive && styles.goLiveButtonDisabled]}
 							onPress={onLivePress}
+							disabled={!canGoLive}
 							activeOpacity={0.85}
 							accessibilityRole="button"
+							accessibilityState={{ disabled: !canGoLive }}
+							accessibilityHint={canGoLive ? undefined : "Only available for today"}
 							accessibilityLabel={`Go live on ${title}`}>
-							<MaterialIcons name="sensors" size={16} color="#FFFFFF" />
-							<RNText style={styles.goLiveText}>Go Live</RNText>
+							<MaterialIcons name="sensors" size={16} color={canGoLive ? "#FFFFFF" : "#9CA3AF"} />
+							<RNText style={[styles.goLiveText, !canGoLive && styles.goLiveTextDisabled]}>Go Live</RNText>
 						</TouchableOpacity>
 					)}
 				</View>
@@ -918,6 +931,12 @@ const styles = StyleSheet.create({
 		paddingVertical: 7,
 		paddingHorizontal: 12,
 		borderRadius: 16,
+	},
+	goLiveButtonDisabled: {
+		backgroundColor: "#E5E7EB",
+	},
+	goLiveTextDisabled: {
+		color: "#9CA3AF",
 	},
 	goLiveText: {
 		color: "#FFFFFF",
