@@ -328,6 +328,15 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 	const passengerCount = (bus.passengers || []).length;
 	const driverCount = (bus.drivers || []).length;
 
+	// The date is greyed out when neither journey runs on it.
+	const runsOnDate = (journey: any) => parseRunningDays(journey.runningDays).includes(selectedDate.getDay() + 1);
+	const journeyRuns = runsOnDate(bus.journey);
+	const returnJourneyRuns = runsOnDate(bus.returnJourney);
+	const busRunsOnDate = journeyRuns || returnJourneyRuns;
+	const runsText = (!busRunsOnDate ? "Doesn't run"
+		: journeyRuns && returnJourneyRuns ? "Runs"
+		: journeyRuns ? "Only Journey runs" : "Only Return Journey runs") + " on " + format(selectedDate, "EEE d MMM");
+
 	const renderJourney = (
 		title: string,
 		journey: any,
@@ -339,7 +348,6 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 		const start = journey.stoppings[0];
 		const stopCount = journey.stoppings.length;
 		const days = parseRunningDays(journey.runningDays);
-		const runsOnDate = days.includes(selectedDate.getDay() + 1);
 		// Live positions are always sent for today, so other dates can't go live.
 		const canGoLive = isToday(selectedDate);
 		return (
@@ -410,12 +418,7 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 					<RNText style={styles.mutedText}>No stops added yet.</RNText>
 				)}
 
-				<View style={styles.daysHeader}>
-					<RNText style={styles.smallLabel}>Running days</RNText>
-					<RNText style={[styles.runsText, !runsOnDate && styles.notRunningText]}>
-						{runsOnDate ? "Runs" : "Doesn't run"} on {format(selectedDate, "EEE d MMM")}
-					</RNText>
-				</View>
+				<RNText style={styles.smallLabel}>Running days</RNText>
 				<View style={styles.daysRow} accessible accessibilityLabel={`Runs on ${WEEKDAYS.filter((_, i) => days.includes(i + 1)).join(", ") || "no days"}`}>
 					{WEEKDAYS.map((day, i) => {
 						const active = days.includes(i + 1);
@@ -522,10 +525,11 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 					<MaterialIcons name="chevron-left" size={26} color={PRIMARY} />
 				</TouchableOpacity>
 				<TouchableOpacity style={styles.dateCenter} onPress={() => setSelectedDate(new Date())} disabled={isToday(selectedDate)}
-					activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={format(selectedDate, "EEEE, d MMMM yyyy")}
+					activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={`${format(selectedDate, "EEEE, d MMMM yyyy")}. ${runsText}`}
 					accessibilityHint={isToday(selectedDate) ? undefined : "Goes back to today"}>
 					<RNText style={styles.dateLabel}>{dayLabel(selectedDate)}</RNText>
-					<RNText style={styles.dateText} numberOfLines={1} adjustsFontSizeToFit>{format(selectedDate, "EEE, d MMMM yyyy")}</RNText>
+					<RNText style={[styles.dateText, !busRunsOnDate && styles.dateTextDisabled]} numberOfLines={1} adjustsFontSizeToFit>{format(selectedDate, "EEE, d MMMM yyyy")}</RNText>
+					<RNText style={[styles.runsText, !busRunsOnDate && styles.notRunningText]}>{runsText}</RNText>
 				</TouchableOpacity>
 				<TouchableOpacity style={styles.dateButton} onPress={() => changeDay(1)} activeOpacity={0.7} hitSlop={6}
 					accessibilityRole="button" accessibilityLabel="Next day">
@@ -892,17 +896,15 @@ const styles = StyleSheet.create({
 		fontWeight: "700",
 		color: "#1E1B4B",
 	},
-	daysHeader: {
-		flexDirection: "row",
-		alignItems: "center",
-		justifyContent: "space-between",
+	dateTextDisabled: {
+		color: "#9CA3AF",
 	},
 	runsText: {
 		fontSize: 12,
 		fontWeight: "600",
 		color: "#047857",
-		marginTop: 4,
-		marginBottom: 8,
+		marginTop: 2,
+		textAlign: "center",
 	},
 	notRunningText: {
 		color: "#B45309",
