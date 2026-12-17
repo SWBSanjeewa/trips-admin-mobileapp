@@ -128,6 +128,33 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 
 	const route = useRoute<any>();
 
+	// The journey this page is for: its own stops, passengers, and name on the server.
+	const isReturn = route.params.journeyType === "ReturnJourney";
+	const journeyType = isReturn ? "ReturnJourney" : "Journey";
+	const journey = isReturn ? appStore.bus.returnJourney : appStore.bus.journey;
+
+	// Today's weekdays, get-on and get-off places of a passenger on this journey.
+	const passengerTrip = (p: any) => isReturn ? {
+		weekdays: p.returnJourneyWeekdays,
+		start: p.returnJourneyStart, startLatitude: p.returnJourneyStartLatitude, startLongitude: p.returnJourneyStartLongitude,
+		end: p.returnJourneyEnd, endLatitude: p.returnJourneyEndLatitude, endLongitude: p.returnJourneyEndLongitude,
+	} : {
+		weekdays: p.journeyWeekdays,
+		start: p.journeyStart, startLatitude: p.journeyStartLatitude, startLongitude: p.journeyStartLongitude,
+		end: p.journeyEnd, endLatitude: p.journeyEndLatitude, endLongitude: p.journeyEndLongitude,
+	};
+
+	// Only one journey is live at a time, so going live here ends LIVE on the other one.
+	const markLive = (live: boolean) => {
+		if (isReturn) {
+			appStore.bus.setReturnJourneyLive(live);
+			if (live) appStore.bus.setJourneyLive(false);
+		} else {
+			appStore.bus.setJourneyLive(live);
+			if (live) appStore.bus.setReturnJourneyLive(false);
+		}
+	};
+
 	const [observing, setObserving] = useState(false);
 
 	const [initialCamera] = React.useState({
@@ -267,7 +294,6 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 		  try {
 			
 			  const busId = route.params.id;
-			  const journeyType = "Journey";
 			  const date = format(new Date(), "yyyy-MM-dd");
 			 
 			  console.log(busId+"_"+journeyType+"_"+date);
@@ -331,7 +357,7 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 		
 		setLiveLocationEnabled(route.params.live);
 		// Bus Details shows LIVE from this, however the user leaves this page.
-		appStore.bus.setJourneyLive(!!route.params.live);
+		markLive(!!route.params.live);
 		//}
 
 		//setBusId(appStore.bus.id);
@@ -372,11 +398,12 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 				const nearestGetOffPassengersLocal = [];
 
 				{appStore.bus.passengers.map(function(passenger, index){
-					console.log("passenger::"+passenger.name+" weekdays::"+passenger.journeyWeekdays);
-					if(passenger.journeyWeekdays.indexOf(dayOfTheWeek) >= 0){
+					const trip = passengerTrip(passenger);
+					console.log("passenger::"+passenger.name+" weekdays::"+trip.weekdays);
+					if(passengerTrip(passenger).weekdays.indexOf(String(dayOfTheWeek)) >= 0){
 						console.log("Get in List");
-						var deltaLatitude = Math.abs(passenger.journeyStartLatitude - currentLocation.latitude);
-						var deltaLongitude = Math.abs(passenger.journeyStartLongitude - currentLocation.longitude);
+						var deltaLatitude = Math.abs(trip.startLatitude - currentLocation.latitude);
+						var deltaLongitude = Math.abs(trip.startLongitude - currentLocation.longitude);
 						console.log("deltaLatitude:"+deltaLatitude+" deltaLongitude:"+deltaLongitude);
 						if(deltaLatitude<0.001&&deltaLongitude<0.001){
 							nearestGetInPassengersLocal.push(passenger);
@@ -384,8 +411,8 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 						}
 	
 						console.log("Get off List");
-						var deltaLatitude = Math.abs(passenger.journeyEndLatitude - currentLocation.latitude);
-						var deltaLongitude = Math.abs(passenger.journeyEndLongitude - currentLocation.longitude);
+						var deltaLatitude = Math.abs(trip.endLatitude - currentLocation.latitude);
+						var deltaLongitude = Math.abs(trip.endLongitude - currentLocation.longitude);
 						if(deltaLatitude<0.001&&deltaLongitude<0.001){
 							nearestGetOffPassengersLocal.push(passenger);
 							console.log(passenger.name+""+passenger.mobileNumber);
@@ -406,14 +433,14 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 	const setPassingStoppings = async () => {
 	    console.log("###############");
 		var stoppingLocal;
-		{appStore.bus.journey.stoppings.map(function(stopping, index){
+		{journey.stoppings.map(function(stopping, index){
 			//console.log("BackPress"+stoppingLocal);
 			//console.log("stoppingLocal:"+stopping.place+" index:"+index);
 			if(stoppingLocal!=null){
 				return;
 			}
 			
-			if(appStore.bus.journey.runningDays.indexOf(dayOfTheWeek) >= 0){
+			if(journey.runningDays.indexOf(dayOfTheWeek) >= 0){
 				
 				var deltaLatitude = Math.abs(stopping.latitude - currentLocation.latitude);
 				var deltaLongitude = Math.abs(stopping.longitude - currentLocation.longitude);
@@ -423,7 +450,7 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 					//console.log("justPassedStopping"+latestValueJustPassedStopping.current );
 					if(stopping.place != justPassedStopping){
 						setJustPassedStopping(stopping.place);
-						setJustPassedStoppingIndex(appStore.bus.journey.stoppings.length-index);
+						setJustPassedStoppingIndex(journey.stoppings.length-index);
 						stoppingLocal=stopping;
 						return;
 					}
@@ -446,7 +473,6 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 			console.log("submitStopping:");
 			
 			const busId = route.params.id;
-			const journeyType = "Journey";
 			const date = format(new Date(), "yyyy-MM-dd");
 		   
 			console.log(busId+"_"+journeyType+"_"+date);
@@ -474,7 +500,7 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 		}
 		console.log("Called toggleLiveLocation"+liveLocationEnabled);
 		setLiveLocationEnabled(!liveLocationEnabled);
-		appStore.bus.setJourneyLive(!liveLocationEnabled);
+		markLive(!liveLocationEnabled);
 	};
 
 	const onProfileMarkerStartPress = (mobileNumber): void => {
@@ -510,11 +536,11 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 		console.log("Marker pressed!!!!"+index);
 		//Location.stopLocationUpdatesAsync(LOCATION_TASK_NAME);
 		//setLiveLocationEnabled(false);
-		navigation.navigate("BusLiveStoppings", { id: route.params.id});
+		navigation.navigate("BusLiveStoppings", { id: route.params.id, journeyType });
 	};
 
 	
-	if (appStore.bus.journey.stoppings == null) {
+	if (journey.stoppings == null) {
 		return <Text category="h5">No Journey</Text>;
 	}
 
@@ -583,22 +609,22 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 
 				
 					
-				{appStore.bus.journey.stoppings.map(function(stopping, index){	
+				{journey.stoppings.map(function(stopping, index){	
 					return <Marker identifier={index.toString()} key={"journeyStopping_"+index} coordinate={{latitude: stopping.latitude, longitude: stopping.longitude}} anchor={{x:0.5,y:0.5}} image={require('../../../../assets/images/routeslk/bus_stop.png')} onPress={(key) => onMarkerPress(index.toString())}/>;	
 				})}	
 
 				
 
 				{appStore.bus.passengers.map(function(passenger, index){
-					if(passenger.journeyWeekdays.indexOf(dayOfTheWeek) >= 0){
-						return <Marker identifier={index.toString()} key={"journeyPassengerStart_"+passenger.mobileNumber} coordinate={{latitude: passenger.journeyStartLatitude, longitude: passenger.journeyStartLongitude}} anchor={{x:0.5,y:0.5}} image={require('../../../../assets/images/routeslk/male_user.png')}  onPress={(e) => onProfileMarkerStartPress(passenger.mobileNumber)}/>;
+					if(passengerTrip(passenger).weekdays.indexOf(String(dayOfTheWeek)) >= 0){
+						return <Marker identifier={index.toString()} key={"journeyPassengerStart_"+passenger.mobileNumber} coordinate={{latitude: passengerTrip(passenger).startLatitude, longitude: passengerTrip(passenger).startLongitude}} anchor={{x:0.5,y:0.5}} image={require('../../../../assets/images/routeslk/male_user.png')}  onPress={(e) => onProfileMarkerStartPress(passenger.mobileNumber)}/>;
 					}
 					
 				})}
 
 				{appStore.bus.passengers.map(function(passenger, index){
-					if(passenger.journeyWeekdays.indexOf(dayOfTheWeek) >= 0){
-						return <Marker identifier={index.toString()} key={"journeyPassengerEnd_"+passenger.mobileNumber} coordinate={{latitude: passenger.journeyEndLatitude, longitude: passenger.journeyEndLongitude}} anchor={{x:0.5,y:0.5}} image={require('../../../../assets/images/routeslk/male_user.png')}  onPress={(e) => onProfileMarkerEndPress(passenger.mobileNumber)}/>;
+					if(passengerTrip(passenger).weekdays.indexOf(String(dayOfTheWeek)) >= 0){
+						return <Marker identifier={index.toString()} key={"journeyPassengerEnd_"+passenger.mobileNumber} coordinate={{latitude: passengerTrip(passenger).endLatitude, longitude: passengerTrip(passenger).endLongitude}} anchor={{x:0.5,y:0.5}} image={require('../../../../assets/images/routeslk/male_user.png')}  onPress={(e) => onProfileMarkerEndPress(passenger.mobileNumber)}/>;
 					}
 					
 				})}	
@@ -640,13 +666,13 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 
 
 			{appStore.bus.passengers.map(function(passenger, index){
-					if(passenger.journeyWeekdays.indexOf(dayOfTheWeek) >= 0){
-						return <RBSheet draggable dragOnContent key={"passengerStart_rb"+passenger.mobileNumber} ref={ref => (refRBSheetPassengerStart.current["passengerStart_rb"+passenger.mobileNumber] = ref)}><View style={styles.bottomSheetContainer}><PassengerInfoCard name={passenger.name} mobileNumber={passenger.mobileNumber} journeyStart={passenger.journeyStart} journeyEnd={passenger.journeyEnd}/></View></RBSheet>;	
+					if(passengerTrip(passenger).weekdays.indexOf(String(dayOfTheWeek)) >= 0){
+						return <RBSheet draggable dragOnContent key={"passengerStart_rb"+passenger.mobileNumber} ref={ref => (refRBSheetPassengerStart.current["passengerStart_rb"+passenger.mobileNumber] = ref)}><View style={styles.bottomSheetContainer}><PassengerInfoCard name={passenger.name} mobileNumber={passenger.mobileNumber} journeyStart={passengerTrip(passenger).start} journeyEnd={passengerTrip(passenger).end}/></View></RBSheet>;	
 					}		
 			})}
 
 			{appStore.bus.passengers.map(function(passenger, index){
-					if(passenger.journeyWeekdays.indexOf(dayOfTheWeek) >= 0){
+					if(passengerTrip(passenger).weekdays.indexOf(String(dayOfTheWeek)) >= 0){
 						return <RBSheet draggable dragOnContent key={"passengerEnd_rb"+passenger.mobileNumber} ref={ref => (refRBSheetPassengerEnd.current["passengerEnd_rb"+passenger.mobileNumber] = ref)}><View style={styles.bottomSheetContainer}><Text style={styles.bottomSheetText}>I AM ITEM {passenger.name}</Text></View></RBSheet>;	
 					}		
 			})}

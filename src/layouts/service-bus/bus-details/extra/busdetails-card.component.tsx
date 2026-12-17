@@ -108,7 +108,7 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 			Alert.alert("No stops yet", "Add stops to the journey before going live.");
 			return;
 		}
-		navigation && navigation.navigate("BusLive", { ...mapParams(appStore.bus.journey.stoppings[0]), live: true });
+		navigation && navigation.navigate("BusLive", { ...mapParams(appStore.bus.journey.stoppings[0]), journeyType: "Journey", live: true });
 	};
 
 	const onReturnJourneyLivePressed = async () => {	
@@ -116,7 +116,7 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 			Alert.alert("No stops yet", "Add stops to the return journey before going live.");
 			return;
 		}
-		navigation && navigation.navigate("BusLive", { ...mapParams(appStore.bus.returnJourney.stoppings[0]), live: true });
+		navigation && navigation.navigate("BusLive", { ...mapParams(appStore.bus.returnJourney.stoppings[0]), journeyType: "ReturnJourney", live: true });
 	};
 
 

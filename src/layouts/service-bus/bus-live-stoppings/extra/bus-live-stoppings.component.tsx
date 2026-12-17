@@ -26,7 +26,7 @@ const BusLiveStoppings = ({ navigation }): React.ReactElement => {
 
 	const appStore = useStore(AppStore);
 
-	const route = useRoute();
+	const route = useRoute<any>();
 
 	const BASE_URL = 'https://routes.lk:7007';
 	const client = axios.create({
@@ -67,7 +67,8 @@ const BusLiveStoppings = ({ navigation }): React.ReactElement => {
 
 	const loadBusses = async() => {
 		const busId = route.params.id
-		const journeyType = "Journey";
+		const journeyType = route.params.journeyType === "ReturnJourney" ? "ReturnJourney" : "Journey";
+		const journey = journeyType === "ReturnJourney" ? appStore.bus.returnJourney : appStore.bus.journey;
 		const date = format(new Date(), "yyyy-MM-dd");
 
 		try{
@@ -75,7 +76,7 @@ const BusLiveStoppings = ({ navigation }): React.ReactElement => {
 			const response: AxiosResponse = await client.get('/routes/stopping/'+busId+"/"+journeyType+"/"+date , config);
 			console.log("Data:"+response.data);
 			
-			appStore.bus.journey.stoppings.forEach(function (element,index) {
+			journey.stoppings.forEach(function (element,index) {
 				console.log("####"+element.place);
 				var found = false
 				if(response.data){
