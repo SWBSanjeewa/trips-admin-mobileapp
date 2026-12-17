@@ -5,6 +5,7 @@ import { useRoute } from "@react-navigation/native";
 import AppStore from "../../../../store/AppStore";
 import { useStore } from "mobx-store-provider";
 import { observer } from "mobx-react";
+import { addDays, format, isToday, isTomorrow, isYesterday } from "date-fns";
 import { Passenger,Owner } from "./data";
 
 import { CachedImage } from '@georstat/react-native-image-cache';
@@ -74,6 +75,10 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 	const refStandardConfirmation = useRef();
 
 	const [loading, setLoading] = useState(true);
+
+	// Day shown in the date bar; starts on today.
+	const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
+	const changeDay = (days: number) => setSelectedDate((date) => addDays(date, days));
 
 
 	
@@ -334,6 +339,7 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 		const start = journey.stoppings[0];
 		const stopCount = journey.stoppings.length;
 		const days = parseRunningDays(journey.runningDays);
+		const runsOnDate = days.includes(selectedDate.getDay() + 1);
 		return (
 			<View style={styles.card}>
 				<View style={styles.cardHeader}>
@@ -406,7 +412,12 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 					<RNText style={styles.mutedText}>No stops added yet.</RNText>
 				)}
 
-				<RNText style={styles.smallLabel}>Running days</RNText>
+				<View style={styles.daysHeader}>
+					<RNText style={styles.smallLabel}>Running days</RNText>
+					<RNText style={[styles.runsText, !runsOnDate && styles.notRunningText]}>
+						{runsOnDate ? "Runs" : "Doesn't run"} on {format(selectedDate, "EEE d MMM")}
+					</RNText>
+				</View>
 				<View style={styles.daysRow} accessible accessibilityLabel={`Runs on ${WEEKDAYS.filter((_, i) => days.includes(i + 1)).join(", ") || "no days"}`}>
 					{WEEKDAYS.map((day, i) => {
 						const active = days.includes(i + 1);
@@ -506,6 +517,24 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 				{!!bus.description && <RNText style={styles.description}>{bus.description}</RNText>}
 			</View>
 
+			{/* Date, with previous and next day */}
+			<View style={[styles.card, styles.dateBar]}>
+				<TouchableOpacity style={styles.dateButton} onPress={() => changeDay(-1)} activeOpacity={0.7} hitSlop={6}
+					accessibilityRole="button" accessibilityLabel="Previous day">
+					<MaterialIcons name="chevron-left" size={26} color={PRIMARY} />
+				</TouchableOpacity>
+				<TouchableOpacity style={styles.dateCenter} onPress={() => setSelectedDate(new Date())} disabled={isToday(selectedDate)}
+					activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={format(selectedDate, "EEEE, d MMMM yyyy")}
+					accessibilityHint={isToday(selectedDate) ? undefined : "Goes back to today"}>
+					<RNText style={styles.dateLabel}>{dayLabel(selectedDate)}</RNText>
+					<RNText style={styles.dateText} numberOfLines={1} adjustsFontSizeToFit>{format(selectedDate, "EEE, d MMMM yyyy")}</RNText>
+				</TouchableOpacity>
+				<TouchableOpacity style={styles.dateButton} onPress={() => changeDay(1)} activeOpacity={0.7} hitSlop={6}
+					accessibilityRole="button" accessibilityLabel="Next day">
+					<MaterialIcons name="chevron-right" size={26} color={PRIMARY} />
+				</TouchableOpacity>
+			</View>
+
 			{renderJourney("Journey", bus.journey, journeyEnd?.place || "", journeyEnd?.time || "", onJourneyLivePressed,
 				() => navigation.navigate("BusJourneyStoppings", mapParams(journeyStart())))}
 
@@ -600,6 +629,10 @@ const PRIMARY = "#4F46E5";
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const parseRunningDays = (value?: string): number[] =>
 	(value || "").split(",").map(d => parseInt(d, 10)).filter(d => d >= 1 && d <= 7);
+
+// Small line above the date; other days offer the way back to today.
+const dayLabel = (date: Date): string =>
+	isToday(date) ? "Today" : isTomorrow(date) ? "Tomorrow" : isYesterday(date) ? "Yesterday" : "Tap for today";
 
 const styles = StyleSheet.create({
 	screen: {
@@ -829,6 +862,52 @@ const styles = StyleSheet.create({
 		letterSpacing: 0.5,
 		marginTop: 4,
 		marginBottom: 8,
+	},
+
+	// Date bar
+	dateBar: {
+		flexDirection: "row",
+		alignItems: "center",
+		padding: 10,
+	},
+	dateButton: {
+		width: 42,
+		height: 42,
+		borderRadius: 12,
+		backgroundColor: "#EEF2FF",
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	dateCenter: {
+		flex: 1,
+		alignItems: "center",
+		paddingHorizontal: 8,
+	},
+	dateLabel: {
+		fontSize: 12,
+		fontWeight: "700",
+		color: PRIMARY,
+		marginBottom: 2,
+	},
+	dateText: {
+		fontSize: 16,
+		fontWeight: "700",
+		color: "#1E1B4B",
+	},
+	daysHeader: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "space-between",
+	},
+	runsText: {
+		fontSize: 12,
+		fontWeight: "600",
+		color: "#047857",
+		marginTop: 4,
+		marginBottom: 8,
+	},
+	notRunningText: {
+		color: "#B45309",
 	},
 
 	// Live
