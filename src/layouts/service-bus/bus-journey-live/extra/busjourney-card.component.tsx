@@ -164,17 +164,6 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 		end: p.journeyEnd, endLatitude: p.journeyEndLatitude, endLongitude: p.journeyEndLongitude,
 	};
 
-	// Only one journey is live at a time, so going live here ends LIVE on the other one.
-	const markLive = (live: boolean) => {
-		if (isReturn) {
-			appStore.bus.setReturnJourneyLive(live);
-			if (live) appStore.bus.setJourneyLive(false);
-		} else {
-			appStore.bus.setJourneyLive(live);
-			if (live) appStore.bus.setReturnJourneyLive(false);
-		}
-	};
-
 	const [observing, setObserving] = useState(false);
 
 	const [initialCamera] = React.useState({
@@ -376,14 +365,15 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 		//if(route.params.liveLocationEnabled){
 		
 		setLiveLocationEnabled(route.params.live);
-		// Bus Details shows LIVE from this, however the user leaves this page.
-		markLive(!!route.params.live);
 		//}
 
 		//setBusId(appStore.bus.id);
 		
 		
 		requestPermissions();
+
+		// Nothing is sent once this page is left, so the phone's location goes off too.
+		return () => { stopLocation(); };
 	  }, []);
 
 
@@ -395,7 +385,11 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 
 
 	
+	// False until the phone reports its first position; the starting value is 0, 0.
+	const hasPosition = currentLocation.latitude !== 0 || currentLocation.longitude !== 0;
+
 	const liveStoppingSubmit = useInterval( async () => {
+		if (!hasPosition) return;
 		
 		console.log("liveStoppingSubmit::");
 		var result = await setPassingStoppings();
@@ -404,6 +398,7 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 	}, liveLocationEnabled ? 10000 : null,);
 	
 	const liveLocationSubmit = useInterval( async () => {
+		if (!hasPosition) return;
 		console.log("liveLocationSubmit::");
 		
 		console.log("lat::"+currentLocation.latitude+","+currentLocation.longitude);
@@ -523,7 +518,6 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 		}
 		console.log("Called toggleLiveLocation"+liveLocationEnabled);
 		setLiveLocationEnabled(!liveLocationEnabled);
-		markLive(!liveLocationEnabled);
 	};
 
 	const onProfileMarkerStartPress = (mobileNumber): void => {
@@ -551,7 +545,6 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 			Geolocation.clearWatch(watchId.current);
 			Geolocation.stopObserving();
 		}
-		// Going back keeps the current state; only the live button changes it.
 		navigation.goBack()
 	};
 

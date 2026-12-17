@@ -341,10 +341,7 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 		const days = parseRunningDays(journey.runningDays);
 		const runsOnDate = days.includes(selectedDate.getDay() + 1);
 		// Live positions are always sent for today, so other dates can't go live.
-		const showsToday = isToday(selectedDate);
-		// One journey can be live at a time; the other has to be stopped first.
-		const otherJourneyLive = title === "Journey" ? bus.returnJourney.live : bus.journey.live;
-		const canGoLive = showsToday && !otherJourneyLive;
+		const canGoLive = isToday(selectedDate);
 		return (
 			<View style={styles.card}>
 				<View style={styles.cardHeader}>
@@ -352,33 +349,18 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 						<MaterialIcons name={title === "Journey" ? "east" : "west"} size={18} color={PRIMARY} />
 					</View>
 					<RNText style={styles.cardTitle}>{title}</RNText>
-					{journey.live && showsToday ? (
-						<TouchableOpacity
-							style={styles.livePill}
-							onPress={onLivePress}
-							activeOpacity={0.7}
-							hitSlop={6}
-							accessibilityRole="button"
-							accessibilityLabel={`${title} is live`}
-							accessibilityHint="Opens the live journey">
-							<View style={styles.liveDot} />
-							<RNText style={styles.livePillText}>LIVE</RNText>
-							<MaterialIcons name="chevron-right" size={16} color="#DC2626" />
-						</TouchableOpacity>
-					) : (
-						<TouchableOpacity
-							style={[styles.goLiveButton, !canGoLive && styles.goLiveButtonDisabled]}
-							onPress={onLivePress}
-							disabled={!canGoLive}
-							activeOpacity={0.85}
-							accessibilityRole="button"
-							accessibilityState={{ disabled: !canGoLive }}
-							accessibilityHint={canGoLive ? undefined : showsToday ? "Stop the other journey first" : "Only available for today"}
-							accessibilityLabel={`Go live on ${title}`}>
-							<MaterialIcons name="sensors" size={16} color={canGoLive ? "#FFFFFF" : "#9CA3AF"} />
-							<RNText style={[styles.goLiveText, !canGoLive && styles.goLiveTextDisabled]}>Go Live</RNText>
-						</TouchableOpacity>
-					)}
+					<TouchableOpacity
+						style={[styles.goLiveButton, !canGoLive && styles.goLiveButtonDisabled]}
+						onPress={onLivePress}
+						disabled={!canGoLive}
+						activeOpacity={0.85}
+						accessibilityRole="button"
+						accessibilityState={{ disabled: !canGoLive }}
+						accessibilityHint={canGoLive ? undefined : "Only available for today"}
+						accessibilityLabel={`Go live on ${title}`}>
+						<MaterialIcons name="sensors" size={16} color={canGoLive ? "#FFFFFF" : "#9CA3AF"} />
+						<RNText style={[styles.goLiveText, !canGoLive && styles.goLiveTextDisabled]}>Go Live</RNText>
+					</TouchableOpacity>
 				</View>
 
 				{start ? (
@@ -947,30 +929,6 @@ const styles = StyleSheet.create({
 		fontWeight: "800",
 		marginLeft: 5,
 	},
-	livePill: {
-		flexDirection: "row",
-		alignItems: "center",
-		backgroundColor: "#FEF2F2",
-		borderColor: "#FECACA",
-		borderWidth: 1,
-		paddingVertical: 6,
-		paddingHorizontal: 12,
-		borderRadius: 16,
-	},
-	liveDot: {
-		width: 8,
-		height: 8,
-		borderRadius: 4,
-		backgroundColor: "#DC2626",
-		marginRight: 6,
-	},
-	livePillText: {
-		color: "#DC2626",
-		fontSize: 12,
-		fontWeight: "800",
-		letterSpacing: 0.8,
-	},
-
 	// Timeline
 	timeline: {
 		marginBottom: 10,
