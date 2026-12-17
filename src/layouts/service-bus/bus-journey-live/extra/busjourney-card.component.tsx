@@ -60,7 +60,24 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 
 	
 
+	// Whether the phone's location should be on; stop can be pressed while it is still starting.
+	const locationWanted = useRef(false);
+
+	// Turns the phone's location tracking off.
+	const stopLocation = async () => {
+		locationWanted.current = false;
+		try {
+			const started = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK_NAME);
+			if (started && !locationWanted.current) {
+				await Location.stopLocationUpdatesAsync(LOCATION_TASK_NAME);
+			}
+		} catch(err) {
+			console.log("Could not stop location", err);
+		}
+	};
+
 	const requestPermissions = async () => {
+		locationWanted.current = true;
 		console.log("requestPermissions");
 		const { status: foregroundStatus } = await Location.requestForegroundPermissionsAsync();
 		console.log("foregroundStatus"+foregroundStatus);
@@ -70,9 +87,12 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 		  console.log("backgroundStatus"+backgroundStatus); 
 		  if (backgroundStatus === 'granted') {
 			console.log("Granted background");
+			if (!locationWanted.current) return;
 			await Location.startLocationUpdatesAsync(LOCATION_TASK_NAME, {
 			  accuracy: Location.Accuracy.BestForNavigation,
 			});
+			// Stop was pressed while location was starting.
+			if (!locationWanted.current) await stopLocation();
 			
 		  }
 		}
@@ -497,6 +517,9 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 		if(liveLocationEnabled){
 			Geolocation.clearWatch(watchId.current);
 			Geolocation.stopObserving();
+			stopLocation();
+		} else {
+			requestPermissions();
 		}
 		console.log("Called toggleLiveLocation"+liveLocationEnabled);
 		setLiveLocationEnabled(!liveLocationEnabled);

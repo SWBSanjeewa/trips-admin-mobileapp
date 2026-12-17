@@ -341,7 +341,10 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 		const days = parseRunningDays(journey.runningDays);
 		const runsOnDate = days.includes(selectedDate.getDay() + 1);
 		// Live positions are always sent for today, so other dates can't go live.
-		const canGoLive = isToday(selectedDate);
+		const showsToday = isToday(selectedDate);
+		// One journey can be live at a time; the other has to be stopped first.
+		const otherJourneyLive = title === "Journey" ? bus.returnJourney.live : bus.journey.live;
+		const canGoLive = showsToday && !otherJourneyLive;
 		return (
 			<View style={styles.card}>
 				<View style={styles.cardHeader}>
@@ -349,7 +352,7 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 						<MaterialIcons name={title === "Journey" ? "east" : "west"} size={18} color={PRIMARY} />
 					</View>
 					<RNText style={styles.cardTitle}>{title}</RNText>
-					{journey.live && canGoLive ? (
+					{journey.live && showsToday ? (
 						<TouchableOpacity
 							style={styles.livePill}
 							onPress={onLivePress}
@@ -370,7 +373,7 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 							activeOpacity={0.85}
 							accessibilityRole="button"
 							accessibilityState={{ disabled: !canGoLive }}
-							accessibilityHint={canGoLive ? undefined : "Only available for today"}
+							accessibilityHint={canGoLive ? undefined : showsToday ? "Stop the other journey first" : "Only available for today"}
 							accessibilityLabel={`Go live on ${title}`}>
 							<MaterialIcons name="sensors" size={16} color={canGoLive ? "#FFFFFF" : "#9CA3AF"} />
 							<RNText style={[styles.goLiveText, !canGoLive && styles.goLiveTextDisabled]}>Go Live</RNText>
