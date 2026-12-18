@@ -11,7 +11,6 @@ import { Passenger,Owner } from "./data";
 import { CachedImage } from '@georstat/react-native-image-cache';
 import { Image as ExpoImage } from 'expo-image';
 import Galeria from "@nandorojo/galeria/build/GaleriaView";
-import { LinearGradient } from 'expo-linear-gradient';
 
 import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
 
@@ -457,7 +456,6 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 						<MaterialIcons name="directions-bus" size={64} color="#A5B4FC" />
 					</View>
 				)}
-				<LinearGradient colors={["transparent", "rgba(17,24,39,0.85)"]} style={styles.heroGradient} pointerEvents="none" />
 
 				{photos.length > 1 && (
 					<View style={styles.photoCountBadge} pointerEvents="none">
@@ -466,14 +464,13 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 					</View>
 				)}
 
-				<View style={styles.heroBottom} pointerEvents="none">
-					<RNText style={styles.heroTitle} numberOfLines={2}>{bus.title || "Untitled bus"}</RNText>
-					{!!bus.registrationNumber && (
+				{!!bus.registrationNumber && (
+					<View style={styles.heroBottom} pointerEvents="none">
 						<View style={styles.plate}>
 							<RNText style={styles.plateText}>{bus.registrationNumber}</RNText>
 						</View>
-					)}
-				</View>
+					</View>
+				)}
 			</View>
 
 			{/* Overview */}
@@ -684,13 +681,6 @@ const styles = StyleSheet.create({
 		alignItems: "center",
 		justifyContent: "center",
 	},
-	heroGradient: {
-		position: "absolute",
-		left: 0,
-		right: 0,
-		bottom: 0,
-		height: 130,
-	},
 	photoCountBadge: {
 		position: "absolute",
 		top: 12,
@@ -714,18 +704,7 @@ const styles = StyleSheet.create({
 		right: 16,
 		bottom: 22,
 		flexDirection: "row",
-		alignItems: "flex-end",
-		justifyContent: "space-between",
-	},
-	heroTitle: {
-		flex: 1,
-		color: "#FFFFFF",
-		fontSize: 22,
-		fontWeight: "800",
-		marginRight: 10,
-		textShadowColor: "rgba(0,0,0,0.35)",
-		textShadowOffset: { width: 0, height: 1 },
-		textShadowRadius: 4,
+		justifyContent: "flex-end",
 	},
 	plate: {
 		backgroundColor: "#FDE047",
