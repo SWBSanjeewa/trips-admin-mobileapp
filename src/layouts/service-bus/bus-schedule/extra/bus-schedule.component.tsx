@@ -227,10 +227,18 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 						</Text>
 						{/* Live positions are only kept for today. */}
 						{today ? (
-							<View style={[styles.livePill, live ? styles.livePillOn : null]} accessibilityLabel={`${title}: ${liveText}`}>
+							<TouchableOpacity
+								style={[styles.livePill, live ? styles.livePillOn : null]}
+								onPress={() => navigation.navigate("BusLiveLocation", { id: busId, journeyType: type })}
+								disabled={!lastSeen[type]}
+								activeOpacity={0.8}
+								accessibilityRole="button"
+								accessibilityLabel={`${title}: ${liveText}`}
+								accessibilityHint={lastSeen[type] ? "Shows where the bus is on a map" : undefined}>
 								<View style={[styles.liveDot, live ? styles.liveDotOn : null]} />
 								<Text style={[styles.liveText, live ? styles.liveTextOn : null]}>{liveText}</Text>
-							</View>
+								{lastSeen[type] ? <MaterialIcons name="chevron-right" size={16} color={live ? "#DC2626" : "#6B7280"} style={styles.liveChevron} /> : null}
+							</TouchableOpacity>
 						) : null}
 					</View>
 					{stops.length > 0 ? (
@@ -332,6 +340,7 @@ const styles = StyleSheet.create({
 	liveDotOn: { backgroundColor: "#DC2626" },
 	liveText: { fontSize: 12, fontWeight: "700", color: "#6B7280" },
 	liveTextOn: { color: "#DC2626", fontWeight: "800", letterSpacing: 0.6 },
+	liveChevron: { marginLeft: -4, marginRight: -4 },
 	progressHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginTop: 16 },
 	progressCount: { fontSize: 14, fontWeight: "700", color: "#1E1B4B" },
 	progressPercent: { fontSize: 13, fontWeight: "700", color: PASSED },
