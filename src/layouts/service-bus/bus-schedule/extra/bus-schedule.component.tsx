@@ -249,16 +249,21 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 					</View>
 					{stops.length > 0 ? (
 						<>
-							<View style={styles.progressHeader}>
-								<Text style={styles.progressCount}>
-									{passedCount} of {stops.length} {stops.length === 1 ? "stop" : "stops"} passed
-								</Text>
-								<Text style={styles.progressPercent}>{Math.round(progress * 100)}%</Text>
-							</View>
-							<View style={styles.progressTrack} accessibilityRole="progressbar" accessibilityLabel={`${title} progress`}
-								accessibilityValue={{ min: 0, max: stops.length, now: passedCount }}>
-								<View style={[styles.progressFill, { width: `${progress * 100}%` }]} />
-							</View>
+							{/* Passed stops count and progress, for today only. */}
+							{today ? (
+								<>
+									<View style={styles.progressHeader}>
+										<Text style={styles.progressCount}>
+											{passedCount} of {stops.length} {stops.length === 1 ? "stop" : "stops"} passed
+										</Text>
+										<Text style={styles.progressPercent}>{Math.round(progress * 100)}%</Text>
+									</View>
+									<View style={styles.progressTrack} accessibilityRole="progressbar" accessibilityLabel={`${title} progress`}
+										accessibilityValue={{ min: 0, max: stops.length, now: passedCount }}>
+										<View style={[styles.progressFill, { width: `${progress * 100}%` }]} />
+									</View>
+								</>
+							) : null}
 							<View style={styles.statusRow}>
 								<MaterialIcons name={statusIcon} size={16} color={finished ? PASSED : "#6B7280"} />
 								<Text style={styles.statusText} numberOfLines={1}>{status}</Text>
