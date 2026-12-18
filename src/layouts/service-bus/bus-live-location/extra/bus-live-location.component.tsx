@@ -9,6 +9,7 @@ import axios from "axios";
 import { differenceInMinutes, format, parse } from "date-fns";
 
 import AppStore from "../../../../store/AppStore";
+import { stopTime, toDate } from "../../journey-stops/stop-time";
 
 const PRIMARY = "#4F46E5";
 const REFRESH_EVERY_MS = 10000;
@@ -21,16 +22,16 @@ const client = axios.create({ baseURL: "https://routes.lk:7007", timeout: 15000 
 
 type Position = { latitude: number; longitude: number; time: string };
 
-// Straight-line distance in km between two points.
-const distanceKm = (a: { latitude: number; longitude: number }, b: { latitude: number; longitude: number }): number => {
-	const rad = (deg: number) => (deg * Math.PI) / 180;
-	const dLat = rad(b.latitude - a.latitude);
-	const dLon = rad(b.longitude - a.longitude);
-	const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(dLon / 2) ** 2;
-	return 6371 * 2 * Math.asin(Math.sqrt(h));
-};
+type PassedStop = { place: string; time: string };
 
-const formatDistance = (km: number): string => (km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`);
+// "14:05:09", as the live page saves it, -> "2:05 PM".
+const formatPassed = (time: string): string => {
+	const [hours, minutes] = time.split(":").map((part) => parseInt(part, 10));
+	if (isNaN(hours) || isNaN(minutes)) return "";
+	const date = new Date();
+	date.setHours(hours, minutes, 0, 0);
+	return format(date, "h:mm a");
+};
 
 /** Where a journey's bus is now, from the latest position the live page sent to the server today. */
 const BusLiveLocation = ({ navigation }: any): React.ReactElement => {
@@ -54,6 +55,7 @@ const BusLiveLocation = ({ navigation }: any): React.ReactElement => {
 	const last = journey.stoppings.length > 1 ? journey.stoppings[journey.stoppings.length - 1] : undefined;
 
 	const [position, setPosition] = useState<Position | null>(null);
+	const [passed, setPassed] = useState<PassedStop[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [failed, setFailed] = useState(false);
 	const [checkedAt, setCheckedAt] = useState<Date | null>(null);
@@ -64,9 +66,15 @@ const BusLiveLocation = ({ navigation }: any): React.ReactElement => {
 	const load = useCallback(async () => {
 		const date = format(new Date(), "yyyy-MM-dd");
 		try {
-			const response = await client.get(`/routes/${busId}/${journeyType}/${date}`, {
-				headers: { Accept: "application/json", token: appStore.user.accessToken },
-			});
+			const headers = { Accept: "application/json", token: appStore.user.accessToken };
+			const [response, stopsResponse] = await Promise.all([
+				client.get(`/routes/${busId}/${journeyType}/${date}`, { headers }),
+				// Stops passed today; on failure the last ones loaded are kept.
+				client.get(`/routes/stopping/${busId}/${journeyType}/${date}`, { headers }).catch((err) => {
+					console.log("Could not load passed stops", err);
+					return null;
+				}),
+			]);
 			const data = response.data;
 			const latitude = Number(data?.latitude);
 			const longitude = Number(data?.longitude);
@@ -74,6 +82,10 @@ const BusLiveLocation = ({ navigation }: any): React.ReactElement => {
 			const found = data && !isNaN(latitude) && !isNaN(longitude) && (latitude !== 0 || longitude !== 0);
 			if (!mounted.current) return;
 			setPosition(found ? { latitude, longitude, time: String(data.time || "") } : null);
+			if (stopsResponse) {
+				const stoppings = Array.isArray(stopsResponse.data?.stoppings) ? stopsResponse.data.stoppings : [];
+				setPassed(stoppings.map((s: any) => ({ place: String(s.place || ""), time: String(s.time || "") })));
+			}
 			setFailed(false);
 			setCheckedAt(new Date());
 		} catch (err) {
@@ -102,12 +114,14 @@ const BusLiveLocation = ({ navigation }: any): React.ReactElement => {
 	const age = sent && !isNaN(sent.getTime()) ? differenceInMinutes(new Date(), sent) : null;
 	const live = age !== null && age <= LIVE_WITHIN_MINUTES && age >= -1;
 
-	const nearest = position && stops.length
-		? stops.reduce((best: any, s: any) => {
-			const km = distanceKm(position, s);
-			return !best || km < best.km ? { place: s.place, km } : best;
-		}, null)
-		: null;
+	// Last stop passed in journey order, and the one after it.
+	const passedTime = (place: string) => passed.find((p) => p.place === place)?.time;
+	const allStops: any[] = journey.stoppings.slice();
+	const lastPassedIndex = allStops.reduce((last, s, i) => (passedTime(s.place) ? i : last), -1);
+	const lastPassed = lastPassedIndex >= 0 ? allStops[lastPassedIndex] : null;
+	const nextStop = allStops.find((s, i) => i > lastPassedIndex && !passedTime(s.place)) || null;
+	const lastPassedAt = lastPassed ? formatPassed(passedTime(lastPassed.place) || "") : "";
+	const nextDue = nextStop && stopTime(nextStop) ? format(toDate(stopTime(nextStop)), "h:mm a") : "";
 
 	const start = position || stops[0] || FALLBACK;
 
@@ -193,13 +207,25 @@ const BusLiveLocation = ({ navigation }: any): React.ReactElement => {
 								{sent && !isNaN(sent.getTime()) ? `${live ? "Updated" : "Last seen"} at ${format(sent, "h:mm a")}` : "Time not known"}
 							</Text>
 						</View>
-						{nearest ? (
-							<View style={styles.row}>
-								<MaterialIcons name="place" size={18} color="#6B7280" />
-								<Text style={styles.rowText} numberOfLines={1}>
-									{nearest.km < 0.1 ? `At ${nearest.place}` : `${formatDistance(nearest.km)} from ${nearest.place}`}
-								</Text>
-							</View>
+						{allStops.length ? (
+							<>
+								<View style={styles.row}>
+									<MaterialIcons name="check-circle" size={18} color={lastPassed ? "#16A34A" : "#9CA3AF"} />
+									<Text style={styles.rowText} numberOfLines={1}>
+										{lastPassed ? (
+											<>Passed <Text style={styles.stopName}>{lastPassed.place}</Text>{lastPassedAt ? ` at ${lastPassedAt}` : ""}</>
+										) : "No stops passed yet"}
+									</Text>
+								</View>
+								<View style={styles.row}>
+									<MaterialIcons name={nextStop ? "arrow-circle-right" : "flag"} size={18} color={color} />
+									<Text style={styles.rowText} numberOfLines={1}>
+										{nextStop ? (
+											<>Next <Text style={styles.stopName}>{nextStop.place}</Text>{nextDue ? ` · due ${nextDue}` : ""}</>
+										) : "Reached the last stop"}
+									</Text>
+								</View>
+							</>
 						) : null}
 					</>
 				) : (
@@ -226,7 +252,7 @@ const styles = StyleSheet.create({
 	screen: { flex: 1, backgroundColor: "#F5F7FF" },
 
 	followButton: {
-		position: "absolute", right: 16, bottom: 210, width: 48, height: 48, borderRadius: 24,
+		position: "absolute", right: 16, bottom: 250, width: 48, height: 48, borderRadius: 24,
 		backgroundColor: "#fff", alignItems: "center", justifyContent: "center",
 		shadowColor: "#312E81", shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4,
 	},
@@ -250,6 +276,7 @@ const styles = StyleSheet.create({
 
 	row: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 10 },
 	rowText: { flex: 1, fontSize: 14, fontWeight: "600", color: "#374151" },
+	stopName: { fontWeight: "800", color: "#1E1B4B" },
 	errorRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 12 },
 	errorText: { flex: 1, fontSize: 13, fontWeight: "600", color: "#DC2626" },
 	footnote: { marginTop: 12, fontSize: 12, color: "#9CA3AF" },
