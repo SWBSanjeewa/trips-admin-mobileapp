@@ -12,7 +12,7 @@ import AppStore from "../../../../store/AppStore";
 import { stopTime, toDate } from "../../journey-stops/stop-time";
 
 const PRIMARY = "#4F46E5";
-const REFRESH_EVERY_MS = 10000;
+const REFRESH_EVERY_MS = 5000;
 // A position counts as live when it was sent within this many minutes (as on the Schedule page).
 const LIVE_WITHIN_MINUTES = 2;
 // Centre of Sri Lanka, for a journey with no stops and no position yet.
@@ -61,9 +61,14 @@ const BusLiveLocation = ({ navigation }: any): React.ReactElement => {
 	const [checkedAt, setCheckedAt] = useState<Date | null>(null);
 	const [follow, setFollow] = useState(true);
 
+	const loadingNow = useRef(false);
+
 	useEffect(() => () => { mounted.current = false; }, []);
 
 	const load = useCallback(async () => {
+		// Skips a check while the last one is still waiting, so replies can't arrive out of order.
+		if (loadingNow.current) return;
+		loadingNow.current = true;
 		const date = format(new Date(), "yyyy-MM-dd");
 		try {
 			const headers = { Accept: "application/json", token: appStore.user.accessToken };
@@ -92,11 +97,12 @@ const BusLiveLocation = ({ navigation }: any): React.ReactElement => {
 			console.log("Could not load live location", err);
 			if (mounted.current) setFailed(true);
 		} finally {
+			loadingNow.current = false;
 			if (mounted.current) setLoading(false);
 		}
 	}, [busId, journeyType]);
 
-	// Checks every 10 seconds while the page is on screen.
+	// Checks every 5 seconds while the page is on screen.
 	useFocusEffect(useCallback(() => {
 		load();
 		const timer = setInterval(load, REFRESH_EVERY_MS);
@@ -241,7 +247,7 @@ const BusLiveLocation = ({ navigation }: any): React.ReactElement => {
 						<Text style={styles.errorText}>Couldn't reach the server. Tap to try again.</Text>
 					</TouchableOpacity>
 				) : checkedAt ? (
-					<Text style={styles.footnote}>Checked {format(checkedAt, "h:mm:ss a")} · refreshes every 10 seconds</Text>
+					<Text style={styles.footnote}>Checked {format(checkedAt, "h:mm:ss a")} · refreshes every 5 seconds</Text>
 				) : null}
 			</View>
 		</View>
