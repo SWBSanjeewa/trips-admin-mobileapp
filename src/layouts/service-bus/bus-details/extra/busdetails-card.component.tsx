@@ -524,9 +524,9 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 					accessibilityRole="button" accessibilityLabel="Previous day">
 					<MaterialIcons name="chevron-left" size={26} color={PRIMARY} />
 				</TouchableOpacity>
-				<TouchableOpacity style={styles.dateCenter} onPress={() => navigation.navigate("BusLiveStoppings", { id: route.params.id, date: format(selectedDate, "yyyy-MM-dd") })}
+				<TouchableOpacity style={styles.dateCenter} onPress={() => navigation.navigate("BusSchedule", { id: route.params.id, date: format(selectedDate, "yyyy-MM-dd") })}
 					activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={`${format(selectedDate, "EEEE, d MMMM yyyy")}. ${runsText}`}
-					accessibilityHint="Opens the live stops for this day">
+					accessibilityHint="Opens the schedule for this day">
 					<RNText style={styles.dateLabel}>{dayLabel(selectedDate)}</RNText>
 					<RNText style={[styles.dateText, !busRunsOnDate && styles.dateTextDisabled]} numberOfLines={1} adjustsFontSizeToFit>{format(selectedDate, "EEE, d MMMM yyyy")}</RNText>
 					<RNText style={[styles.runsText, !busRunsOnDate && styles.notRunningText]}>{runsText}</RNText>
