@@ -4,7 +4,7 @@ import { useFocusEffect, useRoute } from "@react-navigation/native";
 import { observer } from "mobx-react";
 import { useStore } from "mobx-store-provider";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
+import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from "react-native-maps";
 import axios from "axios";
 import { differenceInMinutes, format, parse } from "date-fns";
 
@@ -124,6 +124,16 @@ const BusLiveLocation = ({ navigation }: any): React.ReactElement => {
 				style={StyleSheet.absoluteFill}
 				initialRegion={{ ...start, latitudeDelta: position || stops.length ? 0.03 : 3, longitudeDelta: position || stops.length ? 0.03 : 3 }}
 				onPanDrag={() => setFollow(false)}>
+				{/* Route: straight lines between the stops, in journey order. */}
+				{stops.length > 1 ? (
+					<Polyline
+						coordinates={stops.map((s: any) => ({ latitude: s.latitude, longitude: s.longitude }))}
+						strokeColor={color}
+						strokeWidth={4}
+						lineJoin="round"
+						lineCap="round"
+					/>
+				) : null}
 				{stops.map((s: any, index: number) => (
 					<Marker
 						key={`stop_${index}`}
