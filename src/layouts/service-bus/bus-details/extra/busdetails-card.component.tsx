@@ -524,13 +524,23 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 					accessibilityRole="button" accessibilityLabel="Previous day">
 					<MaterialIcons name="chevron-left" size={26} color={PRIMARY} />
 				</TouchableOpacity>
-				<TouchableOpacity style={styles.dateCenter} onPress={() => navigation.navigate("BusSchedule", { id: route.params.id, date: format(selectedDate, "yyyy-MM-dd") })}
-					activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={`${format(selectedDate, "EEEE, d MMMM yyyy")}. ${runsText}`}
-					accessibilityHint="Opens the schedule for this day">
-					<RNText style={styles.dateLabel}>{dayLabel(selectedDate)}</RNText>
-					<RNText style={[styles.dateText, !busRunsOnDate && styles.dateTextDisabled]} numberOfLines={1} adjustsFontSizeToFit>{format(selectedDate, "EEE, d MMMM yyyy")}</RNText>
-					<RNText style={[styles.runsText, !busRunsOnDate && styles.notRunningText]}>{runsText}</RNText>
-				</TouchableOpacity>
+				<View style={styles.dateCenter}>
+					{/* The label goes back to today; the date opens that day's schedule. */}
+					{isToday(selectedDate) ? (
+						<RNText style={styles.dateLabel}>{dayLabel(selectedDate)}</RNText>
+					) : (
+						<TouchableOpacity onPress={() => setSelectedDate(new Date())} activeOpacity={0.7} hitSlop={8}
+							accessibilityRole="button" accessibilityLabel="Go to today">
+							<RNText style={styles.dateLabel}>{dayLabel(selectedDate)}</RNText>
+						</TouchableOpacity>
+					)}
+					<TouchableOpacity style={styles.dateOpen} onPress={() => navigation.navigate("BusSchedule", { id: route.params.id, date: format(selectedDate, "yyyy-MM-dd") })}
+						activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={`${format(selectedDate, "EEEE, d MMMM yyyy")}. ${runsText}`}
+						accessibilityHint="Opens the schedule for this day">
+						<RNText style={[styles.dateText, !busRunsOnDate && styles.dateTextDisabled]} numberOfLines={1} adjustsFontSizeToFit>{format(selectedDate, "EEE, d MMMM yyyy")}</RNText>
+						<RNText style={[styles.runsText, !busRunsOnDate && styles.notRunningText]}>{runsText}</RNText>
+					</TouchableOpacity>
+				</View>
 				<TouchableOpacity style={styles.dateButton} onPress={() => changeDay(1)} activeOpacity={0.7} hitSlop={6}
 					accessibilityRole="button" accessibilityLabel="Next day">
 					<MaterialIcons name="chevron-right" size={26} color={PRIMARY} />
@@ -634,7 +644,7 @@ const parseRunningDays = (value?: string): number[] =>
 
 // Small line above the date; other days offer the way back to today.
 const dayLabel = (date: Date): string =>
-	isToday(date) ? "Today" : isTomorrow(date) ? "Tomorrow" : isYesterday(date) ? "Yesterday" : "Tap for today";
+	isToday(date) ? "Today" : isTomorrow(date) ? "Tomorrow · Tap for today" : isYesterday(date) ? "Yesterday · Tap for today" : "Tap for today";
 
 const styles = StyleSheet.create({
 	screen: {
@@ -884,6 +894,10 @@ const styles = StyleSheet.create({
 		flex: 1,
 		alignItems: "center",
 		paddingHorizontal: 8,
+	},
+	dateOpen: {
+		alignSelf: "stretch",
+		alignItems: "center",
 	},
 	dateLabel: {
 		fontSize: 12,
