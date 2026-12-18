@@ -1,6 +1,6 @@
 import { TopNavigation } from "@ui-kitten/components";
 import React from "react";
-import { StyleSheet } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import { SafeAreaLayout } from "../../components/safe-area-layout.component";
 import ContentView from "../../layouts/service-bus/bus-live-stoppings";
 import { BackButton } from "../../components/back-button.component";
@@ -10,11 +10,13 @@ export const BusLiveStoppingsScreen = ({ navigation }): React.ReactElement => {
 		<BackButton onPress={navigation.goBack} />
 	);
 
-	
-
 	return (
 		<SafeAreaLayout style={styles.container} insets="top">
-			<TopNavigation title="Live Stoppings" accessoryLeft={renderBackAction} />
+			<TopNavigation
+				style={styles.header}
+				title={(props) => <Text {...props} style={styles.title}>Live Stops</Text>}
+				accessoryLeft={renderBackAction}
+			/>
 			<ContentView navigation={navigation} />
 		</SafeAreaLayout>
 	);
@@ -23,5 +25,14 @@ export const BusLiveStoppingsScreen = ({ navigation }): React.ReactElement => {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
+		backgroundColor: "#F5F7FF",
+	},
+	header: {
+		backgroundColor: "#F5F7FF",
+	},
+	title: {
+		fontWeight: "600",
+		fontSize: 18,
+		color: "#1E1B4B",
 	},
 });

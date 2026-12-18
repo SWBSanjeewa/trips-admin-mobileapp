@@ -1,234 +1,303 @@
-import { Avatar, BottomNavigationTab, Divider, Layout, Button, Text, List } from "@ui-kitten/components";
-import React,{useRef,useState,useCallback,useEffect} from "react";
-import { ImageBackground, ListRenderItemInfo, StyleSheet, View , Alert,ActivityIndicator, TouchableOpacity} from "react-native";
-import { useRoute } from "@react-navigation/native"
-import { ScrollView } from 'react-native-virtualized-view';
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useFocusEffect, useRoute } from "@react-navigation/native";
+import { observer } from "mobx-react";
+import { useStore } from "mobx-store-provider";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import axios from "axios";
+import { format } from "date-fns";
 
 import AppStore from "../../../../store/AppStore";
-import { Stopping } from "./data";
+import { stopTime, toDate } from "../../journey-stops/stop-time";
 
-import Entypo from '@expo/vector-icons/Entypo';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import Feather from '@expo/vector-icons/Feather';
+const PRIMARY = "#4F46E5";
+const PASSED = "#16A34A";
+const REFRESH_EVERY_MS = 30000;
 
-import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
+const client = axios.create({ baseURL: "https://routes.lk:7007", timeout: 15000 });
 
-import { format, fromUnixTime } from "date-fns";
+type PassedStop = { place: string; time: string };
 
-import { observer} from "mobx-react";
-import { useStore } from "mobx-store-provider";
+// "14:05:09", as the live page saves it, -> "2:05 PM".
+const formatPassed = (time: string): string => {
+	const [hours, minutes] = time.split(":").map((part) => parseInt(part, 10));
+	if (isNaN(hours) || isNaN(minutes)) return time;
+	const date = new Date();
+	date.setHours(hours, minutes, 0, 0);
+	return format(date, "h:mm a");
+};
 
+// Minutes the bus was late (positive) or early (negative) against the stop's time.
+const minutesLate = (scheduled: string, passed: string): number | null => {
+	const [hours, minutes] = passed.split(":").map((part) => parseInt(part, 10));
+	if (!scheduled || isNaN(hours) || isNaN(minutes)) return null;
+	const planned = toDate(scheduled);
+	return hours * 60 + minutes - (planned.getHours() * 60 + planned.getMinutes());
+};
 
+const delayLabel = (late: number | null): { text: string; color: string; background: string } | null => {
+	if (late === null) return null;
+	if (Math.abs(late) <= 2) return { text: "On time", color: "#047857", background: "#D1FAE5" };
+	if (late > 0) return { text: `${late} min late`, color: "#B45309", background: "#FEF3C7" };
+	return { text: `${-late} min early`, color: "#0E7490", background: "#CFFAFE" };
+};
 
-
-
-const BusLiveStoppings = ({ navigation }): React.ReactElement => {
+/** Today's progress of a live journey: which stops the bus has passed, and when. */
+const BusLiveStoppings = ({ navigation }: any): React.ReactElement => {
 
 	const appStore = useStore(AppStore);
-
 	const route = useRoute<any>();
 
-	const BASE_URL = 'https://routes.lk:7007';
-	const client = axios.create({
-		baseURL: BASE_URL,
-		timeout: 500000,
-	});
+	const busId: string = route.params?.id;
+	const isReturn = route.params?.journeyType === "ReturnJourney";
+	const journeyType = isReturn ? "ReturnJourney" : "Journey";
+	const journey = isReturn ? appStore.bus.returnJourney : appStore.bus.journey;
+	const color = isReturn ? "#0E7490" : "#047857";
+	const tint = isReturn ? "#CFFAFE" : "#D1FAE5";
 
-	const refStandard = useRef();
-
-	const [imageUrl, setImageUrl] = useState<string>(BASE_URL+'/profile-photo.png');
-
-
-	const [pickedImage, setPickedImage] = React.useState<any>(null);
-
-	const [spinner, setSpinner] = React.useState<any>(false);
-
-
+	const [passed, setPassed] = useState<PassedStop[]>([]);
 	const [loading, setLoading] = useState(true);
+	const [refreshing, setRefreshing] = useState(false);
+	const [failed, setFailed] = useState(false);
+	const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+	const mounted = useRef(true);
 
-	const [name, setName] = useState("");
+	useEffect(() => () => { mounted.current = false; }, []);
 
-	const [mobileNumber, setMobileNumber] = useState("");
-
-	const [updatestoppings,setUpdatestoppings] = useState([]);
-
-	const [justPassedStoppingIndex,setJustPassedStoppingIndex] = useState(-1);
-
-	const [justPassedStoppings,setJustPassedStoppings] =  useState([]);
-
-
-	const config: AxiosRequestConfig = {
-		headers: {
-		  'Accept': 'application/json',
-		} as RawAxiosRequestHeaders,
-	  };
-
-
-
-	const loadBusses = async() => {
-		const busId = route.params.id
-		const journeyType = route.params.journeyType === "ReturnJourney" ? "ReturnJourney" : "Journey";
-		const journey = journeyType === "ReturnJourney" ? appStore.bus.returnJourney : appStore.bus.journey;
+	const load = useCallback(async () => {
 		const date = format(new Date(), "yyyy-MM-dd");
+		try {
+			const response = await client.get(`/routes/stopping/${busId}/${journeyType}/${date}`, {
+				headers: { Accept: "application/json", token: appStore.user.accessToken },
+			});
+			// The server sends nothing until the first stop of the day is passed.
+			const stoppings = Array.isArray(response.data?.stoppings) ? response.data.stoppings : [];
+			if (!mounted.current) return;
+			setPassed(stoppings.map((s: any) => ({ place: String(s.place || ""), time: String(s.time || "") })));
+			setFailed(false);
+			setUpdatedAt(new Date());
+		} catch (err) {
+			console.log("Could not load live stops", err);
+			if (mounted.current) setFailed(true);
+		} finally {
+			if (mounted.current) setLoading(false);
+		}
+	}, [busId, journeyType]);
 
-		try{
-			console.log("url##  /routes/stopping/"+busId+"/"+journeyType+"/"+date);
-			const response: AxiosResponse = await client.get('/routes/stopping/'+busId+"/"+journeyType+"/"+date , config);
-			console.log("Data:"+response.data);
-			
-			journey.stoppings.forEach(function (element,index) {
-				console.log("####"+element.place);
-				var found = false
-				if(response.data){
-					
-					response.data.stoppings.forEach(element2 => {
-						if(element.place ==element2.place){
-							console.log("$$ pushing:"+element.place);
-							updatestoppings.push({place: element.place, time: element2.time, live: true});
-							found=true;
-						}
-					});
-				}
-				if(!found){
-					//console.log("$$$$ pushing:"+element.place);
-					updatestoppings.push({place: element.place, time: element.time});
-				}
-				if(response.data.stopping){
-					const justPassedStoppingPlace=response.data.stoppings[response.data.stoppings.length-1].place;
-					if(element.place ==justPassedStoppingPlace){
-						setJustPassedStoppingIndex(index);
-						//setJustPassedStoppings(justPassedStoppings.push({element.place}));
-						justPassedStoppings.push({place: element.place});
-						//console.log("#### just passed index "+index);
-					}
-				}
+	// Loads on open and keeps up to date while the page is on screen.
+	useFocusEffect(useCallback(() => {
+		load();
+		const timer = setInterval(load, REFRESH_EVERY_MS);
+		return () => clearInterval(timer);
+	}, [load]));
 
-			});		
-		} catch(err) {
-			console.log(err);
-		}  
+	const onRefresh = async () => {
+		setRefreshing(true);
+		await load();
+		setRefreshing(false);
+	};
+
+	const stops: any[] = journey.stoppings.slice();
+	const passedTime = (place: string) => passed.find((p) => p.place === place)?.time;
+	const passedCount = stops.filter((s) => passedTime(s.place)).length;
+	const lastPassedIndex = stops.reduce((last, s, i) => (passedTime(s.place) ? i : last), -1);
+	const nextIndex = stops.findIndex((s, i) => i > lastPassedIndex && !passedTime(s.place));
+	const first = stops[0];
+	const last = stops.length > 1 ? stops[stops.length - 1] : undefined;
+	const progress = stops.length ? passedCount / stops.length : 0;
+	const finished = stops.length > 0 && passedCount === stops.length;
+
+	const status = finished ? "Journey completed"
+		: lastPassedIndex >= 0 ? `Last passed ${stops[lastPassedIndex].place}`
+		: "Not started yet";
+
+	const renderStop = (stop: any, index: number) => {
+		const isFirst = index === 0;
+		const isLast = index === stops.length - 1;
+		const scheduled = stopTime(stop);
+		const passedAt = passedTime(stop.place);
+		const isNext = index === nextIndex;
+		const delay = passedAt ? delayLabel(minutesLate(scheduled, passedAt)) : null;
+		const lineAbove = index > 0 && index <= lastPassedIndex ? PASSED : "#E5E7EB";
+		const lineBelow = index < lastPassedIndex ? PASSED : "#E5E7EB";
+		return (
+			<View
+				key={index}
+				style={styles.stopRow}
+				accessible
+				accessibilityLabel={`${stop.place}. ${passedAt ? `Passed at ${formatPassed(passedAt)}` : isNext ? "Next stop" : "Not reached"}${scheduled ? `. Scheduled ${scheduled}` : ""}${delay ? `. ${delay.text}` : ""}`}>
+				<View style={styles.rail}>
+					<View style={[styles.railLine, { backgroundColor: isFirst ? "transparent" : lineAbove }]} />
+					{passedAt ? (
+						<View style={[styles.dot, { backgroundColor: PASSED, borderColor: PASSED }]}>
+							<MaterialIcons name="check" size={15} color="#fff" />
+						</View>
+					) : (
+						<View style={[styles.dot, isNext ? { borderColor: color, backgroundColor: tint } : { borderColor: "#D1D5DB" }]}>
+							<Text style={[styles.dotText, { color: isNext ? color : "#9CA3AF" }]}>{index + 1}</Text>
+						</View>
+					)}
+					<View style={[styles.railLine, { backgroundColor: isLast ? "transparent" : lineBelow }]} />
+				</View>
+				<View style={styles.stopBody}>
+					<View style={styles.stopTitleRow}>
+						<Text style={[styles.stopName, !passedAt && !isNext && styles.stopNameMuted]} numberOfLines={1}>
+							{stop.place || "Unnamed stop"}
+						</Text>
+						{isNext ? (
+							<View style={[styles.nextBadge, { backgroundColor: tint }]}>
+								<Text style={[styles.nextText, { color }]}>NEXT</Text>
+							</View>
+						) : null}
+					</View>
+					<Text style={styles.stopMeta} numberOfLines={1}>
+						{[isFirst ? "Start" : isLast ? "End" : "", scheduled ? `Scheduled ${scheduled}` : ""].filter(Boolean).join(" · ") || " "}
+					</Text>
+				</View>
+				<View style={styles.stopRight}>
+					{passedAt ? <Text style={styles.passedTime}>{formatPassed(passedAt)}</Text> : <Text style={styles.waiting}>—</Text>}
+					{delay ? (
+						<View style={[styles.delayPill, { backgroundColor: delay.background }]}>
+							<Text style={[styles.delayText, { color: delay.color }]}>{delay.text}</Text>
+						</View>
+					) : null}
+				</View>
+			</View>
+		);
+	};
+
+	if (loading) {
+		return (
+			<View style={styles.center}>
+				<ActivityIndicator size="large" color={PRIMARY} />
+				<Text style={styles.centerText}>Loading live stops…</Text>
+			</View>
+		);
 	}
 
-	useEffect(() => {
-		loadBusses()
-		.then(fetchedData => {
-			setLoading(false);
-	    });
-		//setTimeout(() => setLoading(false), 5000);
-	}, []);
-
-
-	const renderItem = (info: ListRenderItemInfo<Stopping>): React.ReactElement => (
-		
-		<View>
-				<TouchableOpacity pointerEvents="none" style={{ flexDirection: "row", justifyContent: "space-even", padding: 0, margin: 2, backgroundColor: "#eee", borderWidth: 1, borderColor: '#bbb'}}>
-					<View style={{ paddingHorizontal: 5}}>
-						{info.index==0 && (
-						<View  style={{  paddingTop: 15, margin: 0}}>
-							<MaterialIcons name="circle" size={20} color="green" />
-							<Feather name="more-vertical" size={20} color="green" />
-						</View>
-						)}
-						{info.index==updatestoppings.length-1 && (
-						<View style={{  padding: 0, margin: 0}}>
-							<Feather name="more-vertical" size={20} color="green" />
-							<MaterialIcons name="circle" size={20} color="red" />
-						</View>
-						)}
-
-						{!(info.index==updatestoppings.length-1 || info.index==0) && (
-						<View style={{  padding: 0, margin: 0}}>
-							<Feather name="more-vertical" size={20} color="green" />
-							<Entypo name="circle" size={20} color="green" />
-							<Feather name="more-vertical" size={20} color="green" />
-						</View>
-						)}
-					</View>
-					
-					
-						{info.item.live && (
-							<View style={{ paddingHorizontal: 5}}>	
-								<Text>{info.item.place}</Text>
-								<Text>{info.item.time}</Text>
-							</View>	
-						)}
-						{!info.item.live && (
-							<View style={{ paddingHorizontal: 5}}>	
-								<Text style={{  color: "grey"}}>{info.item.place}</Text>
-								<Text style={{  color: "grey"}}>{info.item.time}</Text>
-							</View>	
-						)}
-					
-				</TouchableOpacity>
-			
-		</View>
-	);
-
 	return (
-		<ScrollView>
-			
-			<View >		
-					<List
-						contentContainerStyle={styles.listContent}
-						data={updatestoppings}
-						renderItem={renderItem}
-						keyExtractor={item => item.place}/>
+		<ScrollView
+			style={styles.screen}
+			contentContainerStyle={styles.content}
+			refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={PRIMARY} />}>
+
+			{/* Summary */}
+			<View style={styles.card}>
+				<View style={styles.summaryRow}>
+					<View style={[styles.summaryIcon, { backgroundColor: tint }]}>
+						<MaterialIcons name={isReturn ? "west" : "east"} size={22} color={color} />
+					</View>
+					<View style={{ flex: 1 }}>
+						<Text style={[styles.journeyLabel, { color }]}>{isReturn ? "RETURN JOURNEY" : "JOURNEY"} · TODAY</Text>
+						<Text style={styles.summaryTitle} numberOfLines={2}>
+							{first ? `${first.place}${last ? ` → ${last.place}` : ""}` : "No stops"}
+						</Text>
+					</View>
+				</View>
+
+				<View style={styles.progressHeader}>
+					<Text style={styles.progressCount}>
+						{passedCount} of {stops.length} {stops.length === 1 ? "stop" : "stops"} passed
+					</Text>
+					<Text style={styles.progressPercent}>{Math.round(progress * 100)}%</Text>
+				</View>
+				<View style={styles.progressTrack} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: stops.length, now: passedCount }}>
+					<View style={[styles.progressFill, { width: `${progress * 100}%` }]} />
+				</View>
+				<View style={styles.statusRow}>
+					<MaterialIcons name={finished ? "flag" : lastPassedIndex >= 0 ? "directions-bus" : "schedule"} size={16} color={finished ? PASSED : "#6B7280"} />
+					<Text style={styles.statusText} numberOfLines={1}>{status}</Text>
+				</View>
 			</View>
+
+			{failed ? (
+				<TouchableOpacity style={styles.errorBanner} onPress={onRefresh} activeOpacity={0.8} accessibilityRole="button">
+					<MaterialIcons name="cloud-off" size={18} color="#DC2626" />
+					<Text style={styles.errorText}>Couldn't load the latest stops. Tap to try again.</Text>
+				</TouchableOpacity>
+			) : null}
+
+			{/* Stops */}
+			<View style={styles.sectionRow}>
+				<Text style={styles.sectionTitle}>STOPS</Text>
+				{updatedAt ? <Text style={styles.updated}>Updated {format(updatedAt, "h:mm a")}</Text> : null}
+			</View>
+			{stops.length > 0 ? (
+				<View style={[styles.card, styles.stopsCard]}>{stops.map(renderStop)}</View>
+			) : (
+				<View style={[styles.card, styles.empty]}>
+					<View style={[styles.emptyIcon, { backgroundColor: tint }]}>
+						<MaterialIcons name="wrong-location" size={30} color={color} />
+					</View>
+					<Text style={styles.emptyTitle}>No stops on this journey</Text>
+					<Text style={styles.emptyText}>Add stops in Edit Bus to follow the journey here.</Text>
+				</View>
+			)}
+			<Text style={styles.footnote}>A stop is marked as passed when the bus comes within about 100 m of it. Pull down to refresh.</Text>
 		</ScrollView>
-		
-		
-		
 	);
-	
+};
+
+const shadow = {
+	shadowColor: "#312E81",
+	shadowOpacity: 0.08,
+	shadowRadius: 10,
+	shadowOffset: { width: 0, height: 4 },
+	elevation: 3,
 };
 
 const styles = StyleSheet.create({
+	screen: { flex: 1, backgroundColor: "#F5F7FF" },
+	content: { padding: 16, paddingBottom: 32 },
+	center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#F5F7FF" },
+	centerText: { marginTop: 10, fontSize: 14, color: "#6B7280" },
 
-	parentContainer: {
-		flexWrap: "wrap",
-		alignSelf: "center",
-	},
-	itemHeader: {
-		fontWeight: "500",
-		fontSize: 18
-	},
-	listContainer: {
-		flex: 1,
-		padding: 25,
-	},
-	  listTitle: {
-		fontSize: 16,
-		marginBottom: 20,
-		color: 'black',
-	  },
-	  listButton: {
-		flexDirection: 'row',
-		alignItems: 'center',
-		paddingVertical: 10,
-	  },
-	  listIcon: {
-		fontSize: 26,
-		color: '#666',
-		width: 60,
-	  },
-	  listDeleteIcon: {
-		fontSize: 26,
-		color: 'red',
-		width: 60,
-	  },
-	  listLabel: {
-		fontSize: 16,
-	  },
-	  item: {
-		marginVertical: 8,
-	  },
-	  itemContentIcon: {
-		fontSize: 26,
-		color: '#666',
-	  },
+	card: { backgroundColor: "#fff", borderRadius: 18, padding: 16, ...shadow },
 
-	  
-	
+	summaryRow: { flexDirection: "row", alignItems: "center" },
+	summaryIcon: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", marginRight: 12 },
+	journeyLabel: { fontSize: 11, fontWeight: "800", letterSpacing: 0.8 },
+	summaryTitle: { fontSize: 16, fontWeight: "800", color: "#1E1B4B", marginTop: 2 },
+	progressHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginTop: 16 },
+	progressCount: { fontSize: 14, fontWeight: "700", color: "#1E1B4B" },
+	progressPercent: { fontSize: 13, fontWeight: "700", color: PASSED },
+	progressTrack: { height: 8, borderRadius: 4, backgroundColor: "#E5E7EB", marginTop: 8, overflow: "hidden" },
+	progressFill: { height: 8, borderRadius: 4, backgroundColor: PASSED },
+	statusRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 12 },
+	statusText: { flex: 1, fontSize: 13, fontWeight: "600", color: "#4B5563" },
+
+	errorBanner: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12, backgroundColor: "#FEF2F2", borderColor: "#FECACA", borderWidth: 1, borderRadius: 14, padding: 12 },
+	errorText: { flex: 1, fontSize: 13, fontWeight: "600", color: "#DC2626" },
+
+	sectionRow: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", marginTop: 18, marginBottom: 8, marginHorizontal: 4 },
+	sectionTitle: { fontSize: 12, fontWeight: "700", color: "#6B7280", letterSpacing: 0.8 },
+	updated: { fontSize: 12, color: "#9CA3AF" },
+
+	stopsCard: { paddingVertical: 6, paddingHorizontal: 12 },
+	stopRow: { flexDirection: "row", alignItems: "center", minHeight: 64 },
+	rail: { width: 28, alignSelf: "stretch", alignItems: "center" },
+	railLine: { flex: 1, width: 3 },
+	dot: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" },
+	dotText: { fontSize: 11, fontWeight: "800" },
+	stopBody: { flex: 1, marginHorizontal: 12 },
+	stopTitleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+	stopName: { flexShrink: 1, fontSize: 15, fontWeight: "700", color: "#1E1B4B" },
+	stopNameMuted: { color: "#6B7280" },
+	stopMeta: { fontSize: 12, color: "#6B7280", marginTop: 2 },
+	nextBadge: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
+	nextText: { fontSize: 10, fontWeight: "800", letterSpacing: 0.6 },
+	stopRight: { alignItems: "flex-end", minWidth: 72 },
+	passedTime: { fontSize: 14, fontWeight: "800", color: PASSED },
+	waiting: { fontSize: 14, fontWeight: "700", color: "#D1D5DB" },
+	delayPill: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, marginTop: 4 },
+	delayText: { fontSize: 11, fontWeight: "700" },
+
+	empty: { alignItems: "center", paddingVertical: 28 },
+	emptyIcon: { width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center", marginBottom: 12 },
+	emptyTitle: { fontSize: 16, fontWeight: "800", color: "#1E1B4B" },
+	emptyText: { fontSize: 13, color: "#6B7280", marginTop: 4, textAlign: "center" },
+
+	footnote: { marginTop: 12, marginHorizontal: 4, fontSize: 12, lineHeight: 17, color: "#9CA3AF" },
 });
 
 export default observer(BusLiveStoppings);
