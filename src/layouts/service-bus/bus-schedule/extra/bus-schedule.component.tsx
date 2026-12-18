@@ -5,7 +5,7 @@ import { observer } from "mobx-react";
 import { useStore } from "mobx-store-provider";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import axios from "axios";
-import { format, isToday, parseISO } from "date-fns";
+import { differenceInMinutes, format, isToday, parse, parseISO } from "date-fns";
 
 import AppStore from "../../../../store/AppStore";
 import { stopTime, toDate } from "../../journey-stops/stop-time";
@@ -17,6 +17,21 @@ const REFRESH_EVERY_MS = 30000;
 const client = axios.create({ baseURL: "https://routes.lk:7007", timeout: 15000 });
 
 type PassedStop = { place: string; time: string };
+
+// A position counts as live when the live page sent it within this many minutes.
+// The live page sends every 10 seconds, with the time to the minute ("06:55 PM").
+const LIVE_WITHIN_MINUTES = 2;
+
+// Live state of a journey from its latest position's time, or null when none was sent today.
+const liveState = (time: string | null | undefined): { live: boolean; text: string } => {
+	if (!time) return { live: false, text: "Not live" };
+	const sent = parse(time, "hh:mm a", new Date());
+	if (isNaN(sent.getTime())) return { live: false, text: "Not live" };
+	const age = differenceInMinutes(new Date(), sent);
+	return age <= LIVE_WITHIN_MINUTES && age >= -1
+		? { live: true, text: "LIVE" }
+		: { live: false, text: `Last seen ${format(sent, "h:mm a")}` };
+};
 
 type JourneyInfo = {
 	type: "Journey" | "ReturnJourney";
@@ -67,6 +82,7 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 	];
 
 	const [passed, setPassed] = useState<Record<string, PassedStop[]>>({});
+	const [lastSeen, setLastSeen] = useState<Record<string, string | null>>({});
 	const [loading, setLoading] = useState(true);
 	const [refreshing, setRefreshing] = useState(false);
 	const [failed, setFailed] = useState(false);
@@ -85,8 +101,21 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 				const stoppings = Array.isArray(response.data?.stoppings) ? response.data.stoppings : [];
 				return [type, stoppings.map((s: any) => ({ place: String(s.place || ""), time: String(s.time || "") }))] as const;
 			}));
+			// Latest live position of each journey; the server only keeps them per day.
+			const seen = today ? await Promise.all((["Journey", "ReturnJourney"] as const).map(async (type) => {
+				try {
+					const response = await client.get(`/routes/${busId}/${type}/${date}`, {
+						headers: { Accept: "application/json", token: appStore.user.accessToken },
+					});
+					return [type, typeof response.data?.time === "string" ? response.data.time : null] as const;
+				} catch (err) {
+					console.log("Could not load live position", err);
+					return [type, null] as const;
+				}
+			})) : [];
 			if (!mounted.current) return;
 			setPassed(Object.fromEntries(loaded));
+			setLastSeen(Object.fromEntries(seen));
 			setFailed(false);
 			setUpdatedAt(new Date());
 		} catch (err) {
@@ -95,7 +124,7 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 		} finally {
 			if (mounted.current) setLoading(false);
 		}
-	}, [busId, date]);
+	}, [busId, date, today]);
 
 	// Loads on open; for today it keeps up to date while the page is on screen.
 	useFocusEffect(useCallback(() => {
@@ -113,6 +142,7 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 
 	const renderJourney = ({ type, title, journey, color, tint, icon }: JourneyInfo) => {
 		const journeyPassed = passed[type] || [];
+		const { live, text: liveText } = liveState(lastSeen[type]);
 		const stops: any[] = journey.stoppings.slice();
 		const passedTime = (place: string) => journeyPassed.find((p) => p.place === place)?.time;
 		const passedCount = stops.filter((s) => passedTime(s.place)).length;
@@ -195,6 +225,13 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 						<Text style={styles.summaryTitle} numberOfLines={2}>
 							{first ? `${first.place}${last ? ` → ${last.place}` : ""}` : "No stops"}
 						</Text>
+						{/* Live positions are only kept for today. */}
+						{today ? (
+							<View style={[styles.livePill, live ? styles.livePillOn : null]} accessibilityLabel={`${title}: ${liveText}`}>
+								<View style={[styles.liveDot, live ? styles.liveDotOn : null]} />
+								<Text style={[styles.liveText, live ? styles.liveTextOn : null]}>{liveText}</Text>
+							</View>
+						) : null}
 					</View>
 					{stops.length > 0 ? (
 						<>
@@ -289,6 +326,12 @@ const styles = StyleSheet.create({
 	summaryRow: { flexDirection: "row", alignItems: "center" },
 	summaryIcon: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", marginRight: 12 },
 	summaryTitle: { flex: 1, fontSize: 16, fontWeight: "800", color: "#1E1B4B" },
+	livePill: { flexDirection: "row", alignItems: "center", gap: 6, marginLeft: 10, backgroundColor: "#F3F4F6", paddingVertical: 5, paddingHorizontal: 10, borderRadius: 999 },
+	livePillOn: { backgroundColor: "#FEE2E2" },
+	liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: "#9CA3AF" },
+	liveDotOn: { backgroundColor: "#DC2626" },
+	liveText: { fontSize: 12, fontWeight: "700", color: "#6B7280" },
+	liveTextOn: { color: "#DC2626", fontWeight: "800", letterSpacing: 0.6 },
 	progressHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginTop: 16 },
 	progressCount: { fontSize: 14, fontWeight: "700", color: "#1E1B4B" },
 	progressPercent: { fontSize: 13, fontWeight: "700", color: PASSED },
