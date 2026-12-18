@@ -5,6 +5,7 @@ import { observer } from "mobx-react";
 import { useStore } from "mobx-store-provider";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from "react-native-maps";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import axios from "axios";
 import { differenceInMinutes, format, parse } from "date-fns";
 
@@ -12,7 +13,10 @@ import AppStore from "../../../../store/AppStore";
 import { stopTime, toDate } from "../../journey-stops/stop-time";
 
 const PRIMARY = "#4F46E5";
-const REFRESH_EVERY_MS = 5000;
+// How often the page checks for a new position; the choice is saved on the phone.
+const REFRESH_CHOICES = [5, 10, 30, 60];
+const DEFAULT_REFRESH_SECONDS = 5;
+const REFRESH_KEY = "liveLocationRefreshSeconds";
 // A position counts as live when it was sent within this many minutes (as on the Schedule page).
 const LIVE_WITHIN_MINUTES = 2;
 // Centre of Sri Lanka, for a journey with no stops and no position yet.
@@ -60,6 +64,22 @@ const BusLiveLocation = ({ navigation }: any): React.ReactElement => {
 	const [failed, setFailed] = useState(false);
 	const [checkedAt, setCheckedAt] = useState<Date | null>(null);
 	const [follow, setFollow] = useState(true);
+	const [refreshSeconds, setRefreshSeconds] = useState(DEFAULT_REFRESH_SECONDS);
+
+	// Restores the saved refresh choice.
+	useEffect(() => {
+		AsyncStorage.getItem(REFRESH_KEY)
+			.then((saved) => {
+				const seconds = Number(saved);
+				if (mounted.current && REFRESH_CHOICES.includes(seconds)) setRefreshSeconds(seconds);
+			})
+			.catch((err) => console.log("Could not read refresh choice", err));
+	}, []);
+
+	const onRefreshChoice = (seconds: number) => {
+		setRefreshSeconds(seconds);
+		AsyncStorage.setItem(REFRESH_KEY, String(seconds)).catch((err) => console.log("Could not save refresh choice", err));
+	};
 
 	const loadingNow = useRef(false);
 
@@ -102,12 +122,12 @@ const BusLiveLocation = ({ navigation }: any): React.ReactElement => {
 		}
 	}, [busId, journeyType]);
 
-	// Checks every 5 seconds while the page is on screen.
+	// Checks on the chosen interval while the page is on screen; a new choice restarts the timer.
 	useFocusEffect(useCallback(() => {
 		load();
-		const timer = setInterval(load, REFRESH_EVERY_MS);
+		const timer = setInterval(load, refreshSeconds * 1000);
 		return () => clearInterval(timer);
-	}, [load]));
+	}, [load, refreshSeconds]));
 
 	// Keeps the bus in view while following.
 	useEffect(() => {
@@ -247,8 +267,27 @@ const BusLiveLocation = ({ navigation }: any): React.ReactElement => {
 						<Text style={styles.errorText}>Couldn't reach the server. Tap to try again.</Text>
 					</TouchableOpacity>
 				) : checkedAt ? (
-					<Text style={styles.footnote}>Checked {format(checkedAt, "h:mm:ss a")} · refreshes every 5 seconds</Text>
+					<Text style={styles.footnote}>Checked {format(checkedAt, "h:mm:ss a")}</Text>
 				) : null}
+
+				<View style={styles.refreshRow}>
+					<Text style={styles.refreshLabel}>Refresh every</Text>
+					{REFRESH_CHOICES.map((seconds) => {
+						const selected = seconds === refreshSeconds;
+						return (
+							<TouchableOpacity
+								key={seconds}
+								style={[styles.refreshChip, selected && styles.refreshChipOn]}
+								onPress={() => onRefreshChoice(seconds)}
+								activeOpacity={0.8}
+								accessibilityRole="button"
+								accessibilityState={{ selected }}
+								accessibilityLabel={`Refresh every ${seconds} seconds`}>
+								<Text style={[styles.refreshChipText, selected && styles.refreshChipTextOn]}>{seconds}s</Text>
+							</TouchableOpacity>
+						);
+					})}
+				</View>
 			</View>
 		</View>
 	);
@@ -258,7 +297,7 @@ const styles = StyleSheet.create({
 	screen: { flex: 1, backgroundColor: "#F5F7FF" },
 
 	followButton: {
-		position: "absolute", right: 16, bottom: 250, width: 48, height: 48, borderRadius: 24,
+		position: "absolute", right: 16, bottom: 300, width: 48, height: 48, borderRadius: 24,
 		backgroundColor: "#fff", alignItems: "center", justifyContent: "center",
 		shadowColor: "#312E81", shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4,
 	},
@@ -286,6 +325,12 @@ const styles = StyleSheet.create({
 	errorRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 12 },
 	errorText: { flex: 1, fontSize: 13, fontWeight: "600", color: "#DC2626" },
 	footnote: { marginTop: 12, fontSize: 12, color: "#9CA3AF" },
+	refreshRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: "#F3F4F6" },
+	refreshLabel: { flex: 1, fontSize: 13, fontWeight: "600", color: "#6B7280" },
+	refreshChip: { minWidth: 44, alignItems: "center", paddingVertical: 6, paddingHorizontal: 8, borderRadius: 999, backgroundColor: "#F3F4F6" },
+	refreshChipOn: { backgroundColor: PRIMARY },
+	refreshChipText: { fontSize: 13, fontWeight: "700", color: "#4B5563" },
+	refreshChipTextOn: { color: "#FFFFFF" },
 });
 
 export default observer(BusLiveLocation);
