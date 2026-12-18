@@ -12,7 +12,6 @@ import { stopTime, toDate } from "../../journey-stops/stop-time";
 
 const PRIMARY = "#4F46E5";
 const PASSED = "#16A34A";
-const REFRESH_EVERY_MS = 30000;
 
 const client = axios.create({ baseURL: "https://routes.lk:7007", timeout: 15000 });
 
@@ -86,7 +85,6 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 	const [loading, setLoading] = useState(true);
 	const [refreshing, setRefreshing] = useState(false);
 	const [failed, setFailed] = useState(false);
-	const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 	const mounted = useRef(true);
 
 	useEffect(() => () => { mounted.current = false; }, []);
@@ -117,7 +115,6 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 			setPassed(Object.fromEntries(loaded));
 			setLastSeen(Object.fromEntries(seen));
 			setFailed(false);
-			setUpdatedAt(new Date());
 		} catch (err) {
 			console.log("Could not load the schedule", err);
 			if (mounted.current) setFailed(true);
@@ -126,13 +123,10 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 		}
 	}, [busId, date, today]);
 
-	// Loads on open; for today it keeps up to date while the page is on screen.
+	// Loads when the page opens or comes back into view; pull down to load again.
 	useFocusEffect(useCallback(() => {
 		load();
-		if (!today) return;
-		const timer = setInterval(load, REFRESH_EVERY_MS);
-		return () => clearInterval(timer);
-	}, [load, today]));
+	}, [load]));
 
 	const onRefresh = async () => {
 		setRefreshing(true);
@@ -286,13 +280,6 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 			contentContainerStyle={styles.content}
 			refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={PRIMARY} />}>
 
-			{updatedAt ? (
-				<View style={styles.updatedRow}>
-					<View style={styles.updatedDot} />
-					<Text style={styles.updated}>Updated {format(updatedAt, "h:mm a")}{today ? " · refreshes every 30 seconds" : ""}</Text>
-				</View>
-			) : null}
-
 			{failed ? (
 				<TouchableOpacity style={styles.errorBanner} onPress={onRefresh} activeOpacity={0.8} accessibilityRole="button">
 					<MaterialIcons name="cloud-off" size={18} color="#DC2626" />
@@ -301,8 +288,6 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 			) : null}
 
 			{journeys.map(renderJourney)}
-
-			<Text style={styles.footnote}>A stop is marked as passed when the bus comes within about 100 m of it. Pull down to refresh.</Text>
 		</ScrollView>
 	);
 };
@@ -321,9 +306,6 @@ const styles = StyleSheet.create({
 	center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#F5F7FF" },
 	centerText: { marginTop: 10, fontSize: 14, color: "#6B7280" },
 
-	updatedRow: { flexDirection: "row", alignItems: "center", gap: 6, marginHorizontal: 4 },
-	updatedDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: PASSED },
-	updated: { fontSize: 12, color: "#6B7280" },
 
 	errorBanner: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 10, backgroundColor: "#FEF2F2", borderColor: "#FECACA", borderWidth: 1, borderRadius: 14, padding: 12 },
 	errorText: { flex: 1, fontSize: 13, fontWeight: "600", color: "#DC2626" },
@@ -372,7 +354,6 @@ const styles = StyleSheet.create({
 	emptyTitle: { fontSize: 14, fontWeight: "700", color: "#1E1B4B" },
 	emptyText: { fontSize: 13, color: "#6B7280", marginTop: 4, textAlign: "center" },
 
-	footnote: { marginTop: 12, marginHorizontal: 4, fontSize: 12, lineHeight: 17, color: "#9CA3AF" },
 });
 
 export default observer(BusSchedule);
