@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useFocusEffect, useRoute } from "@react-navigation/native";
 import { observer } from "mobx-react";
 import { useStore } from "mobx-store-provider";
@@ -83,7 +83,6 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 	const [passed, setPassed] = useState<Record<string, PassedStop[]>>({});
 	const [lastSeen, setLastSeen] = useState<Record<string, string | null>>({});
 	const [loading, setLoading] = useState(true);
-	const [refreshing, setRefreshing] = useState(false);
 	const [failed, setFailed] = useState(false);
 	const mounted = useRef(true);
 
@@ -123,16 +122,10 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 		}
 	}, [busId, date, today]);
 
-	// Loads when the page opens or comes back into view; pull down to load again.
+	// Loads when the page opens or comes back into view.
 	useFocusEffect(useCallback(() => {
 		load();
 	}, [load]));
-
-	const onRefresh = async () => {
-		setRefreshing(true);
-		await load();
-		setRefreshing(false);
-	};
 
 	const renderJourney = ({ type, title, journey, color, tint, icon }: JourneyInfo) => {
 		const journeyPassed = passed[type] || [];
@@ -277,11 +270,10 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 	return (
 		<ScrollView
 			style={styles.screen}
-			contentContainerStyle={styles.content}
-			refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={PRIMARY} />}>
+			contentContainerStyle={styles.content}>
 
 			{failed ? (
-				<TouchableOpacity style={styles.errorBanner} onPress={onRefresh} activeOpacity={0.8} accessibilityRole="button">
+				<TouchableOpacity style={styles.errorBanner} onPress={load} activeOpacity={0.8} accessibilityRole="button">
 					<MaterialIcons name="cloud-off" size={18} color="#DC2626" />
 					<Text style={styles.errorText}>Couldn't load the latest stops. Tap to try again.</Text>
 				</TouchableOpacity>
