@@ -58,11 +58,20 @@ const minutesLate = (scheduled: string, passed: string): number | null => {
 	return hours * 60 + minutes - (planned.getHours() * 60 + planned.getMinutes());
 };
 
+// 75 -> "1 h 15 min", 5 -> "5 min".
+const formatMinutes = (minutes: number): string => {
+	const h = Math.floor(minutes / 60);
+	const m = minutes % 60;
+	return h ? `${h} h${m ? ` ${m} min` : ""}` : `${m} min`;
+};
+
+// The exact difference; green while within 2 minutes either way.
 const delayLabel = (late: number | null): { text: string; color: string; background: string } | null => {
 	if (late === null) return null;
-	if (Math.abs(late) <= 2) return { text: "On time", color: "#047857", background: "#D1FAE5" };
-	if (late > 0) return { text: `${late} min late`, color: "#B45309", background: "#FEF3C7" };
-	return { text: `${-late} min early`, color: "#0E7490", background: "#CFFAFE" };
+	const text = late === 0 ? "On time" : `${formatMinutes(Math.abs(late))} ${late > 0 ? "late" : "early"}`;
+	if (Math.abs(late) <= 2) return { text, color: "#047857", background: "#D1FAE5" };
+	if (late > 0) return { text, color: "#B45309", background: "#FEF3C7" };
+	return { text, color: "#0E7490", background: "#CFFAFE" };
 };
 
 /** A day's progress of both journeys of a bus (today unless a date is given): which stops it passed, and when. */
@@ -160,7 +169,7 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 					key={index}
 					style={styles.stopRow}
 					accessible
-					accessibilityLabel={`${stop.place}. ${passedAt ? `Passed at ${formatPassed(passedAt)}` : isNext ? "Next stop" : "Not reached"}${scheduled ? `. Scheduled ${scheduled}` : ""}${delay ? `. ${delay.text}` : ""}`}>
+					accessibilityLabel={`${stop.place}. ${scheduled ? `Scheduled ${format(toDate(scheduled), "h:mm a")}. ` : ""}${passedAt ? `Arrived ${formatPassed(passedAt)}` : isNext ? "Next stop" : "Not arrived yet"}${delay ? `. ${delay.text}` : ""}`}>
 					<View style={styles.rail}>
 						<View style={[styles.railLine, { backgroundColor: isFirst ? "transparent" : lineAbove }]} />
 						{passedAt ? (
@@ -185,17 +194,27 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 								</View>
 							) : null}
 						</View>
-						<Text style={styles.stopMeta} numberOfLines={1}>
-							{[isFirst ? "Start" : isLast ? "End" : "", scheduled ? `Scheduled ${scheduled}` : ""].filter(Boolean).join(" · ") || " "}
-						</Text>
-					</View>
-					<View style={styles.stopRight}>
-						{passedAt ? <Text style={styles.passedTime}>{formatPassed(passedAt)}</Text> : <Text style={styles.waiting}>—</Text>}
-						{delay ? (
-							<View style={[styles.delayPill, { backgroundColor: delay.background }]}>
-								<Text style={[styles.delayText, { color: delay.color }]}>{delay.text}</Text>
+						{isFirst || isLast ? <Text style={styles.stopMeta}>{isFirst ? "Start" : "End"}</Text> : null}
+						<View style={styles.times}>
+							<View style={styles.timeCol}>
+								<Text style={styles.timeLabel}>SCHEDULED</Text>
+								<Text style={[styles.timeValue, !scheduled && styles.timeEmpty]}>{scheduled ? format(toDate(scheduled), "h:mm a") : "—"}</Text>
 							</View>
-						) : null}
+							<View style={styles.timeCol}>
+								<Text style={styles.timeLabel}>ARRIVED</Text>
+								<Text style={[styles.timeValue, passedAt ? styles.arrived : styles.timeEmpty]}>{passedAt ? formatPassed(passedAt) : "—"}</Text>
+							</View>
+							<View style={styles.diffCol}>
+								<Text style={styles.timeLabel}>DIFFERENCE</Text>
+								{delay ? (
+									<View style={[styles.delayPill, { backgroundColor: delay.background }]}>
+										<Text style={[styles.delayText, { color: delay.color }]} numberOfLines={1}>{delay.text}</Text>
+									</View>
+								) : (
+									<Text style={[styles.timeValue, styles.timeEmpty]}>—</Text>
+								)}
+							</View>
+						</View>
 					</View>
 				</View>
 			);
@@ -324,22 +343,26 @@ const styles = StyleSheet.create({
 	statusText: { flex: 1, fontSize: 13, fontWeight: "600", color: "#4B5563" },
 	divider: { height: 1, backgroundColor: "#F3F4F6", marginTop: 14, marginBottom: 4 },
 
-	stopRow: { flexDirection: "row", alignItems: "center", minHeight: 64 },
+	stopRow: { flexDirection: "row", alignItems: "center", minHeight: 84 },
 	rail: { width: 28, alignSelf: "stretch", alignItems: "center" },
 	railLine: { flex: 1, width: 3 },
 	dot: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" },
 	dotText: { fontSize: 11, fontWeight: "800" },
-	stopBody: { flex: 1, marginHorizontal: 12 },
+	stopBody: { flex: 1, marginLeft: 12, paddingVertical: 10 },
 	stopTitleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
 	stopName: { flexShrink: 1, fontSize: 15, fontWeight: "700", color: "#1E1B4B" },
 	stopNameMuted: { color: "#6B7280" },
 	stopMeta: { fontSize: 12, color: "#6B7280", marginTop: 2 },
 	nextBadge: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
 	nextText: { fontSize: 10, fontWeight: "800", letterSpacing: 0.6 },
-	stopRight: { alignItems: "flex-end", minWidth: 72 },
-	passedTime: { fontSize: 14, fontWeight: "800", color: PASSED },
-	waiting: { fontSize: 14, fontWeight: "700", color: "#D1D5DB" },
-	delayPill: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, marginTop: 4 },
+	times: { flexDirection: "row", marginTop: 8 },
+	timeCol: { width: 78 },
+	diffCol: { flex: 1, alignItems: "flex-start" },
+	timeLabel: { fontSize: 10, fontWeight: "700", color: "#9CA3AF", letterSpacing: 0.6, marginBottom: 2 },
+	timeValue: { fontSize: 14, fontWeight: "700", color: "#1E1B4B" },
+	arrived: { color: PASSED, fontWeight: "800" },
+	timeEmpty: { color: "#D1D5DB" },
+	delayPill: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
 	delayText: { fontSize: 11, fontWeight: "700" },
 
 	empty: { alignItems: "center", paddingTop: 16, paddingBottom: 4 },
