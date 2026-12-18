@@ -51,7 +51,7 @@ const delayLabel = (late: number | null): { text: string; color: string; backgro
 	return { text: `${-late} min early`, color: "#0E7490", background: "#CFFAFE" };
 };
 
-/** A day's progress of both journeys of a bus (today unless a date is given): which stops it passed, and when. */
+/** A day's progress of one journey of a bus (today unless a date is given): which stops it passed, and when. */
 const BusLiveStoppings = ({ navigation }: any): React.ReactElement => {
 
 	const appStore = useStore(AppStore);
@@ -61,10 +61,12 @@ const BusLiveStoppings = ({ navigation }: any): React.ReactElement => {
 	const date: string = route.params?.date || format(new Date(), "yyyy-MM-dd");
 	const day = parseISO(date);
 	const today = isToday(day);
-	const journeys: JourneyInfo[] = [
+	// Only the journey this page was opened for: Journey unless it says ReturnJourney.
+	const journeyType: JourneyInfo["type"] = route.params?.journeyType === "ReturnJourney" ? "ReturnJourney" : "Journey";
+	const journeys: JourneyInfo[] = ([
 		{ type: "Journey", title: "Journey", journey: appStore.bus.journey, color: "#047857", tint: "#D1FAE5", icon: "east" },
 		{ type: "ReturnJourney", title: "Return Journey", journey: appStore.bus.returnJourney, color: "#0E7490", tint: "#CFFAFE", icon: "west" },
-	];
+	] as JourneyInfo[]).filter((j) => j.type === journeyType);
 
 	const [passed, setPassed] = useState<Record<string, PassedStop[]>>({});
 	const [loading, setLoading] = useState(true);
@@ -77,7 +79,7 @@ const BusLiveStoppings = ({ navigation }: any): React.ReactElement => {
 
 	const load = useCallback(async () => {
 		try {
-			const loaded = await Promise.all((["Journey", "ReturnJourney"] as const).map(async (type) => {
+			const loaded = await Promise.all([journeyType].map(async (type) => {
 				const response = await client.get(`/routes/stopping/${busId}/${type}/${date}`, {
 					headers: { Accept: "application/json", token: appStore.user.accessToken },
 				});
@@ -95,7 +97,7 @@ const BusLiveStoppings = ({ navigation }: any): React.ReactElement => {
 		} finally {
 			if (mounted.current) setLoading(false);
 		}
-	}, [busId, date]);
+	}, [busId, date, journeyType]);
 
 	// Loads on open; for today it keeps up to date while the page is on screen.
 	useFocusEffect(useCallback(() => {
