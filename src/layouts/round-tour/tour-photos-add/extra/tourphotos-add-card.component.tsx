@@ -209,6 +209,7 @@ const TourPhotosAddCard = ({ navigation , errorMessageHandler, update, vehicleIn
 		const config: AxiosRequestConfig = {
 			headers: {
 			  'Accept': 'application/json',
+			  'token': appStore.user.accessToken
 			} as RawAxiosRequestHeaders,
 		  };
 		  try {
