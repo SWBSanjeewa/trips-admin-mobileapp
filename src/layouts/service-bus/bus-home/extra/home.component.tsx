@@ -1,10 +1,7 @@
-import { BottomNavigation, BottomNavigationTab } from "@ui-kitten/components";
 import React,{useEffect} from "react";
 import { StyleSheet, View, ScrollView, Image, TouchableOpacity, Text } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-
-import { HomeOutlineIcon, PersonOutlineIcon } from "../../../../components/icons";
 
 import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -40,8 +37,6 @@ const HomeComponent = ({ navigation }): React.ReactElement => {
 		timeout: 500000,
 	});
 
-	const [selectedIndex, setSelectedIndex] = React.useState(0);
-
 	const onStaffServicePress = (): void => {
 		appStore.bus.setRouteType("staff-service");
 		navigation.navigate("BusList", {reload: true, routeType: "staff-service"});
@@ -60,11 +55,6 @@ const HomeComponent = ({ navigation }): React.ReactElement => {
 	const onTourBusPress = (): void => {
 		appStore.bus.setRouteType("tour");
 		navigation.navigate("TourList", {reload: true});
-	};
-
-	const onSelect = (index: number): void => {
-		if(index == 1)
-			navigation.navigate("UserProfile");
 	};
 
 	const loadProfile = async() => {
@@ -239,19 +229,6 @@ const HomeComponent = ({ navigation }): React.ReactElement => {
 
 				<Text style={styles.footerNote}>Routes Admin · Travel smarter across Sri Lanka</Text>
 			</ScrollView>
-
-			<View style={styles.bottomBar}>
-				<BottomNavigation
-					appearance="noIndicator"
-					selectedIndex={selectedIndex}
-					onSelect={onSelect}
-					style={{ backgroundColor: "#FFFFFF" }}>
-					<BottomNavigationTab title='Home'
-						icon={HomeOutlineIcon}/>
-					<BottomNavigationTab title='Profile'
-						icon={PersonOutlineIcon}/>
-				</BottomNavigation>
-			</View>
 		</SafeAreaProvider>
 	);
 };
@@ -459,12 +436,6 @@ const styles = StyleSheet.create({
 		color: "#9CA3AF",
 		fontSize: 12,
 		marginTop: 22,
-	},
-
-	bottomBar: {
-		borderTopWidth: 1,
-		borderTopColor: "#EEF2FF",
-		backgroundColor: "#FFFFFF",
 	},
 });
 
