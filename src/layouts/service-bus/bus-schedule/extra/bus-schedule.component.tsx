@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useFocusEffect, useRoute } from "@react-navigation/native";
 import { observer } from "mobx-react";
 import { useStore } from "mobx-store-provider";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import axios from "axios";
-import { differenceInMinutes, format, isToday, parse, parseISO } from "date-fns";
+import { differenceInMinutes, format, isToday, parse, parseISO, startOfToday } from "date-fns";
 
 import AppStore from "../../../../store/AppStore";
+import { isExtraDate, runsRegularly } from "../../../../services/running-days";
 import { stopTime, toDate } from "../../journey-stops/stop-time";
 
 const PRIMARY = "#4F46E5";
@@ -34,6 +35,8 @@ const liveState = (time: string | null | undefined): { live: boolean; text: stri
 
 type JourneyInfo = {
 	type: "Journey" | "ReturnJourney";
+	// Its name in the bus.
+	field: "journey" | "returnJourney";
 	title: string;
 	journey: any;
 	color: string;
@@ -85,8 +88,8 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 	const day = parseISO(date);
 	const today = isToday(day);
 	const journeys: JourneyInfo[] = [
-		{ type: "Journey", title: "Journey", journey: appStore.bus.journey, color: "#047857", tint: "#D1FAE5", icon: "east" },
-		{ type: "ReturnJourney", title: "Return Journey", journey: appStore.bus.returnJourney, color: "#0E7490", tint: "#CFFAFE", icon: "west" },
+		{ type: "Journey", field: "journey", title: "Journey", journey: appStore.bus.journey, color: "#047857", tint: "#D1FAE5", icon: "east" },
+		{ type: "ReturnJourney", field: "returnJourney", title: "Return Journey", journey: appStore.bus.returnJourney, color: "#0E7490", tint: "#CFFAFE", icon: "west" },
 	];
 
 	const [passed, setPassed] = useState<Record<string, PassedStop[]>>({});
@@ -136,14 +139,38 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 		load();
 	}, [load]));
 
-	const renderJourney = ({ type, title, journey, color, tint, icon }: JourneyInfo) => {
+	// Lets a journey run on this date although it isn't one of its running days, which allows Go Live.
+	const [savingExtra, setSavingExtra] = useState<Record<string, boolean>>({});
+	const setExtraDay = async (field: JourneyInfo["field"], runs: boolean) => {
+		setSavingExtra((prev) => ({ ...prev, [field]: true }));
+		try {
+			const response = await client.put(`/buses/${busId}/extraDates`, { journey: field, date, runs }, {
+				headers: { Accept: "application/json", token: appStore.user.accessToken },
+			});
+			if (response.data?.success !== "true") throw new Error(response.data?.message);
+			// The store may hold another bus by now.
+			if (appStore.bus.objectId === busId) appStore.bus.setExtraDate(field, date, runs);
+		} catch (err: any) {
+			console.log("Could not save the extra day", err);
+			Alert.alert("Not saved", err?.response?.data?.message
+				|| (err?.request && !err.response ? "Please check your connection and try again." : "The server couldn't save this. Please try again later."));
+		} finally {
+			if (mounted.current) setSavingExtra((prev) => ({ ...prev, [field]: false }));
+		}
+	};
+
+	const renderJourney = ({ type, field, title, journey, color, tint, icon }: JourneyInfo) => {
 		const journeyPassed = passed[type] || [];
 		const { live, text: liveText } = liveState(lastSeen[type]);
 		const stops: any[] = journey.stoppings.slice();
 		const passedTime = (place: string) => journeyPassed.find((p) => p.place === place)?.time;
 		const passedCount = stops.filter((s) => passedTime(s.place)).length;
 		const lastPassedIndex = stops.reduce((last, s, i) => (passedTime(s.place) ? i : last), -1);
-		const runsToday = (journey.runningDays || "").split(",").includes(String(day.getDay() + 1));
+		const regular = runsRegularly(journey, day);
+		const extra = isExtraDate(journey, day);
+		const runsToday = regular || extra;
+		// Past days can't be changed any more.
+		const canTick = !regular && day >= startOfToday();
 		const nextIndex = runsToday ? stops.findIndex((s, i) => i > lastPassedIndex && !passedTime(s.place)) : -1;
 		const first = stops[0];
 		const last = stops.length > 1 ? stops[stops.length - 1] : undefined;
@@ -268,6 +295,24 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 								<MaterialIcons name={statusIcon} size={16} color={finished ? PASSED : "#6B7280"} />
 								<Text style={styles.statusText} numberOfLines={1}>{status}</Text>
 							</View>
+							{canTick ? (
+								<TouchableOpacity
+									style={[styles.extraRow, extra && { backgroundColor: tint }]}
+									onPress={() => setExtraDay(field, !extra)}
+									disabled={!!savingExtra[field]}
+									activeOpacity={0.8}
+									accessibilityRole="checkbox"
+									accessibilityState={{ checked: extra, busy: !!savingExtra[field] }}
+									accessibilityLabel={`Run ${title} ${today ? "today" : "on this day"}`}>
+									{savingExtra[field]
+										? <ActivityIndicator size="small" color={color} style={styles.extraIcon} />
+										: <MaterialIcons name={extra ? "check-box" : "check-box-outline-blank"} size={24} color={extra ? color : "#6B7280"} />}
+									<View style={styles.extraBody}>
+										<Text style={styles.extraTitle}>{today ? "Run today" : "Run on this day"}</Text>
+										<Text style={styles.extraHint}>Not one of its usual running days. Tick to allow Go Live{today ? "" : " on the day"}.</Text>
+									</View>
+								</TouchableOpacity>
+							) : null}
 							<View style={styles.divider} />
 							{stops.map(renderStop)}
 						</>
@@ -346,6 +391,11 @@ const styles = StyleSheet.create({
 	progressFill: { height: 8, borderRadius: 4, backgroundColor: PASSED },
 	statusRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 12 },
 	statusText: { flex: 1, fontSize: 13, fontWeight: "600", color: "#4B5563" },
+	extraRow: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, marginTop: 12, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: "#F3F4F6" },
+	extraIcon: { width: 24, height: 24 },
+	extraBody: { flex: 1 },
+	extraTitle: { fontSize: 14, fontWeight: "700", color: "#1E1B4B" },
+	extraHint: { fontSize: 12, color: "#4B5563", marginTop: 1 },
 	divider: { height: 1, backgroundColor: "#F3F4F6", marginTop: 14, marginBottom: 4 },
 
 	stopRow: { flexDirection: "row", alignItems: "center", minHeight: 84 },

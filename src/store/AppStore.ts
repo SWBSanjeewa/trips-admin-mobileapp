@@ -370,6 +370,8 @@ const StoppingPlace = types.model({
 const Route = types.model({
   stoppings: types.array(Stopping),
   runningDays: types.string,
+  // Single dates ("2026-12-19") it runs on besides its running days; ticked on the Schedule page.
+  extraDates: types.array(types.string),
   live: types.optional(types.boolean, false)
 })
 
@@ -414,6 +416,8 @@ const NewBusStore = types
       self.passengers = Passenger[0];
       self.journey.stoppings = Stopping[0];
       self.returnJourney.stoppings = Stopping[0];
+      self.journey.extraDates = cast([]);
+      self.returnJourney.extraDates = cast([]);
       self.journey.live=false;
       self.returnJourney.live=false;
       self.transportServiceId = "";
@@ -440,6 +444,14 @@ const NewBusStore = types
     },
     setObjectId(objectId) {
       self.objectId = objectId;
+    },
+    // `name` is "journey" or "returnJourney".
+    setExtraDates(name, dates) {
+      self[name].extraDates = dates || [];
+    },
+    setExtraDate(name, date, runs) {
+      const others = self[name].extraDates.filter((d) => d !== date);
+      self[name].extraDates = runs ? [...others, date] : others;
     },
     setCountryCode(countryCode) {
       self.countryCode = countryCode;

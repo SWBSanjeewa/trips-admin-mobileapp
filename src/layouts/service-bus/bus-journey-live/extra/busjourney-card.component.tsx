@@ -12,6 +12,7 @@ import MapView, { PROVIDER_GOOGLE , Polyline, Marker, LatLng, Region, Overlay} f
 import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
 
 import AppStore from "../../../../store/AppStore";
+import { runsOnDate } from "../../../../services/running-days";
 import { useStore } from "mobx-store-provider";
 
 import Geolocation from 'react-native-geolocation-service';
@@ -455,7 +456,7 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 				return;
 			}
 			
-			if(journey.runningDays.indexOf(dayOfTheWeek) >= 0){
+			if(runsOnDate(journey, new Date())){
 				
 				var deltaLatitude = Math.abs(stopping.latitude - currentLocation.latitude);
 				var deltaLongitude = Math.abs(stopping.longitude - currentLocation.longitude);

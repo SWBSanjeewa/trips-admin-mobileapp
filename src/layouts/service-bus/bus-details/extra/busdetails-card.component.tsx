@@ -43,6 +43,7 @@ import {routeTypes, vehcileTypes, getVehicleColor}  from "../../../../app/routes
 import EvilIcons from '@expo/vector-icons/EvilIcons';
 
 import { useFocusEffect } from '@react-navigation/native';
+import { runsOnDate } from "../../../../services/running-days";
 import { useBusVehicle, busVehiclePhotoUrl, seatLayoutPhotoUrl } from "../../../../components/vehicle-select-dropdown.component";
 
 // forwardRef(function MyInput(props, ref) {
@@ -157,6 +158,7 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 		    }
 			if(response.data.journey != null){
 				appStore.bus.setJourneyRunningDays(response.data.journey.runningDays);
+				appStore.bus.setExtraDates("journey", response.data.journey.extraDates);
 				response.data.journey.stoppings.forEach(element => {
 					console.log("Adding place:"+element.place); 
 					appStore.bus.addJourneyStopping( element.place,
@@ -168,6 +170,7 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 		    }
 			if(response.data.returnJourney != null){
 				appStore.bus.setReturnJourneyRunningDays(response.data.returnJourney.runningDays);
+				appStore.bus.setExtraDates("returnJourney", response.data.returnJourney.extraDates);
 				response.data.returnJourney.stoppings.forEach(element => {
 					appStore.bus.addReturnJourneyStopping( element.place,
 					Number(element.latitude),
@@ -329,9 +332,8 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 	const driverCount = (bus.drivers || []).length;
 
 	// The date is greyed out when neither journey runs on it.
-	const runsOnDate = (journey: any) => parseRunningDays(journey.runningDays).includes(selectedDate.getDay() + 1);
-	const journeyRuns = runsOnDate(bus.journey);
-	const returnJourneyRuns = runsOnDate(bus.returnJourney);
+	const journeyRuns = runsOnDate(bus.journey, selectedDate);
+	const returnJourneyRuns = runsOnDate(bus.returnJourney, selectedDate);
 	const busRunsOnDate = journeyRuns || returnJourneyRuns;
 	const runsText = (!busRunsOnDate ? "Doesn't run"
 		: journeyRuns && returnJourneyRuns ? "Runs"
@@ -348,8 +350,10 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 		const start = journey.stoppings[0];
 		const stopCount = journey.stoppings.length;
 		const days = parseRunningDays(journey.runningDays);
-		// Live positions are always sent for today, so other dates can't go live.
-		const canGoLive = isToday(selectedDate);
+		// Live positions are always sent for today, so other dates can't go live. Today has to be one of
+		// the journey's running days, or ticked on the Schedule page.
+		const runs = runsOnDate(journey, selectedDate);
+		const canGoLive = isToday(selectedDate) && runs;
 		return (
 			<View style={styles.card}>
 				<View style={styles.cardHeader}>
@@ -364,7 +368,7 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 						activeOpacity={0.85}
 						accessibilityRole="button"
 						accessibilityState={{ disabled: !canGoLive }}
-						accessibilityHint={canGoLive ? undefined : "Only available for today"}
+						accessibilityHint={canGoLive ? undefined : runs ? "Only available for today" : "This journey doesn't run on this day. You can turn it on from the schedule."}
 						accessibilityLabel={`Go live on ${title}`}>
 						<MaterialIcons name="sensors" size={16} color={canGoLive ? "#FFFFFF" : "#9CA3AF"} />
 						<RNText style={[styles.goLiveText, !canGoLive && styles.goLiveTextDisabled]}>Go Live</RNText>
