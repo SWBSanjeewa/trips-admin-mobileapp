@@ -19,12 +19,6 @@ import { toJS } from "mobx";
 const PRIMARY = "#4F46E5";
 const client = axios.create({ baseURL: "https://routes.lk:7007", timeout: 15000 });
 
-// Running days are stored as "2,3,4,5,6" with 1 = Sunday.
-const WEEKDAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
-const WEEKDAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const parseDays = (value?: string): number[] =>
-	(value || "").split(",").map(d => parseInt(d, 10)).filter(d => d >= 1 && d <= 7);
-
 const BusPassengersList = ({ navigation }): React.ReactElement => {
 
 	const route = useRoute<any>();
@@ -195,45 +189,12 @@ const BusPassengersList = ({ navigation }): React.ReactElement => {
 	const shown = q
 		? passengers.filter(p =>
 			(p.name || "").toLowerCase().includes(q) ||
-			(p.mobileNumber || "").includes(q) ||
-			(p.journeyStart || "").toLowerCase().includes(q) ||
-			(p.journeyEnd || "").toLowerCase().includes(q))
+			(p.mobileNumber || "").includes(q))
 		: passengers;
-
-	const renderLeg = (icon: string, label: string, from: string, to: string, days: string) => {
-		if (!from && !to) return null;
-		const dayNumbers = parseDays(days);
-		return (
-			<View style={styles.leg}>
-				<View style={styles.legHeader}>
-					<MaterialIcons name={icon as any} size={13} color="#6B7280" />
-					<RNText style={styles.legLabel}>{label}</RNText>
-					<View style={styles.legDays} accessible accessibilityLabel={`Travels ${WEEKDAY_NAMES.filter((_, i) => dayNumbers.includes(i + 1)).join(", ") || "no days"}`}>
-						{WEEKDAY_LETTERS.map((letter, i) => {
-							const active = dayNumbers.includes(i + 1);
-							return (
-								<View key={label + i} style={[styles.dayDot, active && styles.dayDotActive]}>
-									<RNText style={[styles.dayDotText, active && styles.dayDotTextActive]}>{letter}</RNText>
-								</View>
-							);
-						})}
-					</View>
-				</View>
-				<View style={styles.legRoute}>
-					<View style={[styles.legPin, { backgroundColor: "#059669" }]} />
-					<RNText style={styles.legPlace} numberOfLines={1}>{from || "—"}</RNText>
-					<MaterialIcons name="arrow-forward" size={14} color="#A5B4FC" style={{ marginHorizontal: 6 }} />
-					<View style={[styles.legPin, { backgroundColor: "#DC2626" }]} />
-					<RNText style={styles.legPlace} numberOfLines={1}>{to || "—"}</RNText>
-				</View>
-			</View>
-		);
-	};
 
 	const renderItem = (info: any) => {
 		const watcherCount = (info.watchers || []).length;
 		const status = STATUS_BADGES[info.status];
-		const hasLegs = !!(info.journeyStart || info.journeyEnd || info.returnJourneyStart || info.returnJourneyEnd);
 		return (
 			<TouchableOpacity
 				key={info.mobileNumber}
@@ -268,18 +229,6 @@ const BusPassengersList = ({ navigation }): React.ReactElement => {
 						</TouchableOpacity>
 					)}
 				</View>
-
-				{hasLegs ? (
-					<View style={styles.legs}>
-						{renderLeg("east", "Journey", info.journeyStart, info.journeyEnd, info.journeyWeekdays)}
-						{renderLeg("west", "Return", info.returnJourneyStart, info.returnJourneyEnd, info.returnJourneyWeekdays)}
-					</View>
-				) : (
-					<View style={styles.noLegs}>
-						<MaterialIcons name="info-outline" size={14} color="#B45309" />
-						<RNText style={styles.noLegsText}>Pickup and drop-off not set yet</RNText>
-					</View>
-				)}
 			</TouchableOpacity>
 		);
 	};
@@ -319,7 +268,7 @@ const BusPassengersList = ({ navigation }): React.ReactElement => {
 							style={styles.searchInput}
 							value={query}
 							onChangeText={setQuery}
-							placeholder="Search name, number or place"
+							placeholder="Search name or number"
 							placeholderTextColor="#9CA3AF"
 							autoCorrect={false}
 							autoCapitalize="none"
@@ -553,87 +502,6 @@ const styles = StyleSheet.create({
 		borderColor: "#A7F3D0",
 		alignItems: "center",
 		justifyContent: "center",
-	},
-	legs: {
-		marginTop: 12,
-		paddingTop: 10,
-		borderTopWidth: 1,
-		borderTopColor: "#EEF2FF",
-	},
-	leg: {
-		marginBottom: 8,
-	},
-	legHeader: {
-		flexDirection: "row",
-		alignItems: "center",
-		marginBottom: 5,
-	},
-	legLabel: {
-		flex: 1,
-		marginLeft: 4,
-		fontSize: 11,
-		fontWeight: "800",
-		color: "#6B7280",
-		textTransform: "uppercase",
-		letterSpacing: 0.5,
-	},
-	legDays: {
-		flexDirection: "row",
-	},
-	dayDot: {
-		width: 18,
-		height: 18,
-		borderRadius: 9,
-		backgroundColor: "#F3F4F6",
-		alignItems: "center",
-		justifyContent: "center",
-		marginLeft: 3,
-	},
-	dayDotActive: {
-		backgroundColor: PRIMARY,
-	},
-	dayDotText: {
-		fontSize: 9,
-		fontWeight: "800",
-		color: "#9CA3AF",
-	},
-	dayDotTextActive: {
-		color: "#FFFFFF",
-	},
-	legRoute: {
-		flexDirection: "row",
-		alignItems: "center",
-		backgroundColor: "#F8FAFF",
-		borderRadius: 10,
-		paddingVertical: 8,
-		paddingHorizontal: 10,
-	},
-	legPin: {
-		width: 8,
-		height: 8,
-		borderRadius: 4,
-		marginRight: 6,
-	},
-	legPlace: {
-		flexShrink: 1,
-		fontSize: 14,
-		fontWeight: "600",
-		color: "#1F2937",
-	},
-	noLegs: {
-		flexDirection: "row",
-		alignItems: "center",
-		marginTop: 12,
-		paddingVertical: 8,
-		paddingHorizontal: 10,
-		borderRadius: 10,
-		backgroundColor: "#FFFBEB",
-	},
-	noLegsText: {
-		marginLeft: 6,
-		fontSize: 13,
-		fontWeight: "600",
-		color: "#B45309",
 	},
 
 	// Empty
