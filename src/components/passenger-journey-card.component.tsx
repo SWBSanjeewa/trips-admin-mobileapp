@@ -23,6 +23,8 @@ type JourneyCardProps = {
 	onPlacePress: (place: Place) => void;
 	// Set on the edit page: places can be chosen and days switched on and off.
 	onDaysChange?: (days: number[]) => void;
+	// Shown at the right of the title, e.g. whether the last change is saved.
+	accessory?: React.ReactNode;
 };
 
 const PlaceRow = ({ label, place, color, last, editable, onPress }: { label: string; place: Place; color: string; last?: boolean; editable?: boolean; onPress: (place: Place) => void }): React.ReactElement => {
@@ -50,13 +52,14 @@ const PlaceRow = ({ label, place, color, last, editable, onPress }: { label: str
 	);
 };
 
-export const JourneyCard = ({ title, icon, color, background, pickup, dropOff, days, onPlacePress, onDaysChange }: JourneyCardProps): React.ReactElement => (
+export const JourneyCard = ({ title, icon, color, background, pickup, dropOff, days, onPlacePress, onDaysChange, accessory }: JourneyCardProps): React.ReactElement => (
 	<View style={styles.card}>
 		<View style={styles.cardHeader}>
 			<View style={[styles.cardIcon, { backgroundColor: background }]}>
 				<MaterialIcons name={icon} size={20} color={color} />
 			</View>
-			<Text style={styles.cardTitle}>{title}</Text>
+			<Text style={[styles.cardTitle, { flex: 1 }]}>{title}</Text>
+			{accessory}
 		</View>
 
 		<PlaceRow label="Pickup" place={pickup} color={color} editable={!!onDaysChange} onPress={onPlacePress} />

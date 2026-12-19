@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import axios, { AxiosRequestConfig, RawAxiosRequestHeaders } from "axios";
 
 import AppStore from "../../../store/AppStore";
+import { PassengersChange, registerPassengersSaver } from "../../../services/bus-passengers-saver";
 import { VehicleSelectDropdown, SelectedVehicle, useBusVehicle } from "../../../components/vehicle-select-dropdown.component";
 
 const PRIMARY = "#4F46E5";
@@ -26,11 +27,13 @@ const SECTION_LABELS: Record<Section, string> = {
 };
 type SaveState = "saving" | "saved" | "failed";
 
+// Without the status: the server sets it, so a new answer from a passenger isn't a change to save.
+const passengersBody = (passengers: any[]) => ({ passengers: passengers.map(({ status, ...rest }) => rest) });
+
 // What the server stores for a section, which is also the body of PUT /buses/:id/:section.
 const sectionBody = (bus: any, key: Section): any => {
 	if (key === "drivers") return { drivers: getSnapshot(bus.drivers) };
-	// Without the status: the server sets it, so a new answer from a passenger isn't a change to save.
-	if (key === "passengers") return { passengers: (getSnapshot(bus.passengers) as any[]).map(({ status, ...rest }) => rest) };
+	if (key === "passengers") return passengersBody(getSnapshot(bus.passengers) as any[]);
 	const journey: any = getSnapshot(bus[key]);
 	return { stoppings: journey.stoppings, runningDays: journey.runningDays };
 };
@@ -165,6 +168,38 @@ const BusEdit = ({ navigation }): React.ReactElement => {
 		));
 		return () => stops.forEach((stop) => stop());
 	}, []);
+
+	// Edit Passenger: like the fields on this page, the store only changes once the server accepts it.
+	// Takes turns with syncSection, so an older passenger list can't reach the server last.
+	const savePassengers = async (change: PassengersChange): Promise<void> => {
+		while (syncing.current.passengers) await syncing.current.passengers;
+		if (!isSameBus()) throw new Error("This bus is no longer open.");
+		let error: any;
+		const run = (async () => {
+			setSaveState("passengers", "saving");
+			try {
+				const body = passengersBody(change(getSnapshot(bus.passengers) as any[]));
+				await put("passengers", body);
+				synced.passengers = body;
+				// Changed again from the store, which may have new statuses by now.
+				if (isSameBus()) applySnapshot(bus.passengers, change(getSnapshot(bus.passengers) as any[]));
+				setSaveState("passengers", "saved");
+				return true;
+			} catch (err: any) {
+				console.log(err);
+				error = err;
+				setSaveState("passengers", isUnsaved("passengers") ? "failed" : undefined);
+				return false;
+			} finally {
+				syncing.current.passengers = undefined;
+			}
+		})();
+		syncing.current.passengers = run;
+		if (!await run) throw new Error(errorMessage(error));
+		// Another passenger page may have changed the store meanwhile.
+		syncSection("passengers");
+	};
+	useEffect(() => registerPassengersSaver(busId, savePassengers), []);
 
 	// Leaving with a section still unsaved: save it first, and ask only if that fails.
 	const leaving = useRef(false);
