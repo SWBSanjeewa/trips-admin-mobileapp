@@ -194,7 +194,8 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 					Number(element.returnJourneyEndLongitude),
 					element.journeyWeekdays,
 					element.returnJourneyWeekdays,
-					element.watchers
+					element.watchers,
+					element.status || ""
 					)
 					});
 		    }

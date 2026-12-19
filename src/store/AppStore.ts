@@ -231,6 +231,9 @@ const Passenger = types.model({
   journeyWeekdays: types.optional(types.string, "2,3,4,5,6"),
   returnJourneyWeekdays: types.optional(types.string, "2,3,4,5,6"),
   watchers: types.array(Watcher),
+  // PENDING, ACCEPTED, REJECTED or UNSUBSCRIBE; "" for passengers added before statuses existed.
+  // Only shown here: the server sets it and ignores the one sent with the list.
+  status: types.optional(types.string, "PENDING"),
 })
 .actions((self) => ({
   addPassenger(name, mobileNumber, journeyStart, journeyStartLatitude, journeyStartLongitude,journeyEnd,journeyEndLatitude, journeyEndLongitude,returnJourneyStart, returnJourneyStartLatitude, returnJourneyStartLongitude,returnJourneyEnd,returnJourneyEndLatitude, returnJourneyEndLongitude,journeyWeekdays,returnJourneyWeekdays, watchers){
@@ -516,7 +519,7 @@ const NewBusStore = types
         mobileNumber
       })
     },
-    addPassenger(name, mobileNumber, journeyStart, journeyStartLatitude, journeyStartLongitude,journeyEnd,journeyEndLatitude, journeyEndLongitude,returnJourneyStart, returnJourneyStartLatitude, returnJourneyStartLongitude,returnJourneyEnd,returnJourneyEndLatitude, returnJourneyEndLongitude,journeyWeekdays,returnJourneyWeekdays, watchers){
+    addPassenger(name, mobileNumber, journeyStart, journeyStartLatitude, journeyStartLongitude,journeyEnd,journeyEndLatitude, journeyEndLongitude,returnJourneyStart, returnJourneyStartLatitude, returnJourneyStartLongitude,returnJourneyEnd,returnJourneyEndLatitude, returnJourneyEndLongitude,journeyWeekdays,returnJourneyWeekdays, watchers, status?){
      
       self.passengers.push({
       name,
@@ -541,7 +544,8 @@ const NewBusStore = types
       journeyWeekdays,
       returnJourneyWeekdays,
 
-      watchers
+      watchers,
+      status
      
     })
       

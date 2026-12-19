@@ -13,7 +13,13 @@ const PRIMARY = "#4F46E5";
 
 const client = axios.create({ baseURL: "https://routes.lk:7007", timeout: 15000 });
 
-type UserNotification = { _id: string; title: string; message?: string; read: boolean; createdAt: string };
+type Answer = "ACCEPTED" | "REJECTED";
+type UserNotification = {
+	_id: string; title: string; message?: string; read: boolean; createdAt: string;
+	type?: "PASSENGER_INVITE" | "DRIVER_ASSIGNED";
+	// Only on a PASSENGER_INVITE.
+	status?: "PENDING" | Answer;
+};
 
 const formatWhen = (value: string): string => {
 	const date = new Date(value);
@@ -23,7 +29,10 @@ const formatWhen = (value: string): string => {
 	return format(date, "d MMM yyyy, h:mm a");
 };
 
-/** The signed-in user's notifications, newest first; tapping one marks it as read. */
+/**
+ * The signed-in user's notifications, newest first; tapping one marks it as read.
+ * Being added to a bus as a passenger is accepted or rejected here.
+ */
 const Notifications = (): React.ReactElement => {
 
 	const appStore = useStore(AppStore);
@@ -32,6 +41,8 @@ const Notifications = (): React.ReactElement => {
 	const [loading, setLoading] = useState(true);
 	const [refreshing, setRefreshing] = useState(false);
 	const [error, setError] = useState("");
+	// The invite whose answer is being saved.
+	const [answering, setAnswering] = useState<string | null>(null);
 
 	const headers = () => ({ Accept: "application/json", token: appStore.user.accessToken });
 
@@ -72,6 +83,55 @@ const Notifications = (): React.ReactElement => {
 		}
 	};
 
+	const answer = async (id: string, status: Answer) => {
+		if (answering) return;
+		setAnswering(id);
+		try {
+			await client.put(`/notifications/${id}/status`, { status }, { headers: headers() });
+			setNotifications((current) => current.map((n) => (n._id === id ? { ...n, status, read: true } : n)));
+		} catch (err: any) {
+			console.log("Could not save the answer", err);
+			Alert.alert("Not saved", err?.response?.data?.message || "Please check your connection and try again.");
+			// The invite may have been answered or withdrawn in the meantime.
+			if (err?.response) await load();
+		} finally {
+			setAnswering(null);
+		}
+	};
+
+	const onReject = (id: string) => {
+		Alert.alert("Reject this?", "You can't change your answer afterwards.", [
+			{ text: "Cancel", style: "cancel" },
+			{ text: "Reject", style: "destructive", onPress: () => answer(id, "REJECTED") },
+		]);
+	};
+
+	const renderAnswer = (item: UserNotification) => {
+		if (item.type !== "PASSENGER_INVITE") return null;
+		if (item.status === "PENDING") {
+			if (answering === item._id) return <ActivityIndicator style={styles.answering} size="small" color={PRIMARY} />;
+			return (
+				<View style={styles.answers}>
+					<TouchableOpacity style={[styles.answerButton, styles.accept]} onPress={() => answer(item._id, "ACCEPTED")} disabled={!!answering}
+						activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`Accept. ${item.message || ""}`}>
+						<Text style={styles.acceptText}>Accept</Text>
+					</TouchableOpacity>
+					<TouchableOpacity style={[styles.answerButton, styles.reject]} onPress={() => onReject(item._id)} disabled={!!answering}
+						activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`Reject. ${item.message || ""}`}>
+						<Text style={styles.rejectText}>Reject</Text>
+					</TouchableOpacity>
+				</View>
+			);
+		}
+		const accepted = item.status === "ACCEPTED";
+		return (
+			<View style={[styles.answered, { backgroundColor: accepted ? "#D1FAE5" : "#FEE2E2" }]}>
+				<MaterialIcons name={accepted ? "check-circle" : "cancel"} size={14} color={accepted ? "#047857" : "#DC2626"} />
+				<Text style={[styles.answeredText, { color: accepted ? "#047857" : "#DC2626" }]}>{accepted ? "Accepted" : "Rejected"}</Text>
+			</View>
+		);
+	};
+
 	const unread = notifications.filter((n) => !n.read).length;
 
 	const renderItem = ({ item }: { item: UserNotification }) => (
@@ -80,8 +140,10 @@ const Notifications = (): React.ReactElement => {
 			onPress={() => markRead(item._id)}
 			disabled={item.read}
 			activeOpacity={0.8}
+			// A single accessible card would hide its Accept and Reject buttons from screen readers.
+			accessible={item.status !== "PENDING"}
 			accessibilityRole="button"
-			accessibilityLabel={`${item.read ? "" : "Unread. "}${item.title}. ${item.message || ""} ${formatWhen(item.createdAt)}`}
+			accessibilityLabel={`${item.read ? "" : "Unread. "}${item.title}. ${item.message || ""} ${item.status === "ACCEPTED" ? "Accepted. " : item.status === "REJECTED" ? "Rejected. " : ""}${formatWhen(item.createdAt)}`}
 			accessibilityHint={item.read ? undefined : "Marks it as read"}>
 			<View style={[styles.icon, item.read && styles.iconRead]}>
 				<MaterialIcons name={item.read ? "notifications-none" : "notifications"} size={20} color={item.read ? "#9CA3AF" : PRIMARY} />
@@ -90,6 +152,7 @@ const Notifications = (): React.ReactElement => {
 				<Text style={[styles.title, item.read && styles.titleRead]}>{item.title}</Text>
 				{item.message ? <Text style={styles.message}>{item.message}</Text> : null}
 				<Text style={styles.when}>{formatWhen(item.createdAt)}</Text>
+				{renderAnswer(item)}
 			</View>
 			{item.read ? null : <View style={styles.unreadDot} />}
 		</TouchableOpacity>
@@ -167,6 +230,15 @@ const styles = StyleSheet.create({
 	titleRead: { fontWeight: "600", color: "#4B5563" },
 	message: { marginTop: 3, fontSize: 14, lineHeight: 20, color: "#4B5563" },
 	when: { marginTop: 6, fontSize: 12, color: "#6B7280" },
+	answers: { flexDirection: "row", gap: 10, marginTop: 12 },
+	answerButton: { flex: 1, alignItems: "center", paddingVertical: 10, borderRadius: 12, borderWidth: 1 },
+	accept: { backgroundColor: "#059669", borderColor: "#059669" },
+	acceptText: { fontSize: 14, fontWeight: "800", color: "#fff" },
+	reject: { backgroundColor: "#fff", borderColor: "#FCA5A5" },
+	rejectText: { fontSize: 14, fontWeight: "800", color: "#DC2626" },
+	answering: { alignSelf: "flex-start", marginTop: 14 },
+	answered: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 4, marginTop: 10, borderRadius: 999, paddingVertical: 3, paddingHorizontal: 9 },
+	answeredText: { fontSize: 12, fontWeight: "700" },
 	unreadDot: { width: 9, height: 9, borderRadius: 5, marginLeft: 8, marginTop: 6, backgroundColor: PRIMARY },
 
 	empty: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 80 },

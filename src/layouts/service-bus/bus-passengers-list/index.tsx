@@ -21,6 +21,14 @@ const WEEKDAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const parseDays = (value?: string): number[] =>
 	(value || "").split(",").map(d => parseInt(d, 10)).filter(d => d >= 1 && d <= 7);
 
+// The passenger's answer to being added to the bus.
+const STATUS_BADGES: Record<string, { text: string; icon: keyof typeof MaterialIcons.glyphMap; color: string; background: string }> = {
+	PENDING: { text: "Pending", icon: "schedule", color: "#B45309", background: "#FEF3C7" },
+	ACCEPTED: { text: "Accepted", icon: "check-circle", color: "#047857", background: "#D1FAE5" },
+	REJECTED: { text: "Rejected", icon: "cancel", color: "#DC2626", background: "#FEE2E2" },
+	UNSUBSCRIBE: { text: "Unsubscribed", icon: "remove-circle", color: "#4B5563", background: "#F3F4F6" },
+};
+
 const BusPassengersList = ({ navigation }): React.ReactElement => {
 
 	const route = useRoute<any>();
@@ -178,6 +186,7 @@ const BusPassengersList = ({ navigation }): React.ReactElement => {
 
 	const renderItem = (info: any) => {
 		const watcherCount = (info.watchers || []).length;
+		const status = STATUS_BADGES[info.status];
 		const hasLegs = !!(info.journeyStart || info.journeyEnd || info.returnJourneyStart || info.returnJourneyEnd);
 		return (
 			<TouchableOpacity
@@ -186,7 +195,7 @@ const BusPassengersList = ({ navigation }): React.ReactElement => {
 				onPress={() => onActionsPress(info)}
 				activeOpacity={0.88}
 				accessibilityRole="button"
-				accessibilityLabel={`${info.name}, ${info.mobileNumber}`}>
+				accessibilityLabel={`${info.name}, ${info.mobileNumber}${status ? `, ${status.text}` : ""}`}>
 				<View style={styles.cardTop}>
 					<View style={styles.avatarWrap}>
 						<PersonAvatar name={info.name} mobileNumber={info.mobileNumber} />
@@ -194,6 +203,12 @@ const BusPassengersList = ({ navigation }): React.ReactElement => {
 					<View style={{ flex: 1 }}>
 						<RNText style={styles.name} numberOfLines={1}>{info.name || "Unnamed passenger"}</RNText>
 						<RNText style={styles.phone}>{info.mobileNumber}</RNText>
+						{status ? (
+							<View style={[styles.statusBadge, { backgroundColor: status.background }]}>
+								<MaterialIcons name={status.icon} size={12} color={status.color} />
+								<RNText style={[styles.statusText, { color: status.color }]}>{status.text}</RNText>
+							</View>
+						) : null}
 					</View>
 					{watcherCount > 0 && (
 						<View style={styles.watcherChip} accessibilityLabel={`${watcherCount} watching`}>
@@ -469,6 +484,20 @@ const styles = StyleSheet.create({
 		color: "#6B7280",
 		marginTop: 2,
 		letterSpacing: 0.3,
+	},
+	statusBadge: {
+		flexDirection: "row",
+		alignItems: "center",
+		alignSelf: "flex-start",
+		gap: 4,
+		marginTop: 5,
+		borderRadius: 999,
+		paddingVertical: 2,
+		paddingHorizontal: 8,
+	},
+	statusText: {
+		fontSize: 11,
+		fontWeight: "700",
 	},
 	watcherChip: {
 		flexDirection: "row",
