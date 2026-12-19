@@ -29,7 +29,8 @@ type SaveState = "saving" | "saved" | "failed";
 // What the server stores for a section, which is also the body of PUT /buses/:id/:section.
 const sectionBody = (bus: any, key: Section): any => {
 	if (key === "drivers") return { drivers: getSnapshot(bus.drivers) };
-	if (key === "passengers") return { passengers: getSnapshot(bus.passengers) };
+	// Without the status: the server sets it, so a new answer from a passenger isn't a change to save.
+	if (key === "passengers") return { passengers: (getSnapshot(bus.passengers) as any[]).map(({ status, ...rest }) => rest) };
 	const journey: any = getSnapshot(bus[key]);
 	return { stoppings: journey.stoppings, runningDays: journey.runningDays };
 };
@@ -185,7 +186,11 @@ const BusEdit = ({ navigation }): React.ReactElement => {
 				onPress: () => {
 					failed.forEach((key) => {
 						if (key === "drivers") applySnapshot(bus.drivers, synced.drivers.drivers);
-						else if (key === "passengers") applySnapshot(bus.passengers, synced.passengers.passengers);
+						else if (key === "passengers") {
+							applySnapshot(bus.passengers, synced.passengers.passengers.map((p: any) => ({
+								...p, status: bus.passengers.find((now: any) => now.mobileNumber === p.mobileNumber)?.status ?? "",
+							})));
+						}
 						else applySnapshot(bus[key], { ...(getSnapshot(bus[key]) as any), ...synced[key] });
 					});
 					navigation.dispatch(data.action);

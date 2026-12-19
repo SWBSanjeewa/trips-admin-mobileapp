@@ -13,12 +13,18 @@ const PRIMARY = "#4F46E5";
 
 const client = axios.create({ baseURL: "https://routes.lk:7007", timeout: 15000 });
 
-type Answer = "ACCEPTED" | "REJECTED";
+type Answer = "ACCEPTED" | "REJECTED" | "UNSUBSCRIBE";
 type UserNotification = {
 	_id: string; title: string; message?: string; read: boolean; createdAt: string;
 	type?: "PASSENGER_INVITE" | "DRIVER_ASSIGNED";
 	// Only on a PASSENGER_INVITE.
 	status?: "PENDING" | Answer;
+};
+
+const ANSWERED: Record<Answer, { text: string; icon: keyof typeof MaterialIcons.glyphMap; color: string; background: string }> = {
+	ACCEPTED: { text: "Accepted", icon: "check-circle", color: "#047857", background: "#D1FAE5" },
+	REJECTED: { text: "Rejected", icon: "cancel", color: "#DC2626", background: "#FEE2E2" },
+	UNSUBSCRIBE: { text: "Unsubscribed", icon: "remove-circle", color: "#4B5563", background: "#F3F4F6" },
 };
 
 const formatWhen = (value: string): string => {
@@ -31,7 +37,7 @@ const formatWhen = (value: string): string => {
 
 /**
  * The signed-in user's notifications, newest first; tapping one marks it as read.
- * Being added to a bus as a passenger is accepted or rejected here.
+ * Being added to a bus as a passenger is accepted or rejected here; after accepting, the passenger can unsubscribe.
  */
 const Notifications = (): React.ReactElement => {
 
@@ -100,16 +106,23 @@ const Notifications = (): React.ReactElement => {
 	};
 
 	const onReject = (id: string) => {
-		Alert.alert("Reject this?", "You can't change your answer afterwards.", [
+		Alert.alert("Reject this?", "You won't see this bus any more, and you can't change your answer afterwards.", [
 			{ text: "Cancel", style: "cancel" },
 			{ text: "Reject", style: "destructive", onPress: () => answer(id, "REJECTED") },
 		]);
 	};
 
+	const onUnsubscribe = (id: string) => {
+		Alert.alert("Unsubscribe from this bus?", "You won't see this bus any more. To come back, you have to be added again.", [
+			{ text: "Cancel", style: "cancel" },
+			{ text: "Unsubscribe", style: "destructive", onPress: () => answer(id, "UNSUBSCRIBE") },
+		]);
+	};
+
 	const renderAnswer = (item: UserNotification) => {
-		if (item.type !== "PASSENGER_INVITE") return null;
+		if (item.type !== "PASSENGER_INVITE" || !item.status) return null;
+		if (answering === item._id) return <ActivityIndicator style={styles.answering} size="small" color={PRIMARY} />;
 		if (item.status === "PENDING") {
-			if (answering === item._id) return <ActivityIndicator style={styles.answering} size="small" color={PRIMARY} />;
 			return (
 				<View style={styles.answers}>
 					<TouchableOpacity style={[styles.answerButton, styles.accept]} onPress={() => answer(item._id, "ACCEPTED")} disabled={!!answering}
@@ -123,11 +136,19 @@ const Notifications = (): React.ReactElement => {
 				</View>
 			);
 		}
-		const accepted = item.status === "ACCEPTED";
+		const answered = ANSWERED[item.status];
 		return (
-			<View style={[styles.answered, { backgroundColor: accepted ? "#D1FAE5" : "#FEE2E2" }]}>
-				<MaterialIcons name={accepted ? "check-circle" : "cancel"} size={14} color={accepted ? "#047857" : "#DC2626"} />
-				<Text style={[styles.answeredText, { color: accepted ? "#047857" : "#DC2626" }]}>{accepted ? "Accepted" : "Rejected"}</Text>
+			<View style={styles.answeredRow}>
+				<View style={[styles.answered, { backgroundColor: answered.background }]}>
+					<MaterialIcons name={answered.icon} size={14} color={answered.color} />
+					<Text style={[styles.answeredText, { color: answered.color }]}>{answered.text}</Text>
+				</View>
+				{item.status === "ACCEPTED" ? (
+					<TouchableOpacity style={styles.unsubscribe} onPress={() => onUnsubscribe(item._id)} disabled={!!answering} hitSlop={6}
+						activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Unsubscribe. ${item.message || ""}`}>
+						<Text style={styles.unsubscribeText}>Unsubscribe</Text>
+					</TouchableOpacity>
+				) : null}
 			</View>
 		);
 	};
@@ -140,10 +161,10 @@ const Notifications = (): React.ReactElement => {
 			onPress={() => markRead(item._id)}
 			disabled={item.read}
 			activeOpacity={0.8}
-			// A single accessible card would hide its Accept and Reject buttons from screen readers.
-			accessible={item.status !== "PENDING"}
+			// A single accessible card would hide its buttons from screen readers.
+			accessible={item.status !== "PENDING" && item.status !== "ACCEPTED"}
 			accessibilityRole="button"
-			accessibilityLabel={`${item.read ? "" : "Unread. "}${item.title}. ${item.message || ""} ${item.status === "ACCEPTED" ? "Accepted. " : item.status === "REJECTED" ? "Rejected. " : ""}${formatWhen(item.createdAt)}`}
+			accessibilityLabel={`${item.read ? "" : "Unread. "}${item.title}. ${item.message || ""} ${item.status && item.status !== "PENDING" ? `${ANSWERED[item.status].text}. ` : ""}${formatWhen(item.createdAt)}`}
 			accessibilityHint={item.read ? undefined : "Marks it as read"}>
 			<View style={[styles.icon, item.read && styles.iconRead]}>
 				<MaterialIcons name={item.read ? "notifications-none" : "notifications"} size={20} color={item.read ? "#9CA3AF" : PRIMARY} />
@@ -237,7 +258,10 @@ const styles = StyleSheet.create({
 	reject: { backgroundColor: "#fff", borderColor: "#FCA5A5" },
 	rejectText: { fontSize: 14, fontWeight: "800", color: "#DC2626" },
 	answering: { alignSelf: "flex-start", marginTop: 14 },
-	answered: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 4, marginTop: 10, borderRadius: 999, paddingVertical: 3, paddingHorizontal: 9 },
+	answeredRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 10 },
+	unsubscribe: { borderRadius: 999, borderWidth: 1, borderColor: "#FCA5A5", paddingVertical: 5, paddingHorizontal: 12 },
+	unsubscribeText: { fontSize: 12, fontWeight: "700", color: "#DC2626" },
+	answered: { flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 999, paddingVertical: 3, paddingHorizontal: 9 },
 	answeredText: { fontSize: 12, fontWeight: "700" },
 	unreadDot: { width: 9, height: 9, borderRadius: 5, marginLeft: 8, marginTop: 6, backgroundColor: PRIMARY },
 

@@ -1,7 +1,7 @@
 import { TopNavigation, TopNavigationAction } from "@ui-kitten/components";
-import React, { useState, useRef } from "react";
-import { useRoute } from "@react-navigation/native";
-import { StyleSheet, View, ScrollView, Text as RNText, TouchableOpacity, TextInput, Linking } from "react-native";
+import React, { useCallback, useEffect, useState, useRef } from "react";
+import { useFocusEffect, useRoute } from "@react-navigation/native";
+import { StyleSheet, View, ScrollView, RefreshControl, Platform, Text as RNText, TouchableOpacity, TextInput, Linking } from "react-native";
 import AppStore from "../../../store/AppStore";
 import { observer } from "mobx-react";
 import { useStore } from "mobx-store-provider";
@@ -10,10 +10,13 @@ import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { PlusOutlineIcon } from "../../../components/icons";
 //Dont update  "* as Contacts" to "Contacts"
 import * as Contacts from 'expo-contacts';
+import axios from "axios";
 import { BackButton } from "../../../components/back-button.component";
 import { PersonAvatar } from "../../../components/person-avatar.component";
 
+import { toJS } from "mobx";
 const PRIMARY = "#4F46E5";
+const client = axios.create({ baseURL: "https://routes.lk:7007", timeout: 15000 });
 
 // Running days are stored as "2,3,4,5,6" with 1 = Sunday.
 const WEEKDAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
@@ -35,7 +38,10 @@ const BusPassengersList = ({ navigation }): React.ReactElement => {
 	const readOnly = !!route.params?.readOnly;
 
 	const refRBSheetAdd = useRef<any>();
-	const refRBSheetAddManually = useRef<any>();
+	// One sheet with two steps. Two sheets closing together, or one closing under the contact picker,
+	// can leave an invisible layer on iOS that blocks every touch.
+	const [addStep, setAddStep] = useState<"choose" | "manual">("choose");
+	const pickContactNext = useRef(false);
 
 	const [name, setName] = useState('');
 	const [mobileNumber, setMobileNumber] = useState('');
@@ -45,6 +51,34 @@ const BusPassengersList = ({ navigation }): React.ReactElement => {
 
 	const [nameErrorMessage, setNameErrorMessage] = React.useState<string>("");
 	const [mobileNumberErrorMessage, setMobileNumberErrorMessage] = React.useState<string>("");
+
+	const [refreshing, setRefreshing] = useState(false);
+
+	// Passengers answer on their own phones, so ask the server for the current statuses.
+	const loadStatuses = useCallback(async () => {
+		const busId = appStore.bus.objectId;
+		// A bus that is still being created isn't on the server.
+		if (!busId) return;
+		try {
+			const { data } = await client.get(`/buses/${busId}`, {
+				headers: { Accept: "application/json", token: appStore.user.accessToken },
+			});
+			// The store may hold another bus by now.
+			if (Array.isArray(data?.passengers) && appStore.bus.objectId === busId) appStore.bus.updatePassengerStatuses(data.passengers);
+		} catch (err) {
+			console.log("Could not load passenger statuses", err);
+		}
+	}, []);
+
+	useFocusEffect(useCallback(() => {
+		loadStatuses();
+	}, [loadStatuses]));
+
+	const onRefresh = async () => {
+		setRefreshing(true);
+		await loadStatuses();
+		setRefreshing(false);
+	};
 
 	const resetValues = (): void => {
 		setName("");
@@ -76,19 +110,37 @@ const BusPassengersList = ({ navigation }): React.ReactElement => {
 					fullName = `${first}${middle} ${last}`.trim().replace(/\s+/g, ' ');
 				}
 				appStore.bus.addPassenger(fullName,phNo);
-				refRBSheetAdd.current?.close();
 			}
 		}
 	}
 
+	// The contact picker opens once the sheet is gone; see onAddSheetGone.
 	const onAddContactListShowPress = () => {
+		pickContactNext.current = true;
+		refRBSheetAdd.current?.close();
+	};
+
+	const onAddSheetGone = () => {
+		if (!pickContactNext.current) return;
+		pickContactNext.current = false;
 		openContactPicker();
+	};
+
+	const onAddSheetClosed = () => {
+		setAddStep("choose");
+		// iOS is still removing the sheet here and reports the end through the modal's onDismiss.
+		if (Platform.OS !== "ios") onAddSheetGone();
 	};
 
 	const onAddManuallyPress = () => {
 		resetValues();
-		refRBSheetAddManually.current?.open();
+		setAddStep("manual");
 	};
+
+	// Opening an open sheet again grows it to its new height.
+	useEffect(() => {
+		if (addStep === "manual") refRBSheetAdd.current?.open();
+	}, [addStep]);
 
 	const renderBackAction = (): React.ReactElement => (
 		<BackButton onPress={navigation.goBack} />
@@ -104,15 +156,16 @@ const BusPassengersList = ({ navigation }): React.ReactElement => {
 
 	const onAddButtonPress = (): void => {
 		if(isValidValues()){
-			appStore.bus.addPassenger(name.trim(), mobileNumber.trim());
+			appStore.bus.addPassenger1(name.trim(), mobileNumber.trim());
+			console.log("########")
+			console.log(JSON.stringify(toJS(appStore.bus.passengers)));	
 			resetValues();
-			refRBSheetAddManually.current?.close();
 			refRBSheetAdd.current?.close();
 		}
 	};
 
 	const onActionsPress = (info): void => {
-		appStore.wipPassenger.addPassenger(info.name, info.mobileNumber, info.journeyStart, info.journeyStartLatitude, info.journeyStartLongitude,info.journeyEnd,info.journeyEndLatitude, info.journeyEndLongitude,info.returnJourneyStart, info.returnJourneyStartLatitude, info.returnJourneyStartLongitude,info.returnJourneyEnd,info.returnJourneyEndLatitude, info.returnJourneyEndLongitude,info.journeyWeekdays,info.returnJourneyWeekdays);
+		appStore.wipPassenger.addPassenger(info.name, info.mobileNumber, info.journeyStart, info.journeyStartLatitude, info.journeyStartLongitude,info.journeyEnd,info.journeyEndLatitude, info.journeyEndLongitude,info.returnJourneyStart, info.returnJourneyStartLatitude, info.returnJourneyStartLongitude,info.returnJourneyEnd,info.returnJourneyEndLatitude, info.returnJourneyEndLongitude,info.journeyWeekdays,info.returnJourneyWeekdays,info.watchers,info.status);
 		if(readOnly){
 			navigation && navigation.navigate("BusPassenger", {id: "passenger-edit", mobileNumber: info.mobileNumber});
 		}else{
@@ -252,7 +305,8 @@ const BusPassengersList = ({ navigation }): React.ReactElement => {
 				accessoryLeft={renderBackAction}
 				accessoryRight={readOnly ? undefined : renderAddAction} />
 
-			<ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+			<ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
+				refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={PRIMARY} />}>
 				{/* Summary */}
 				<View style={styles.summary}>
 					<View style={styles.summaryIcon}>
@@ -313,8 +367,10 @@ const BusPassengersList = ({ navigation }): React.ReactElement => {
 				)}
 			</ScrollView>
 
-			{/* Add passenger: choose how */}
-			<RBSheet draggable dragOnContent key="busPassengerAdd" ref={refRBSheetAdd} height={250} customStyles={{ container: styles.sheet }}>
+			{/* Add passenger: choose how, then the manual form */}
+			<RBSheet draggable dragOnContent key="busPassengerAdd" ref={refRBSheetAdd} height={addStep === "manual" ? 360 : 250} customStyles={{ container: styles.sheet }}
+				onClose={onAddSheetClosed} customModalProps={{ onDismiss: onAddSheetGone }}>
+				{addStep === "choose" ? (
 				<View style={styles.sheetBody}>
 					<RNText style={styles.sheetTitle}>Add Passenger</RNText>
 					<TouchableOpacity onPress={onAddContactListShowPress} style={styles.sheetRow} activeOpacity={0.8} accessibilityRole="button">
@@ -338,9 +394,7 @@ const BusPassengersList = ({ navigation }): React.ReactElement => {
 						<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
 					</TouchableOpacity>
 				</View>
-
-				{/* Add passenger: manual form */}
-				<RBSheet draggable dragOnContent key="busPassengerAddManually" ref={refRBSheetAddManually} height={360} customStyles={{ container: styles.sheet }}>
+				) : (
 					<View style={styles.sheetBody}>
 						<RNText style={styles.sheetTitle}>Enter Passenger</RNText>
 
@@ -371,7 +425,7 @@ const BusPassengersList = ({ navigation }): React.ReactElement => {
 							<RNText style={styles.primaryButtonText}>Add Passenger</RNText>
 						</TouchableOpacity>
 					</View>
-				</RBSheet>
+				)}
 			</RBSheet>
 		</View>
 	);

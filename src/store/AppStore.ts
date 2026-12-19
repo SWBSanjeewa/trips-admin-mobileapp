@@ -236,7 +236,7 @@ const Passenger = types.model({
   status: types.optional(types.string, "PENDING"),
 })
 .actions((self) => ({
-  addPassenger(name, mobileNumber, journeyStart, journeyStartLatitude, journeyStartLongitude,journeyEnd,journeyEndLatitude, journeyEndLongitude,returnJourneyStart, returnJourneyStartLatitude, returnJourneyStartLongitude,returnJourneyEnd,returnJourneyEndLatitude, returnJourneyEndLongitude,journeyWeekdays,returnJourneyWeekdays, watchers){
+  addPassenger(name, mobileNumber, journeyStart, journeyStartLatitude, journeyStartLongitude,journeyEnd,journeyEndLatitude, journeyEndLongitude,returnJourneyStart, returnJourneyStartLatitude, returnJourneyStartLongitude,returnJourneyEnd,returnJourneyEndLatitude, returnJourneyEndLongitude,journeyWeekdays,returnJourneyWeekdays, watchers, status = "PENDING"){
       self.name=name;
       self.mobileNumber=mobileNumber;
 
@@ -260,8 +260,8 @@ const Passenger = types.model({
       self.journeyWeekdays=journeyWeekdays;
       self.returnJourneyWeekdays=returnJourneyWeekdays;
 
-      self.watchers = watchers;
-     
+     // self.watchers = watchers;
+      self.status = status; 
      
   },
   updateName(name){
@@ -333,6 +333,7 @@ const Passenger = types.model({
     self.returnJourneyEndLongitude=0.0;
 
     self.watchers = Watcher[0];
+    self.status = "PENDING";
   },
   
   
@@ -511,12 +512,11 @@ const NewBusStore = types
       //const s = self.stoppings.find(s => s === stopping);
       self.stoppings.remove(self.stoppings[index]);
     },
-   
     addPassenger1(name, mobileNumber){
-     
       self.passengers.push({
         name,
-        mobileNumber
+        mobileNumber,
+        status: "PENDING"
       })
     },
     addPassenger(name, mobileNumber, journeyStart, journeyStartLatitude, journeyStartLongitude,journeyEnd,journeyEndLatitude, journeyEndLongitude,returnJourneyStart, returnJourneyStartLatitude, returnJourneyStartLongitude,returnJourneyEnd,returnJourneyEndLatitude, returnJourneyEndLongitude,journeyWeekdays,returnJourneyWeekdays, watchers, status?){
@@ -615,6 +615,23 @@ const NewBusStore = types
         journeyWeekdays,
         returnJourneyWeekdays
       })
+    },
+    // Takes over the statuses of the server's passenger list. It may hold "+94771234567" for a number typed as
+    // "077 123 4567"; `full` follows the same rules as fullNumber in the backend's helpers/busPeople.js.
+    updatePassengerStatuses(saved){
+      const full = (number) => {
+        const digits = (number || "").replace(/[^+\d]/g, "");
+        if(!digits || digits.startsWith("+")) return digits;
+        if(digits.startsWith("00")) return "+" + digits.slice(2);
+        const code = (self.countryCode || "").replace(/\D/g, "");
+        if(!code) return digits;
+        return digits.startsWith(code) && digits.length >= code.length + 8 ? "+" + digits : "+" + code + digits.replace(/^0/, "");
+      };
+      self.passengers.forEach((passenger) => {
+        const match = saved.find(p => full(p.mobileNumber) === full(passenger.mobileNumber));
+        // One that isn't saved yet keeps its status.
+        if(match) passenger.status = match.status || "";
+      });
     },
     findPassenger(mobileNumber){
       const passenger = self.passengers.find(p => p.mobileNumber === mobileNumber);
