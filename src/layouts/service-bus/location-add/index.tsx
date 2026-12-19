@@ -138,6 +138,11 @@ const LocationAdd = ({ navigation }): React.ReactElement => {
 			["BusStoppingAddScreen", "BusStoppingEditScreen"].includes(p.returnroute)
 				? navigation.popTo(p.returnroute, stop, { merge: true })
 				: navigation.navigate(p.returnroute, stop);
+		// Edit Passenger keeps its unsaved changes, so go back to the open page instead of opening another one.
+		const returnToPassenger = (picked: any) =>
+			p.returnroute === "BusPassengerEditScreen"
+				? navigation.popTo(p.returnroute, picked, { merge: true })
+				: navigation.navigate(p.returnroute, picked);
 		if (p.id == "intermediate") {
 			navigation.navigate(p.returnroute, { id: p.id, index: p.index, latttude: region.latitude, latitude: region.latitude, longitude: region.longitude, description: place.description || name });
 		} else if (p.id == "start") {
@@ -148,16 +153,16 @@ const LocationAdd = ({ navigation }): React.ReactElement => {
 			navigation.navigate(p.returnroute);
 		} else if (p.id == "passenger-journeystarts") {
 			wipPassenger.updateJourneyStart(name, region.latitude, region.longitude);
-			navigation.navigate(p.returnroute, { id: p.id, name: p.name, mobileNumber: p.mobileNumber, latitude: region.latitude, longitude: region.longitude, placeName: name });
+			returnToPassenger({ id: p.id, name: p.name, mobileNumber: p.mobileNumber, latitude: region.latitude, longitude: region.longitude, placeName: name });
 		} else if (p.id == "passenger-journeyends") {
 			wipPassenger.updateJourneyEnd(name, region.latitude, region.longitude);
-			navigation.navigate(p.returnroute, { id: p.id, name: p.name, mobileNumber: p.mobileNumber, latitude: region.latitude, longitude: region.longitude, placeName: name });
+			returnToPassenger({ id: p.id, name: p.name, mobileNumber: p.mobileNumber, latitude: region.latitude, longitude: region.longitude, placeName: name });
 		} else if (p.id == "passenger-returnjourneystarts") {
 			wipPassenger.updateReturnJourneyStart(name, region.latitude, region.longitude);
-			navigation.navigate(p.returnroute, { id: p.id, name: p.name, mobileNumber: p.mobileNumber, latitude: region.latitude, longitude: region.longitude, placeName: name });
+			returnToPassenger({ id: p.id, name: p.name, mobileNumber: p.mobileNumber, latitude: region.latitude, longitude: region.longitude, placeName: name });
 		} else if (p.id == "passenger-returnjourneyends") {
 			wipPassenger.updateReturnJourneyEnd(name, region.latitude, region.longitude);
-			navigation.navigate(p.returnroute, { id: p.id, name: p.name, mobileNumber: p.mobileNumber, latitude: region.latitude, longitude: region.longitude, placeName: name });
+			returnToPassenger({ id: p.id, name: p.name, mobileNumber: p.mobileNumber, latitude: region.latitude, longitude: region.longitude, placeName: name });
 		} else if (p.id == "stopping") {
 			returnToStop({ id: p.id, latitude: region.latitude, longitude: region.longitude, index: p.index, place: name, returnRoute: p.parentReturnRoute, journeyType: p.journeyType });
 		} else if (p.id == "stopping-edit") {

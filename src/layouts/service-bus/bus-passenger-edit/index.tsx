@@ -1,288 +1,260 @@
-import { TopNavigation, Button, Card, Input, Text, Divider, Avatar } from "@ui-kitten/components";
-import React,{useState,useEffect,useRef} from "react";
-import { useRoute } from "@react-navigation/native"
-import { StyleSheet, View , ScrollView,Pressable, Text as RNText} from "react-native";
-import AppStore from "../../../store/AppStore";
-import { observer} from "mobx-react";
+import React, { useRef, useState } from "react";
+import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { usePreventRemove } from "@react-navigation/native";
+import { TopNavigation } from "@ui-kitten/components";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { observer } from "mobx-react";
 import { useStore } from "mobx-store-provider";
-import { DayPicker } from '@routeslk/react-native-picker-weekday'
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-
-import {
-	MaterialIcons as MDIcon,
-	FontAwesome as FAIcon,
-} from '@expo/vector-icons';
-import RBSheet from 'react-native-raw-bottom-sheet';
+import AppStore from "../../../store/AppStore";
 import { BackButton } from "../../../components/back-button.component";
+import { JourneyCard, parseDays, Place } from "../../../components/passenger-journey-card.component";
+import { PassengerStatusBadge } from "../../../components/passenger-status-badge.component";
+import { PersonAvatar } from "../../../components/person-avatar.component";
+
+const PRIMARY = "#4F46E5";
+
+// The map page writes the chosen place into these fields of the passenger being edited.
+const PLACE_FIELDS = [
+	"journeyStart", "journeyStartLatitude", "journeyStartLongitude",
+	"journeyEnd", "journeyEndLatitude", "journeyEndLongitude",
+	"returnJourneyStart", "returnJourneyStartLatitude", "returnJourneyStartLongitude",
+	"returnJourneyEnd", "returnJourneyEndLatitude", "returnJourneyEndLongitude",
+] as const;
+
+const sameDays = (days: number[], saved?: string): boolean =>
+	days.join(",") === parseDays(saved).sort().join(",");
 
 const BusPassengersEdit = ({ navigation }): React.ReactElement => {
-
-	const route = useRoute();
-	const [name, setName] = useState('');
-	const [mobileNumber, setMobileNumber] = useState('');
-
-	const [journeyStartLocation, setJourneyStartLocation] = useState(null);
-	const [journeyStartLatitude, setJourneyStartLatitude] = useState(0);
-	const [journeyStartLongitude, setJourneyStartLongitude] = useState(0);
-
-	const [journeyEndLocation, setJourneyEndLocation] = useState(null);
-	const [journeyEndLatitude, setJourneyEndLatitude] = useState(0);
-	const [journeyEndLongitude, setJourneyEndLongitude] = useState(0);
-
-	const [returnJourneyStartLocation, setReturnJourneyStartLocation] = useState(null);
-	const [returnJourneyStartLatitude, setReturnJourneyStartLatitude] = useState(0);
-	const [returnJourneyStartLongitude, setReturnJourneyStartLongitude] = useState(0);
-
-	const [returnJourneyEndLocation, setReturnJourneyEndLocation] = useState(null);
-	const [returnJourneyEndLatitude, setReturnJourneyEndLatitude] = useState(0);
-	const [returnJourneyEndLongitude, setReturnJourneyEndLongitude] = useState(0);
-
-	const [journeyWeekdays, setJourneyWeekdays] = React.useState([2,3,4,5,6])
-	const [returnJourneyWeekdays, setReturnJourneyWeekdays] = React.useState([2,3,4,5,6])
-
-	const [index, setIndex] = React.useState(0)
-
-	const [initialized, setInitialized] = React.useState(false)
-	
-
 	const appStore = useStore(AppStore);
-	const wipPassenger = appStore.wipPassenger;
+	const insets = useSafeAreaInsets();
+	const passenger = appStore.wipPassenger;
+	const saved = appStore.bus.passengers.find(p => p.mobileNumber === passenger.mobileNumber);
+	const watcherCount = saved?.watchers?.length || 0;
 
-	const refRBSheetNameEdit = useRef();
+	const [journeyDays, setJourneyDays] = useState(() => parseDays(passenger.journeyWeekdays).sort());
+	const [returnJourneyDays, setReturnJourneyDays] = useState(() => parseDays(passenger.returnJourneyWeekdays).sort());
+	const [nameError, setNameError] = useState("");
 
-	
-
-	useEffect(() => {
-		//setName(wipPassenger.name);
-		
-		if(route.params){
-			setJourneyStartLocation(wipPassenger.journeyStart);
-			setJourneyStartLatitude(wipPassenger.journeyStartLatitude);
-			setJourneyStartLongitude(wipPassenger.journeyStartLongitude);
-
-			setJourneyEndLocation(wipPassenger.journeyEnd);
-			setJourneyEndLatitude(wipPassenger.journeyEndLatitude);
-			setJourneyEndLongitude(wipPassenger.journeyEndLongitude);
-
-			setReturnJourneyStartLocation(wipPassenger.returnJourneyStart);
-			setReturnJourneyStartLatitude(wipPassenger.returnJourneyStartLatitude);
-			setReturnJourneyStartLongitude(wipPassenger.returnJourneyStartLongitude);
-
-			setReturnJourneyEndLocation(wipPassenger.returnJourneyEnd);
-			setReturnJourneyEndLatitude(wipPassenger.returnJourneyEndLatitude);
-			setReturnJourneyEndLongitude(wipPassenger.returnJourneyEndLongitude);
-
-			
-			setMobileNumber(wipPassenger.mobileNumber);
-
-			setIndex(route.params.index);
-
-		
-			if(initialized == false){
-				console.log("wipPassenger.journeyWeekdays "+wipPassenger.journeyWeekdays);
-			  var journeyWorkdaysNumbers = wipPassenger.journeyWeekdays.split(',').map(function(item) {
-				return parseInt(item, 10);
-			  });
-			  console.log("Initial "+journeyWorkdaysNumbers);
-			  setJourneyWeekdays(journeyWorkdaysNumbers);
-
-			  var returnJourneyWorkdaysNumbers = wipPassenger.returnJourneyWeekdays.split(',').map(function(item) {
-				return parseInt(item, 10);
-			  });
-			  setReturnJourneyWeekdays(returnJourneyWorkdaysNumbers);
-
-			  setInitialized(true);
-			}
-		}
-		
-	});
-
-	
-
-	const onPassengerUpdatePress = (): void => {
-		console.log("journeyWeekdays:"+journeyWeekdays);
-		console.log("returnJourneyWeekdays:"+returnJourneyWeekdays);
-		appStore.bus.updatePassenger(wipPassenger.name, wipPassenger.mobileNumber, wipPassenger.journeyStart,wipPassenger.journeyStartLatitude, wipPassenger.journeyStartLongitude,wipPassenger.journeyEnd,wipPassenger.journeyEndLatitude, wipPassenger.journeyEndLongitude,wipPassenger.returnJourneyStart,wipPassenger.returnJourneyStartLatitude, wipPassenger.returnJourneyStartLongitude,wipPassenger.returnJourneyEnd,wipPassenger.returnJourneyEndLatitude, wipPassenger.returnJourneyEndLongitude,journeyWeekdays.toString(),returnJourneyWeekdays.toString());
-		appStore.wipPassenger.reset();
-		navigation && navigation.goBack();
-	};
-
-	const onPassengerDeletePress = (): void => {
-		appStore.bus.deletePassenger(mobileNumber);
-		//showMessage({message: "Deleted passenger :"+mobileNumber,type: "success"});
-		navigation && navigation.goBack();
-		//appStore.bus.addPassenger(name, mobileNumber, journeyStartLocation,journeyStartLatitude, journeyStartLongitude,journeyEndLocation,journeyEndLatitude, journeyEndLongitude,returnJourneyStartLocation,returnJourneyStartLatitude, returnJourneyStartLongitude,returnJourneyEndLocation,returnJourneyEndLatitude, returnJourneyEndLongitude,journeyWeekdays,returnJourneyWeekdays);
-	};
-
-	const onPassengerAddNextPress = (): void => {
-		appStore.bus.findPassenger(mobileNumber)
-		var nextIndex = route.params.index+1;
-		console.log("Next index:"+nextIndex);
-		navigation && navigation.navigate("BusPassengersAddScreen", {index: nextIndex });
-	};
-
-	const onMobileNumberChange = (value): void => {
-		setMobileNumber(value.toString());
-	};
-
-	const onNameChange = (value): void => {
-		setName(value.toString());
-	};
-
-	const setRouteStartsLocationPress = (): void => {
-		console.log(">> setRouteStartsLocationPress");
-		navigation && navigation.navigate("LocationAdd", {id: "passenger-journeystarts", latitude:journeyStartLatitude , longitude:journeyStartLongitude, placeName:journeyStartLocation, returnroute: "BusPassengerEditScreen", mobileNumber: mobileNumber, name: name});
-	};
-
-	const setRouteEndLocationPress = (): void => {
-		navigation && navigation.navigate("LocationAdd", {id: "passenger-journeyends", latitude:journeyEndLatitude , longitude:journeyEndLongitude, placeName:journeyEndLocation, returnroute: "BusPassengerEditScreen", mobileNumber: mobileNumber,name: name});
-	};
-
-	const setReturnRouteStartsLocationPress = (): void => {
-		navigation && navigation.navigate("LocationAdd", {id: "passenger-returnjourneystarts", latitude:returnJourneyStartLatitude , longitude:returnJourneyStartLongitude, placeName:returnJourneyStartLocation, returnroute: "BusPassengerEditScreen", mobileNumber: mobileNumber,name: name});
-	};
-
-	const setReturnRouteEndLocationPress = (): void => {
-		navigation && navigation.navigate("LocationAdd", {id: "passenger-returnjourneyends", latitude:returnJourneyEndLatitude , longitude:returnJourneyEndLongitude, placeName:returnJourneyEndLocation,  returnroute: "BusPassengerEditScreen", mobileNumber: mobileNumber,name: name});
-	};
-
-
-	const renderBackAction = (): React.ReactElement => (
-		<BackButton onPress={navigation.goBack} />
+	const changed = !!saved && (
+		passenger.name.trim() !== saved.name.trim()
+		|| PLACE_FIELDS.some(field => passenger[field] !== saved[field])
+		|| !sameDays(journeyDays, saved.journeyWeekdays)
+		|| !sameDays(returnJourneyDays, saved.returnJourneyWeekdays)
 	);
 
-	const onEditNamePress = () => {
-		refRBSheetNameEdit.current.close();
-	}
+	// Going back with unsaved changes asks first; saving and removing leave straight away.
+	const leaving = useRef(false);
+	usePreventRemove(changed, ({ data }) => {
+		if (leaving.current) {
+			navigation.dispatch(data.action);
+			return;
+		}
+		Alert.alert("Discard changes?", "Your changes to this passenger haven't been saved.", [
+			{ text: "Keep editing", style: "cancel" },
+			{ text: "Discard", style: "destructive", onPress: () => navigation.dispatch(data.action) },
+		]);
+	});
 
+	const leave = (): void => {
+		leaving.current = true;
+		navigation.goBack();
+	};
+
+	const onNameChange = (value: string): void => {
+		passenger.updateName(value);
+		if (nameError) setNameError("");
+	};
+
+	const onSavePress = (): void => {
+		const name = passenger.name.trim();
+		if (!name) {
+			setNameError("Enter the passenger's name");
+			return;
+		}
+		// Edit Bus sends the list to the server shortly after it changes.
+		appStore.bus.updatePassenger(
+			name, passenger.mobileNumber,
+			passenger.journeyStart, passenger.journeyStartLatitude, passenger.journeyStartLongitude,
+			passenger.journeyEnd, passenger.journeyEndLatitude, passenger.journeyEndLongitude,
+			passenger.returnJourneyStart, passenger.returnJourneyStartLatitude, passenger.returnJourneyStartLongitude,
+			passenger.returnJourneyEnd, passenger.returnJourneyEndLatitude, passenger.returnJourneyEndLongitude,
+			journeyDays.join(","), returnJourneyDays.join(","),
+		);
+		leave();
+	};
+
+	const onRemovePress = (): void => {
+		Alert.alert("Remove passenger?", `${passenger.name.trim() || "This passenger"} will be removed from this bus.`, [
+			{ text: "Cancel", style: "cancel" },
+			{
+				text: "Remove",
+				style: "destructive",
+				onPress: () => {
+					appStore.bus.deletePassenger(passenger.mobileNumber);
+					leave();
+				},
+			},
+		]);
+	};
+
+	const onPlacePress = (place: Place): void => {
+		navigation.navigate("LocationAdd", {
+			id: place.id,
+			latitude: place.latitude,
+			longitude: place.longitude,
+			placeName: place.name,
+			returnroute: "BusPassengerEditScreen",
+			mobileNumber: passenger.mobileNumber,
+			name: passenger.name,
+		});
+	};
+
+	const onWatchersPress = (): void => {
+		navigation.navigate("BusPassengersWatchers", { readOnly: false, passengerMobileNumber: passenger.mobileNumber });
+	};
 
 	return (
-		
-		<ScrollView>
-			
-			
-			<TopNavigation title={props => (
-					
-					<RNText {...props} style={{fontWeight: "500", fontSize: 18, fontFamily: 'opensans-regular',}}>
-					Passenger Edit
-					</RNText>)} accessoryLeft={renderBackAction}  />
+		<View style={styles.screen}>
+			<TopNavigation
+				style={styles.header}
+				alignment="center"
+				title={props => <Text {...props} style={styles.headerTitle}>Edit Passenger</Text>}
+				accessoryLeft={() => <BackButton onPress={navigation.goBack} />} />
 
-			<Card key="passenger-info" style={styles.item}>
-				<Text style={styles.itemHeader}>Name</Text>
-				<View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-					<Text>{appStore.wipPassenger.name}</Text>
-					<MDIcon name="arrow-forward" style={styles.itemContentIcon} onPress={() => refRBSheetNameEdit.current.open()}/>
-				</View>
-			</Card>
-			<Card style={styles.item}>
-				<Text category="h5">Journey</Text>
-				<Divider />
-				<View>
-					<Pressable onPress={() => setRouteStartsLocationPress()}>
-						<View pointerEvents="none">
-							<Input placeholder="Route starts..." value={journeyStartLocation}/>
-						</View>
-					</Pressable>
-					<Pressable onPress={() => setRouteEndLocationPress()}>
-						<View pointerEvents="none">
-							<Input placeholder="Route ends..." value={journeyEndLocation}/>
-						</View>
-					</Pressable>
-					<DayPicker
-						weekdays={journeyWeekdays}
-						setWeekdays={setJourneyWeekdays}
-						activeColor='#142169'
-						textColor='white'
-						inactiveColor='grey'
-						/>
-				</View>
-			</Card>
-			<Card style={styles.item}>
-				<Text category="h5">Return Journey</Text>
-				<Divider />
-				<View>
-					<Pressable onPress={() => setReturnRouteStartsLocationPress()}>
-						<View pointerEvents="none">
-							<Input placeholder="Route starts..." value={returnJourneyStartLocation}/>
-						</View>
-					</Pressable>
-					<Pressable onPress={() => setReturnRouteEndLocationPress()}>
-						<View pointerEvents="none">
-							<Input placeholder="Route ends..." value={returnJourneyEndLocation}/>
-						</View>
-					</Pressable>
-					<DayPicker
-						weekdays={returnJourneyWeekdays}
-						setWeekdays={setReturnJourneyWeekdays}
-						activeColor='#142169'
-						textColor='white'
-						inactiveColor='grey'
-						/>
-				</View>
-			</Card>
-			<Card style={{ margin: 10, borderRadius:10}} onPress={() => navigation.navigate("BusPassengersWatchers",{readOnly: false, passengerMobileNumber: appStore.wipPassenger.mobileNumber})}>
-				<View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-					<Text>Watchers</Text>
-					<MDIcon name="arrow-forward" style={styles.itemContentIcon} onPress={() => navigation.navigate("BusPassengersWatchers",{readOnly: false, passengerMobileNumber: appStore.wipPassenger.mobileNumber})}/>
-				</View>
-			</Card>
-			<View style={{flex: 1,flexDirection: "row", justifyContent: "space-between"}}>
-				<Button style={{ flex: 3 , margin: 5, backgroundColor: "#D69200" , borderRadius:50, margin: 10, borderColor: "#D69200" }} onPress={()=>onPassengerUpdatePress()} >Update</Button>
-				<Button style={{ flex: 3 , margin: 5, backgroundColor: "#B12048", borderRadius:50, margin: 10, borderColor: "#B12048"}} onPress={()=>onPassengerDeletePress()}>Delete</Button>
-			</View>
-			<RBSheet draggable dragOnContent key="nameEdit" ref={refRBSheetNameEdit} height={300}>
-					<View>
-					<Input
-						style={{paddingHorizontal: 10}}
-						placeholder="Name"
-						value={appStore.wipPassenger.name}
-						selectionColor="#197519"
-						cursorColor="#197519"
-						onChangeText={(text) => appStore.wipPassenger.updateName(text)} 
-					/>
-						
-						<View style={{flex: 1,flexDirection: "row", justifyContent: "space-between"}}>
-						<Button style={{ flex: 1, borderRadius:50, margin: 10}} size="giant" onPress={onEditNamePress}>Update</Button>
+			<ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+				<View style={styles.card}>
+					<View style={styles.row}>
+						<PersonAvatar key={passenger.mobileNumber} name={passenger.name} mobileNumber={passenger.mobileNumber} size={56} />
+						<View style={styles.info}>
+							<Text style={styles.number}>{passenger.mobileNumber}</Text>
+							<PassengerStatusBadge status={saved?.status || passenger.status} />
 						</View>
 					</View>
-				</RBSheet>
-		</ScrollView>
-		
-		
+					<Text style={styles.label}>Name</Text>
+					<View style={[styles.field, !!nameError && styles.fieldError]}>
+						<MaterialIcons name="person-outline" size={20} color={PRIMARY} />
+						<TextInput
+							style={styles.input}
+							value={passenger.name}
+							onChangeText={onNameChange}
+							placeholder="Passenger's name"
+							placeholderTextColor="#6B7280"
+							selectionColor={PRIMARY}
+							autoCapitalize="words"
+							autoCorrect={false}
+							returnKeyType="done"
+							accessibilityLabel="Passenger's name" />
+					</View>
+					{nameError ? <Text style={styles.errorText}>{nameError}</Text> : null}
+				</View>
+
+				<JourneyCard
+					title="Journey"
+					icon="east"
+					color="#047857"
+					background="#D1FAE5"
+					pickup={{ id: "passenger-journeystarts", name: passenger.journeyStart, latitude: passenger.journeyStartLatitude, longitude: passenger.journeyStartLongitude }}
+					dropOff={{ id: "passenger-journeyends", name: passenger.journeyEnd, latitude: passenger.journeyEndLatitude, longitude: passenger.journeyEndLongitude }}
+					days={journeyDays}
+					onDaysChange={setJourneyDays}
+					onPlacePress={onPlacePress} />
+
+				<JourneyCard
+					title="Return Journey"
+					icon="west"
+					color="#0E7490"
+					background="#CFFAFE"
+					pickup={{ id: "passenger-returnjourneystarts", name: passenger.returnJourneyStart, latitude: passenger.returnJourneyStartLatitude, longitude: passenger.returnJourneyStartLongitude }}
+					dropOff={{ id: "passenger-returnjourneyends", name: passenger.returnJourneyEnd, latitude: passenger.returnJourneyEndLatitude, longitude: passenger.returnJourneyEndLongitude }}
+					days={returnJourneyDays}
+					onDaysChange={setReturnJourneyDays}
+					onPlacePress={onPlacePress} />
+
+				<TouchableOpacity
+					style={[styles.card, styles.row]}
+					activeOpacity={0.7}
+					onPress={onWatchersPress}
+					accessibilityRole="button"
+					accessibilityLabel={`Watchers, ${watcherCount}`}>
+					<View style={styles.watchersIcon}>
+						<MaterialIcons name="visibility" size={20} color={PRIMARY} />
+					</View>
+					<View style={styles.info}>
+						<Text style={styles.cardTitle}>Watchers</Text>
+						<Text style={styles.watchersText}>
+							{watcherCount === 0 ? "No watchers yet" : watcherCount === 1 ? "1 person" : `${watcherCount} people`}
+						</Text>
+					</View>
+					<MaterialIcons name="chevron-right" size={24} color="#9CA3AF" />
+				</TouchableOpacity>
+
+				<TouchableOpacity style={styles.removeButton} activeOpacity={0.7} onPress={onRemovePress} accessibilityRole="button">
+					<MaterialIcons name="person-remove" size={18} color="#DC2626" />
+					<Text style={styles.removeText}>Remove passenger</Text>
+				</TouchableOpacity>
+			</ScrollView>
+
+			<View style={[styles.footer, { paddingBottom: 12 + insets.bottom }]}>
+				<TouchableOpacity
+					style={[styles.saveButton, !changed && styles.saveButtonDisabled]}
+					activeOpacity={0.85}
+					disabled={!changed}
+					onPress={onSavePress}
+					accessibilityRole="button"
+					accessibilityState={{ disabled: !changed }}>
+					<Text style={[styles.saveText, !changed && styles.saveTextDisabled]}>Save changes</Text>
+				</TouchableOpacity>
+			</View>
+		</View>
 	);
 };
 
 const styles = StyleSheet.create({
-
-	parentContainer: {
-		flex: 1,
+	screen: { flex: 1, backgroundColor: "#F5F7FF" },
+	header: { backgroundColor: "#F5F7FF" },
+	headerTitle: { fontSize: 18, fontWeight: "600", color: "#1E1B4B" },
+	scroll: { flex: 1 },
+	content: { padding: 16, paddingBottom: 24, gap: 14 },
+	card: {
+		backgroundColor: "#FFFFFF",
+		borderRadius: 18,
+		padding: 16,
+		shadowColor: "#312E81",
+		shadowOpacity: 0.08,
+		shadowRadius: 10,
+		shadowOffset: { width: 0, height: 4 },
+		elevation: 3,
+	},
+	row: { flexDirection: "row", alignItems: "center", gap: 14 },
+	info: { flex: 1 },
+	number: { fontSize: 16, fontWeight: "600", color: "#1E1B4B" },
+	label: { fontSize: 12, fontWeight: "600", color: "#6B7280", marginTop: 16, marginBottom: 6 },
+	field: {
 		flexDirection: "row",
-		
+		alignItems: "center",
+		gap: 10,
+		height: 48,
+		borderRadius: 12,
+		borderWidth: 1,
+		borderColor: "#E5E7EB",
+		backgroundColor: "#F9FAFB",
+		paddingHorizontal: 12,
 	},
-	itemHeader: {
-		fontWeight: "500",
-		fontSize: 18
-	},
-	listContent: {
-		paddingHorizontal: 32,
-		paddingVertical: 8,
-	},
-	nextButton: {
-		marginVertical: 8,
-	},
-
-	item: {
-		marginVertical: 8,
-		margin: 10
-	},
-	
-	itemContent: {
-		marginVertical: 8,
-	},
-	itemContentIcon: {
-		fontSize: 26,
-		color: '#666',
-	  },
+	fieldError: { borderColor: "#DC2626" },
+	input: { flex: 1, height: "100%", padding: 0, fontSize: 16, color: "#1E1B4B" },
+	errorText: { fontSize: 13, color: "#DC2626", marginTop: 6 },
+	watchersIcon: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "#EEF2FF" },
+	cardTitle: { fontSize: 16, fontWeight: "700", color: "#1E1B4B" },
+	watchersText: { fontSize: 13, color: "#6B7280", marginTop: 2 },
+	removeButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 48 },
+	removeText: { fontSize: 15, fontWeight: "600", color: "#DC2626" },
+	footer: { paddingHorizontal: 16, paddingTop: 12, backgroundColor: "#FFFFFF", borderTopWidth: 1, borderTopColor: "#EEF0F6" },
+	saveButton: { height: 50, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: PRIMARY },
+	saveButtonDisabled: { backgroundColor: "#E5E7EB" },
+	saveText: { fontSize: 16, fontWeight: "700", color: "#FFFFFF" },
+	saveTextDisabled: { color: "#6B7280" },
 });
 
 export default observer(BusPassengersEdit);

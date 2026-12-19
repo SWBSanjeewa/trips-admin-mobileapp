@@ -7,83 +7,11 @@ import { useStore } from "mobx-store-provider";
 
 import AppStore from "../../../store/AppStore";
 import { BackButton } from "../../../components/back-button.component";
+import { JourneyCard, parseDays, Place } from "../../../components/passenger-journey-card.component";
 import { PassengerStatusBadge } from "../../../components/passenger-status-badge.component";
 import { PersonAvatar } from "../../../components/person-avatar.component";
 
 const PRIMARY = "#4F46E5";
-
-// Running days are stored as "2,3,4,5,6" with 1 = Sunday.
-const WEEKDAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
-const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const parseDays = (value?: string | null): number[] =>
-	(value || "").split(",").map(d => parseInt(d, 10)).filter(d => d >= 1 && d <= 7);
-
-type Place = { id: string; name?: string | null; latitude?: number | null; longitude?: number | null };
-
-type JourneyCardProps = {
-	title: string;
-	icon: keyof typeof MaterialIcons.glyphMap;
-	color: string;
-	background: string;
-	pickup: Place;
-	dropOff: Place;
-	days: number[];
-	onPlacePress: (place: Place) => void;
-};
-
-const PlaceRow = ({ label, place, color, last, onPress }: { label: string; place: Place; color: string; last?: boolean; onPress: (place: Place) => void }): React.ReactElement => {
-	const hasMap = !!place.name && !!place.latitude && !!place.longitude;
-	return (
-		<TouchableOpacity
-			style={styles.placeRow}
-			activeOpacity={0.7}
-			disabled={!hasMap}
-			onPress={() => onPress(place)}
-			accessibilityRole={hasMap ? "button" : "text"}
-			accessibilityLabel={`${label}, ${place.name || "not set yet"}`}
-			accessibilityHint={hasMap ? "Shows this place on the map" : undefined}>
-			<View style={styles.track}>
-				<View style={[styles.trackLine, last ? styles.trackLineEnd : styles.trackLineStart]} />
-				<View style={[styles.trackDot, { borderColor: color }, last && { backgroundColor: color }]} />
-			</View>
-			<View style={styles.placeInfo}>
-				<Text style={styles.placeLabel}>{label}</Text>
-				<Text style={[styles.placeName, !place.name && styles.notSet]} numberOfLines={2}>{place.name || "Not set yet"}</Text>
-			</View>
-			{hasMap ? <MaterialIcons name="map" size={20} color={PRIMARY} /> : null}
-		</TouchableOpacity>
-	);
-};
-
-const JourneyCard = ({ title, icon, color, background, pickup, dropOff, days, onPlacePress }: JourneyCardProps): React.ReactElement => (
-	<View style={styles.card}>
-		<View style={styles.cardHeader}>
-			<View style={[styles.cardIcon, { backgroundColor: background }]}>
-				<MaterialIcons name={icon} size={20} color={color} />
-			</View>
-			<Text style={styles.cardTitle}>{title}</Text>
-		</View>
-
-		<PlaceRow label="Pickup" place={pickup} color={color} onPress={onPlacePress} />
-		<PlaceRow label="Drop-off" place={dropOff} color={color} last onPress={onPlacePress} />
-
-		<View style={styles.divider} />
-		<Text style={styles.placeLabel}>Travel days</Text>
-		<View
-			style={styles.days}
-			accessible
-			accessibilityLabel={`Travels ${WEEKDAY_NAMES.filter((_, i) => days.includes(i + 1)).join(", ") || "no days"}`}>
-			{WEEKDAY_LETTERS.map((letter, i) => {
-				const active = days.includes(i + 1);
-				return (
-					<View key={WEEKDAY_NAMES[i]} style={[styles.day, active && { backgroundColor: background }]}>
-						<Text style={[styles.dayText, active && { color, fontWeight: "700" }]}>{letter}</Text>
-					</View>
-				);
-			})}
-		</View>
-	</View>
-);
 
 const BusPassenger = ({ navigation }): React.ReactElement => {
 	const appStore = useStore(AppStore);
@@ -209,23 +137,8 @@ const styles = StyleSheet.create({
 		justifyContent: "center",
 		backgroundColor: "#D1FAE5",
 	},
-	cardHeader: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 8 },
 	cardIcon: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center" },
 	cardTitle: { fontSize: 16, fontWeight: "700", color: "#1E1B4B" },
-	placeRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56 },
-	track: { width: 36, alignSelf: "stretch", alignItems: "center", justifyContent: "center" },
-	trackLine: { position: "absolute", width: 2, backgroundColor: "#E5E7EB" },
-	trackLineStart: { top: "50%", bottom: 0 },
-	trackLineEnd: { top: 0, bottom: "50%" },
-	trackDot: { width: 14, height: 14, borderRadius: 7, borderWidth: 3, backgroundColor: "#FFFFFF" },
-	placeInfo: { flex: 1, paddingVertical: 8 },
-	placeLabel: { fontSize: 12, fontWeight: "600", color: "#6B7280" },
-	placeName: { fontSize: 15, fontWeight: "600", color: "#1E1B4B", marginTop: 2 },
-	notSet: { fontWeight: "400", color: "#6B7280" },
-	divider: { height: 1, backgroundColor: "#EEF0F6", marginTop: 8, marginBottom: 12 },
-	days: { flexDirection: "row", justifyContent: "space-between", marginTop: 8 },
-	day: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "#F3F4F6" },
-	dayText: { fontSize: 13, fontWeight: "500", color: "#6B7280" },
 	watchers: { flexDirection: "row", alignItems: "center", gap: 12 },
 	watchersText: { fontSize: 13, color: "#6B7280", marginTop: 2 },
 });
