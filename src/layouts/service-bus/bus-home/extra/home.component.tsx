@@ -159,14 +159,24 @@ const HomeComponent = ({ navigation }): React.ReactElement => {
 							</View>
 							<Text style={styles.brandText}>Routes Admin</Text>
 						</View>
-						<TouchableOpacity
-							style={styles.profileButton}
-							onPress={() => navigation.navigate("UserProfile")}
-							accessibilityRole="button"
-							accessibilityLabel="Open profile"
-						>
-							<MaterialIcons name="person" size={20} color="#FFFFFF" />
-						</TouchableOpacity>
+						<View style={styles.heroActions}>
+							<TouchableOpacity
+								style={styles.heroButton}
+								onPress={() => navigation.navigate("Notifications")}
+								accessibilityRole="button"
+								accessibilityLabel="Open notifications"
+							>
+								<MaterialIcons name="notifications" size={20} color="#FFFFFF" />
+							</TouchableOpacity>
+							<TouchableOpacity
+								style={styles.heroButton}
+								onPress={() => navigation.navigate("UserProfile")}
+								accessibilityRole="button"
+								accessibilityLabel="Open profile"
+							>
+								<MaterialIcons name="person" size={20} color="#FFFFFF" />
+							</TouchableOpacity>
+						</View>
 					</View>
 
 					<Text style={styles.greeting}>
@@ -290,7 +300,11 @@ const styles = StyleSheet.create({
 		fontWeight: "800",
 		letterSpacing: 0.3,
 	},
-	profileButton: {
+	heroActions: {
+		flexDirection: "row",
+		gap: 10,
+	},
+	heroButton: {
 		width: 38,
 		height: 38,
 		borderRadius: 12,

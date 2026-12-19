@@ -21,6 +21,7 @@ import { BusPassengerEditScreen } from "../scenes/auth/buspassenger-edit.compone
 import { BusPassengerScreen } from "../scenes/auth/buspassenger.component";
 import { BusHomeScreen } from "../scenes/auth/bus-home.component";
 import { UserProfileScreen } from "../scenes/auth/user-profile.component";
+import { NotificationsScreen } from "../scenes/auth/notifications.component";
 import { BusLiveScreen } from "../scenes/auth/bus-live.component";
 import { BusLiveStoppingsScreen } from "../scenes/auth/bus-live-stoppings.component";
 import { BusScheduleScreen } from "../scenes/auth/bus-schedule.component";
@@ -144,6 +145,7 @@ export const AppNavigator = (): React.ReactElement => {
 				<Stack.Screen name="BusPassengerEditScreen" component={BusPassengerEditScreen} />
 				<Stack.Screen name="BusPassenger" component={BusPassengerScreen} />
 				<Stack.Screen name="UserProfile" component={UserProfileScreen} />
+				<Stack.Screen name="Notifications" component={NotificationsScreen} />
 				<Stack.Screen name="BusLive" component={BusLiveScreen} />
 				<Stack.Screen name="BusJourneyStoppings" component={BusJourneyStoppingsScreen} />
 				<Stack.Screen name="BusReturnJourneyStoppings" component={BusReturnJourneyStoppingsScreen} />
