@@ -9,7 +9,6 @@ import axios from "axios";
 import { format } from "date-fns";
 import { Galeria } from "@nandorojo/galeria";
 import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -306,8 +305,6 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 								<MaterialIcons name="landscape" size={56} color="#A5B4FC" />
 							</View>
 						)}
-						<LinearGradient colors={["transparent", "rgba(17,24,39,0.85)"]} style={styles.heroShade} pointerEvents="none" />
-						<Text style={styles.heroTitle} numberOfLines={3} pointerEvents="none">{tour.title || "Untitled tour"}</Text>
 					</View>
 					{photos.length > 1 ? (
 						<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.thumbs}>
@@ -483,8 +480,6 @@ const styles = StyleSheet.create({
 	hero: { height: 230, borderRadius: 18, overflow: "hidden", backgroundColor: "#E0E7FF" },
 	heroImage: { width: "100%", height: 230 },
 	heroEmpty: { alignItems: "center", justifyContent: "center" },
-	heroShade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 130 },
-	heroTitle: { position: "absolute", left: 16, right: 16, bottom: 14, fontSize: 22, fontWeight: "800", color: "#fff" },
 	thumbs: { gap: 8, paddingTop: 10 },
 	thumb: { width: 84, height: 62, borderRadius: 12, backgroundColor: "#E0E7FF" },
 
