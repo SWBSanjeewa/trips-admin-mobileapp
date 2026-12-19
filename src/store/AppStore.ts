@@ -1,3 +1,4 @@
+import { fullNumber } from "../services/phone-number";
 import { remove, toJS } from "mobx";
 import { types } from "mobx-state-tree";
 import { cast } from "mobx-state-tree"
@@ -617,16 +618,9 @@ const NewBusStore = types
       })
     },
     // Takes over the statuses of the server's passenger list. It may hold "+94771234567" for a number typed as
-    // "077 123 4567"; `full` follows the same rules as fullNumber in the backend's helpers/busPeople.js.
+    // "077 123 4567".
     updatePassengerStatuses(saved){
-      const full = (number) => {
-        const digits = (number || "").replace(/[^+\d]/g, "");
-        if(!digits || digits.startsWith("+")) return digits;
-        if(digits.startsWith("00")) return "+" + digits.slice(2);
-        const code = (self.countryCode || "").replace(/\D/g, "");
-        if(!code) return digits;
-        return digits.startsWith(code) && digits.length >= code.length + 8 ? "+" + digits : "+" + code + digits.replace(/^0/, "");
-      };
+      const full = (number) => fullNumber(number, self.countryCode);
       self.passengers.forEach((passenger) => {
         const match = saved.find(p => full(p.mobileNumber) === full(passenger.mobileNumber));
         // One that isn't saved yet keeps its status.
