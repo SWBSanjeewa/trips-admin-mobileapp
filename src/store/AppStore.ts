@@ -1201,13 +1201,11 @@ const TourSchedules = types.model({
     self.tourSchedules.push(tourSchedule);
   
   },
-  // Replace the listed schedule with the same id (after an edit).
-  updateTourSchedule(schedule){
-    const index = self.tourSchedules.findIndex((s) => s.id === schedule.id);
-    if(index >= 0){
-      // The edit form doesn't carry bookings, so keep the listed count.
-      const bookedSeats = self.tourSchedules[index].bookedSeats;
-      self.tourSchedules[index] = TourSchedule.create({ ...schedule, bookedSeats });
+  // Edit Schedule saves one part at a time.
+  updateTourScheduleFields(id, fields){
+    const schedule = self.tourSchedules.find((s) => s.id === id);
+    if(schedule){
+      Object.assign(schedule, fields);
     }
   },
   setTourScheduleStatus(id, status){

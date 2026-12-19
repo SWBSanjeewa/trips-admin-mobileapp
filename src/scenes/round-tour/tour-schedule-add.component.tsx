@@ -18,7 +18,8 @@ export const TourScheduleAddScreen = ({ navigation }): React.ReactElement => {
 	const isEdit = !!route.params?.id;
 
 	const onBackPress = () => {
-		appStore.tourSchedule.reset();	
+		// Edit Schedule still has to save its last change from it; opening the form fills or clears it anyway.
+		if (!isEdit) appStore.tourSchedule.reset();
 		appStore.bus.setRouteType("tour");
 		// Return to the schedules screen this was opened from, keeping its tour id.
 		if (navigation.canGoBack()) {

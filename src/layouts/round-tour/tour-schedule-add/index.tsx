@@ -5,8 +5,7 @@ import { useFocusEffect, useRoute } from '@react-navigation/native';
 import AppStore from "../../../store/AppStore";
 import { observer, inject} from "mobx-react";
 import { useStore } from "mobx-store-provider";
-import { toJS } from "mobx";
-import { getSnapshot } from "mobx-state-tree";
+import { runInAction, toJS } from "mobx";
 import {
 	MaterialIcons as MDIcon,
 	Entypo as Entypo,
@@ -22,9 +21,12 @@ import {routeTypes, routeBusTypes, vehcileTypes, getVehicleColor, tourTags}  fro
 
 import { VehicleLayoutSuggestions}  from "./extra/vehicle-layout-auto-suggestions";
 import { SeatSlider } from "./extra/seat-slider";
+import { SchedulePart, useScheduleAutosave } from "./extra/use-schedule-autosave";
 import { getSeatLayoutCapacity } from "../../../app/seat-layout-capacity";
 import { format } from "date-fns/format";
 import { addDays } from "date-fns/addDays";
+import { parseISO } from "date-fns/parseISO";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 
 const TourScheduleAdd = ({ navigation }): React.ReactElement => {
@@ -34,12 +36,12 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 	const GOOGLE_GEO_API_KEY="AIzaSyDmFlx79dIq9lzTupQGttpE8m8eQ5ZS5yA"
 
 	const appStore = useStore(AppStore);
+	const insets = useSafeAreaInsets();
 
 	const [loading, setLoading] = useState(true);
 
-	const [startDate, setStartDate] = useState();
 	// The form is prefilled from the store; in edit mode the schedule was loaded into it before navigating here.
-	const [scheduleDate, setScheduleDate] = React.useState<string>(appStore.tourSchedule.startDate || "");
+	const scheduleDate: string = appStore.tourSchedule.startDate || "";
 
 	const route = useRoute<any>();
 	const editingId: string = route.params?.id || "";
@@ -88,6 +90,47 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 	// Edit mode: load the schedule's seat layout so the picker and seat limits are prefilled.
 	const [initialLayout, setInitialLayout] = React.useState<any>(null);
 	const [layoutReady, setLayoutReady] = React.useState<boolean>(!isEdit);
+
+	// Edit mode: every change saves as it is made. The saved layout comes back when a new one is refused.
+	const savedLayout = useRef<any>(null);
+	const chosenLayout = useRef<any>(null);
+	const [layoutPickerResets, setLayoutPickerResets] = React.useState<number>(0);
+	const showSavedLayout = () => {
+		chosenLayout.current = null;
+		setInitialLayout(savedLayout.current);
+		setSeatCapacity(getSeatLayoutCapacity(savedLayout.current));
+		setLayoutPickerResets((n) => n + 1);
+	};
+	const { states: saveStates, save: savePart } = useScheduleAutosave(editingId, {
+		onSaved: (part) => {
+			if (part !== "seats" || !chosenLayout.current) return;
+			savedLayout.current = chosenLayout.current;
+			chosenLayout.current = null;
+		},
+		onReverted: (part) => { if (part === "seats") showSavedLayout(); },
+	});
+	// The layout and its seat limits change together. Clearing the field only starts a new search:
+	// a schedule always keeps a layout, so nothing changes until another one is chosen.
+	const onLayoutChange = (id: string, layout: any): void => {
+		if (!id) return;
+		const capacity = getSeatLayoutCapacity(layout);
+		if (!capacity) {
+			Alert.alert("Could not load this seat layout", "Please check your connection and choose it again.");
+			showSavedLayout();
+			return;
+		}
+		chosenLayout.current = layout;
+		setSeatCapacity(capacity);
+		runInAction(() => {
+			appStore.tourSchedule.setVehicleSeatLayoutId(id);
+			appStore.tourSchedule.setMinimumSeats(Math.min(appStore.tourSchedule.minimumSeats, capacity));
+			appStore.tourSchedule.setMaximumSeats(capacity);
+		});
+	};
+	// Seats already booked can't be taken off sale.
+	const bookedSeats: number = isEdit
+		? appStore.tourSchedules.tourSchedules.find((s: any) => s.id === editingId)?.bookedSeats || 0
+		: 0;
 	useEffect(() => {
 		if (!isEdit) return;
 		const layoutId = appStore.tourSchedule.vehicleSeatLayoutId;
@@ -115,6 +158,7 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 		};
 		const loadLayout = async () => {
 			const layout = await fetchLayout();
+			savedLayout.current = layout || { id: layoutId, title: "Current seat layout" };
 			if (layout) {
 				setInitialLayout(layout);
 				setSeatCapacity(getSeatLayoutCapacity(layout));
@@ -137,7 +181,6 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 
 
 
-	const vehicleSeatLayoutDropdownControllerRef = useRef(null);
 	
 	const [selectedTagsIndex, setSelectedTagsIndex] = useState<IndexPath[]>([]);
 	
@@ -289,7 +332,7 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 	}
 
 	const onCreatePress = async() => {
-		if (!isEdit) appStore.tourSchedule.setTourId(appStore.tour.id);
+		appStore.tourSchedule.setTourId(appStore.tour.id);
 		console.log(JSON.stringify(toJS(appStore.tourSchedule)));	
 
 
@@ -303,14 +346,8 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 		  try {
 			  
 			  if(isValidValues()){
-				if (isEdit) {
-					await client.put(`/tourSchedules/` + editingId + `/edit`, appStore.tourSchedule, config);
-					// Update the loaded list so the details screen shows the changes straight away.
-					appStore.tourSchedules.updateTourSchedule(toJS(getSnapshot(appStore.tourSchedule)));
-				} else {
-					const response: AxiosResponse = await client.post(`/tourSchedules/create`, appStore.tourSchedule , config);
-					console.log(response.status);
-				}
+				const response: AxiosResponse = await client.post(`/tourSchedules/create`, appStore.tourSchedule , config);
+				console.log(response.status);
 				appStore.bus.reset();
 				appStore.tourSchedule.reset();
 				// Back to the schedules screen; it reloads its list when it regains focus.
@@ -323,7 +360,7 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 			  
 		  } catch(err) {
 			console.log(err);
-			Alert.alert(isEdit ? "Could not save changes" : "Could not create schedule", "Please check your connection and try again.");
+			Alert.alert("Could not create schedule", "Please check your connection and try again.");
 		  } finally {
 			setSubmitting(false);
 		  }
@@ -391,7 +428,6 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 				
 				appStore.tourSchedule.setStartDate(format(date, 'yyyy-MM-dd'));
 	
-				setScheduleDate(format(date, 'yyyy-MM-dd'));
 				
 			};
 
@@ -470,10 +506,31 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 		</View>
 	);
 
-	const FieldLabel = ({ children, required }: { children: string; required?: boolean }) => (
-		<RNText style={styles.fieldLabel}>
-			{children}{required && <RNText style={styles.required}> *</RNText>}
-		</RNText>
+	const renderSaveState = (part?: SchedulePart) => {
+		const state = part && saveStates[part];
+		if (state === "saving") return <ActivityIndicator size="small" color={PRIMARY} style={styles.savingIcon} />;
+		if (state === "saved") return (
+			<View style={styles.savedBadge}>
+				<MDIcon name="check" size={12} color="#047857" />
+				<RNText style={styles.savedText}>Saved</RNText>
+			</View>
+		);
+		if (state === "failed") return (
+			<TouchableOpacity style={styles.retryBadge} onPress={() => savePart(part!)} hitSlop={10} accessibilityRole="button">
+				<MDIcon name="refresh" size={12} color="#DC2626" />
+				<RNText style={styles.retryText}>Not saved. Retry</RNText>
+			</TouchableOpacity>
+		);
+		return null;
+	};
+
+	const FieldLabel = ({ children, required, part }: { children: string; required?: boolean; part?: SchedulePart }) => (
+		<View style={styles.labelRow}>
+			<RNText style={styles.fieldLabel}>
+				{children}{required && <RNText style={styles.required}> *</RNText>}
+			</RNText>
+			{renderSaveState(part)}
+		</View>
 	);
 
 	const PickerField = ({ icon, value, placeholder, onPress }: { icon: any; value: string; placeholder: string; onPress: () => void }) => (
@@ -488,24 +545,31 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 
 	return (
 		<View style={styles.screen}>
-		<ScrollView keyboardShouldPersistTaps='handled' contentContainerStyle={styles.scrollContent}>
+		<ScrollView keyboardShouldPersistTaps='handled' contentContainerStyle={[styles.scrollContent, isEdit && { paddingBottom: 32 + insets.bottom }]}>
+
+			{isEdit ? (
+				<View style={styles.autosave}>
+					<MDIcon name="cloud-done" size={14} color="#6B7280" />
+					<RNText style={styles.autosaveText}>Changes save as you make them</RNText>
+				</View>
+			) : null}
 
 			<View style={styles.card}>
 				<SectionHeader icon="event" title="Departure" subtitle="When does this tour start?" />
 
 				<View style={styles.row}>
 					<View style={[styles.field, styles.rowItem]}>
-						<FieldLabel required>Date</FieldLabel>
+						<FieldLabel required part="startDate">Date</FieldLabel>
 						<PickerField icon="calendar-today" value={formatDisplayDate(scheduleDate)} placeholder="Select date" onPress={onAddPress} />
 					</View>
 					<View style={[styles.field, styles.rowItem]}>
-						<FieldLabel required>Time</FieldLabel>
+						<FieldLabel required part="startTime">Time</FieldLabel>
 						<PickerField icon="schedule" value={formatDisplayTime(appStore.tourSchedule.startTime)} placeholder="Select time" onPress={() => setStartTimePickerVisibility(true)} />
 					</View>
 				</View>
 
 				<View style={[styles.field, styles.lastField]}>
-					<FieldLabel>Duration</FieldLabel>
+					<FieldLabel part="noOfDays">Duration</FieldLabel>
 					<View style={styles.durationCard}>
 						<TouchableOpacity
 							style={[styles.stepButton, durationDays <= 1 && styles.stepButtonDisabled]}
@@ -560,9 +624,14 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 				<SectionHeader icon="airline-seat-recline-normal" title="Vehicle & Seats" subtitle="Seat layout and booking limits" />
 
 				<View style={[styles.field, { zIndex: 10 }]}>
-					<FieldLabel required>Seat Layout</FieldLabel>
+					<FieldLabel required part="seats">Seat Layout</FieldLabel>
 					{layoutReady ? (
-						<VehicleLayoutSuggestions vehicleSeatLayoutDropdownControllerRef={vehicleSeatLayoutDropdownControllerRef} onSeatCapacityChange={onSeatCapacityChange} initialLayout={initialLayout}/>
+						<VehicleLayoutSuggestions
+							key={layoutPickerResets}
+							initialLayout={initialLayout}
+							{...(isEdit
+								? { onLayoutChange, selectedLayoutId: appStore.tourSchedule.vehicleSeatLayoutId }
+								: { onSeatCapacityChange })}/>
 					) : (
 						<View style={[styles.textField, { justifyContent: "center" }]}>
 							<ActivityIndicator size="small" color={PRIMARY} />
@@ -590,7 +659,7 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 					<SeatSlider
 						label="Maximum seats to sell"
 						value={maxSeats}
-						minimumValue={1}
+						minimumValue={Math.min(Math.max(bookedSeats, 1), Math.max(seatCapacity, 1))}
 						maximumValue={Math.max(seatCapacity, 1)}
 						onValueChange={onMaximumSeatsChange}
 						disabled={!seatCapacity}
@@ -602,7 +671,7 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 				<SectionHeader icon="sell" title="Pricing & Details" subtitle="What travellers will see" />
 
 				<View style={styles.field}>
-					<FieldLabel>Total price</FieldLabel>
+					<FieldLabel part="price">Total price</FieldLabel>
 					<View style={[styles.textField, priceFocus && styles.textFieldFocus]}>
 						<View style={styles.currencyBadge}>
 							<RNText style={styles.currencyText}>LKR</RNText>
@@ -615,7 +684,7 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 							onChangeText={onPriceChange}
 							value={priceText}
 							onFocus={() => setPriceFocus(true)}
-							onBlur={() => setPriceFocus(false)} />
+							onBlur={() => { setPriceFocus(false); savePart("price"); }} />
 					</View>
 					<RNText style={styles.helperText}>Full price of the tour, shared between the travellers.</RNText>
 
@@ -643,7 +712,7 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 				</View>
 
 				<View style={styles.field}>
-					<FieldLabel>Comfort Class</FieldLabel>
+					<FieldLabel part="comfortClass">Comfort Class</FieldLabel>
 					{routeBusTypes.map(option => {
 						const selected = appStore.tourSchedule.comfortClass === option.name;
 						return (
@@ -676,7 +745,7 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 				</View>
 
 				<View style={styles.field}>
-					<FieldLabel>Tags</FieldLabel>
+					<FieldLabel part="tags">Tags</FieldLabel>
 					<View style={styles.tagWrap}>
 						{tourTags.map(tag => {
 							const selected = scheduleTags.includes(tag.value);
@@ -697,7 +766,7 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 				</View>
 
 				<View style={[styles.field, styles.lastField]}>
-					<FieldLabel>Remarks</FieldLabel>
+					<FieldLabel part="remarks">Remarks</FieldLabel>
 					<View style={[styles.textField, styles.textArea, remarksFocus && styles.textFieldFocus]}>
 						<TextInput
 							style={[styles.textInput, { minHeight: 64, textAlignVertical: "top" }]}
@@ -707,13 +776,14 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 							onChangeText={appStore.tourSchedule.setRemarks}
 							value={appStore.tourSchedule.remarks}
 							onFocus={() => setRemarksFocus(true)}
-							onBlur={() => setRemarksFocus(false)} />
+							onBlur={() => { setRemarksFocus(false); savePart("remarks"); }} />
 					</View>
 				</View>
 			</View>
 
 		</ScrollView>
 
+		{!isEdit ? (
 		<View style={styles.footer}>
 			<TouchableOpacity
 				style={[styles.primaryButton, submitting && { opacity: 0.7 }]}
@@ -725,16 +795,17 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 					<ActivityIndicator color="#FFFFFF" />
 				) : (
 					<>
-						<MDIcon name={isEdit ? "save" : "check-circle"} size={20} color="#FFFFFF" />
-						<RNText style={styles.primaryButtonText}>{isEdit ? "Save Changes" : "Create Schedule"}</RNText>
+						<MDIcon name="check-circle" size={20} color="#FFFFFF" />
+						<RNText style={styles.primaryButtonText}>Create Schedule</RNText>
 					</>
 				)}
 			</TouchableOpacity>
 		</View>
+		) : null}
 
 			<DateTimePickerModal
 				isVisible= {isDatePickerVisible}
-				date={startDate}
+				date={scheduleDate ? parseISO(scheduleDate) : undefined}
 				pickerComponentStyleIOS={{ height: 300 }}
 				mode="date"
 				display="inline"
@@ -816,11 +887,18 @@ const styles = StyleSheet.create({
 		flex: 1,
 		marginHorizontal: 6,
 	},
+	autosave: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginBottom: 14 },
+	autosaveText: { fontSize: 12, color: "#6B7280" },
+	labelRow: { flexDirection: "row", alignItems: "center", minHeight: 20, marginBottom: 4 },
+	savingIcon: { marginLeft: 8, height: 16, transform: [{ scale: 0.8 }] },
+	savedBadge: { flexDirection: "row", alignItems: "center", gap: 3, marginLeft: 8, backgroundColor: "#D1FAE5", borderRadius: 999, paddingHorizontal: 7, paddingVertical: 1 },
+	savedText: { fontSize: 11, fontWeight: "700", color: "#047857" },
+	retryBadge: { flexDirection: "row", alignItems: "center", gap: 3, marginLeft: 8, backgroundColor: "#FEE2E2", borderRadius: 999, paddingHorizontal: 7, paddingVertical: 1 },
+	retryText: { fontSize: 11, fontWeight: "700", color: "#DC2626" },
 	fieldLabel: {
 		fontSize: 12,
 		fontWeight: "600",
 		color: "#374151",
-		marginBottom: 6,
 		letterSpacing: 0.3,
 	},
 	required: {

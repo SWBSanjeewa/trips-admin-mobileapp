@@ -54,6 +54,7 @@ const TourSchedule = types.model({
       self.noOfDays = ""; 
       self.remarks = "";
       self.startDate = "";
+      self.startTime = "";
       self.tags = String[0];
       self.price = 0;
       self.minimumSeats = 0;
