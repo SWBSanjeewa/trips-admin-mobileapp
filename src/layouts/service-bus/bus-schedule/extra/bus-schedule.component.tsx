@@ -318,7 +318,7 @@ const shadow = {
 
 const styles = StyleSheet.create({
 	screen: { flex: 1, backgroundColor: "#F5F7FF" },
-	content: { padding: 16, paddingTop: 8, paddingBottom: 32 },
+	content: { padding: 14, paddingBottom: 32 },
 	center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#F5F7FF" },
 	centerText: { marginTop: 10, fontSize: 14, color: "#6B7280" },
 
