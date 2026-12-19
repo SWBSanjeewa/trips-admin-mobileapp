@@ -2,6 +2,7 @@ import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Linking, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { TopNavigation } from "@ui-kitten/components";
 import { useFocusEffect, useRoute } from "@react-navigation/native";
+import { observer } from "mobx-react";
 import { useStore } from "mobx-store-provider";
 import { runInAction } from "mobx";
 import axios from "axios";
@@ -14,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import AppStore from "../../../store/AppStore";
 import { BackButton } from "../../../components/back-button.component";
+import { MarqueeText } from "../../../components/marquee-text.component";
 import { getTagColor } from "../../../app/routes-common";
 import { formatAmount, getScheduleStatus } from "../../../app/schedule-format";
 
@@ -58,6 +60,15 @@ const groupByDay = (stoppings: any[]): { day: string; stops: any[] }[] => {
 	});
 	return days.sort((a, b) => Number(a.day) - Number(b.day));
 };
+
+// The tour's name, sliding when wider than the header. A component of its own (not an inline
+// function) so the header keeps it between renders and the slide isn't restarted.
+const HeaderTitleText = observer((): React.ReactElement => {
+	const appStore = useStore(AppStore);
+	return <MarqueeText style={styles.headerTitle} containerStyle={styles.headerTitleBox}>{appStore.tour.title || "Tour Details"}</MarqueeText>;
+});
+// TopNavigation only renders a plain function as the title, and observer() returns an object.
+const HeaderTitle = (): React.ReactElement => <HeaderTitleText />;
 
 /** Everything about one tour: photos, upcoming departures, route, itinerary and vehicle. */
 const TourDetails = ({ navigation }): React.ReactElement => {
@@ -147,7 +158,7 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 	const header = (
 		<TopNavigation
 			style={styles.header}
-			title={() => <Text style={styles.headerTitle}>Tour Details</Text>}
+			title={HeaderTitle}
 			accessoryLeft={() => <BackButton onPress={navigation.goBack} />}
 			accessoryRight={() => tour ? (
 				<TouchableOpacity style={styles.editBtn} activeOpacity={0.8} onPress={() => navigation.navigate("TourEdit")} accessibilityRole="button" accessibilityLabel="Edit tour">
@@ -444,6 +455,8 @@ const styles = StyleSheet.create({
 	hidden: { backgroundColor: "transparent" },
 	screen: { flex: 1, backgroundColor: "#F5F7FF" },
 	header: { backgroundColor: "#F5F7FF" },
+	// Centred over the full header width, so it keeps clear of the back and Edit buttons by the same margin.
+	headerTitleBox: { alignSelf: "stretch", marginHorizontal: 96 },
 	headerTitle: { fontWeight: "600", fontSize: 18, color: "#1E1B4B" },
 	editBtn: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#EEF2FF", borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, marginRight: 4 },
 	editText: { fontSize: 13, fontWeight: "700", color: PRIMARY },
