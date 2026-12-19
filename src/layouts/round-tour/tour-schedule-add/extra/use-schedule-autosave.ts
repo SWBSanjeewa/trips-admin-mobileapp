@@ -16,8 +16,10 @@ type PartInfo = {
 	label: string;
 	// The fields of the schedule it saves.
 	read: (schedule: any) => any;
-	// How long to wait for more taps before saving; none for typed text, which saves once typing ends.
-	delay?: number;
+	// How long to wait for more changes before saving.
+	delay: number;
+	// Typed text also saves when its field is left, and stays in the form when it can't be saved.
+	typed?: boolean;
 };
 
 const PARTS: Record<SchedulePart, PartInfo> = {
@@ -29,10 +31,10 @@ const PARTS: Record<SchedulePart, PartInfo> = {
 		read: (s) => ({ vehicleSeatLayoutId: s.vehicleSeatLayoutId, minimumSeats: s.minimumSeats, maximumSeats: s.maximumSeats }),
 		delay: 700,
 	},
-	price: { label: "price", read: (s) => ({ price: s.price }) },
+	price: { label: "price", read: (s) => ({ price: s.price }), delay: 1000, typed: true },
 	comfortClass: { label: "comfort class", read: (s) => ({ comfortClass: s.comfortClass }), delay: 300 },
 	tags: { label: "tags", read: (s) => ({ tags: [...s.tags] }), delay: 700 },
-	remarks: { label: "remarks", read: (s) => ({ remarks: s.remarks.trim() }) },
+	remarks: { label: "remarks", read: (s) => ({ remarks: s.remarks.trim() }), delay: 1000, typed: true },
 };
 const PART_KEYS = Object.keys(PARTS) as SchedulePart[];
 
@@ -119,7 +121,7 @@ export const useScheduleAutosave = (id: string, options: Options = {}) => {
 					console.log(err);
 					// Changed again meanwhile: try with the newer value.
 					if (again.current[part]) continue;
-					const typed = PARTS[part].delay === undefined;
+					const typed = PARTS[part].typed;
 					if (!closedWith.current && !typed) {
 						applySnapshot(form, { ...(getSnapshot(form) as any), ...synced[part] });
 						latestOptions.current.onReverted?.(part);
@@ -136,7 +138,9 @@ export const useScheduleAutosave = (id: string, options: Options = {}) => {
 
 	useEffect(() => {
 		if (!id) return;
-		const stops = PART_KEYS.filter((part) => PARTS[part].delay !== undefined).map((part) => reaction(
+		// A live reload runs this again while the page stays open.
+		closedWith.current = null;
+		const stops = PART_KEYS.map((part) => reaction(
 			() => JSON.stringify(PARTS[part].read(form)),
 			() => {
 				clearTimeout(timers.current[part]);
