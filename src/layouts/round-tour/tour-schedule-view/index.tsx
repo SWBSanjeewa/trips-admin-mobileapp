@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator, Modal, TextInput, KeyboardAvoidingView, Platform } from "react-native";
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator } from "react-native";
 import { useRoute, useNavigation } from "@react-navigation/native";
 import axios from "axios";
 import { observer } from "mobx-react";
@@ -36,10 +36,6 @@ const TourScheduleView = (): React.ReactElement => {
 	const navigation = useNavigation<any>();
 	const [deleting, setDeleting] = useState(false);
 	const [changingStatus, setChangingStatus] = useState(false);
-	const [bookingOpen, setBookingOpen] = useState(false);
-	const [booking, setBooking] = useState(false);
-	const [passengerName, setPassengerName] = useState("");
-	const [passengerMobile, setPassengerMobile] = useState("");
 	const schedule: any = appStore.tourSchedules.tourSchedules.find((s: any) => s.id === route.params?.id);
 
 	const onEditPress = () => {
@@ -103,48 +99,7 @@ const TourScheduleView = (): React.ReactElement => {
 		);
 	};
 
-	const onAddBookingPress = () => {
-		setPassengerName("");
-		setPassengerMobile("");
-		setBookingOpen(true);
-	};
-
-	const submitBooking = async () => {
-		const mobileNumber = passengerMobile.trim();
-		if (!mobileNumber) {
-			Alert.alert("Mobile number needed", "Enter the passenger's mobile number.");
-			return;
-		}
-		setBooking(true);
-		try {
-			const response = await axios.post("https://routes.lk:7007/tourSchedules/" + schedule.id + "/bookings",
-				{ mobileNumber, name: passengerName.trim() },
-				{ headers: { "Accept": "application/json", "token": appStore.user.accessToken } });
-			const previousStatus = schedule.status;
-			const newStatus = response.data?.status;
-			if (newStatus) {
-				appStore.tourSchedules.setTourScheduleStatus(schedule.id, newStatus);
-			}
-			setBookingOpen(false);
-			const count = response.data?.bookingsCount;
-			if (typeof count === "number") {
-				appStore.tourSchedules.setTourScheduleBookedSeats(schedule.id, count);
-			}
-			const movedToPayments = newStatus === "Payments" && getScheduleStatus(previousStatus).key !== "Payments";
-			Alert.alert(
-				"Seat booked",
-				(count ? `${count} ${count === 1 ? "seat is" : "seats are"} now booked.` : "The booking was saved.") +
-				(movedToPayments ? " Minimum seats reached, so the schedule moved to Payments." : "")
-			);
-		} catch (err: any) {
-			console.log(err);
-			// The server explains refusals (fully booked, already booked, not taking bookings).
-			const message = err?.response?.data?.message || "Please check your connection and try again.";
-			Alert.alert("Could not book", message);
-		} finally {
-			setBooking(false);
-		}
-	};
+	const onAddBookingPress = () => navigation.navigate("TourBookingAdd", { id: schedule.id });
 
 	const onDeletePress = () => {
 		Alert.alert(
@@ -499,57 +454,6 @@ const TourScheduleView = (): React.ReactElement => {
 				<Text style={styles.editButtonText}>Edit Schedule</Text>
 			</TouchableOpacity>
 		</View>
-
-		<Modal visible={bookingOpen} transparent animationType="slide" onRequestClose={() => !booking && setBookingOpen(false)}>
-			<KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-				<View style={styles.modalSheet}>
-					<Text style={styles.modalTitle}>Add Booking</Text>
-					<Text style={styles.modalSubtitle}>Books one seat for this passenger.</Text>
-
-					<Text style={styles.inputLabel}>Mobile number</Text>
-					<TextInput
-						style={styles.input}
-						value={passengerMobile}
-						onChangeText={setPassengerMobile}
-						placeholder="07XXXXXXXX"
-						keyboardType="phone-pad"
-						autoFocus
-						editable={!booking}
-					/>
-
-					<Text style={styles.inputLabel}>Name (optional)</Text>
-					<TextInput
-						style={styles.input}
-						value={passengerName}
-						onChangeText={setPassengerName}
-						placeholder="Passenger name"
-						autoCapitalize="words"
-						editable={!booking}
-					/>
-
-					<View style={styles.modalActions}>
-						<TouchableOpacity
-							style={styles.modalCancelButton}
-							onPress={() => setBookingOpen(false)}
-							disabled={booking}
-							accessibilityRole="button">
-							<Text style={styles.modalCancelText}>Cancel</Text>
-						</TouchableOpacity>
-						<TouchableOpacity
-							style={[styles.modalConfirmButton, booking && { opacity: 0.6 }]}
-							onPress={submitBooking}
-							disabled={booking}
-							accessibilityRole="button">
-							{booking ? (
-								<ActivityIndicator size="small" color="#FFFFFF" />
-							) : (
-								<Text style={styles.modalConfirmText}>Book Seat</Text>
-							)}
-						</TouchableOpacity>
-					</View>
-				</View>
-			</KeyboardAvoidingView>
-		</Modal>
 		</View>
 	);
 };
@@ -980,78 +884,6 @@ const styles = StyleSheet.create({
 		fontSize: 15,
 		fontWeight: "800",
 		marginLeft: 8,
-	},
-	modalBackdrop: {
-		flex: 1,
-		justifyContent: "flex-end",
-		backgroundColor: "rgba(17,24,39,0.45)",
-	},
-	modalSheet: {
-		backgroundColor: "#FFFFFF",
-		borderTopLeftRadius: 20,
-		borderTopRightRadius: 20,
-		padding: 20,
-		paddingBottom: 32,
-	},
-	modalTitle: {
-		fontSize: 18,
-		fontWeight: "800",
-		color: "#111827",
-	},
-	modalSubtitle: {
-		fontSize: 13,
-		color: "#6B7280",
-		marginTop: 4,
-		marginBottom: 12,
-	},
-	inputLabel: {
-		fontSize: 12,
-		fontWeight: "700",
-		color: "#6B7280",
-		marginTop: 10,
-		marginBottom: 6,
-	},
-	input: {
-		borderWidth: 1,
-		borderColor: "#E5E7EB",
-		borderRadius: 12,
-		paddingHorizontal: 14,
-		paddingVertical: 12,
-		fontSize: 16,
-		color: "#111827",
-		backgroundColor: "#F9FAFB",
-	},
-	modalActions: {
-		flexDirection: "row",
-		marginTop: 20,
-	},
-	modalCancelButton: {
-		minHeight: 48,
-		paddingHorizontal: 20,
-		borderRadius: 12,
-		borderWidth: 1,
-		borderColor: "#E5E7EB",
-		alignItems: "center",
-		justifyContent: "center",
-		marginRight: 10,
-	},
-	modalCancelText: {
-		fontSize: 15,
-		fontWeight: "700",
-		color: "#374151",
-	},
-	modalConfirmButton: {
-		flex: 1,
-		minHeight: 48,
-		borderRadius: 12,
-		backgroundColor: PRIMARY,
-		alignItems: "center",
-		justifyContent: "center",
-	},
-	modalConfirmText: {
-		fontSize: 16,
-		fontWeight: "700",
-		color: "#FFFFFF",
 	},
 	footer: {
 		flexDirection: "row",

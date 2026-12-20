@@ -21,6 +21,7 @@ export interface SeatContainerProps {
   numberTextStyle?: TextStyle;
   onSeatSelected?: (seat: SeatLayout) => void;
   seatImage?: AvaiableSeat;
+  showSeatNumbers?: boolean;
 }
 
 const SeatContainer = ({
@@ -34,6 +35,7 @@ const SeatContainer = ({
   numberTextStyle,
   onSeatSelected,
   seatImage = undefined,
+  showSeatNumbers = false,
 }: SeatContainerProps) => {
   const renderItem = (seat: SeatLayout, itemIndex: number) => {
     const key = `${seat.id} + ${itemIndex} + ${seat.seatNo} + ${index}`;
@@ -50,6 +52,7 @@ const SeatContainer = ({
         key={key}
         seatData={seat}
         isSleeperLayout={isSleeperLayout}
+        showSeatNumbers={showSeatNumbers}
         onSeatSelect={() => {
           onSeatSelected && onSeatSelected(seat);
         }}

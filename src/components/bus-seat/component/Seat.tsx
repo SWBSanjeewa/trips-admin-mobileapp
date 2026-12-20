@@ -34,6 +34,7 @@ export interface SeatProps {
   onSeatSelect?: () => void;
   seatData: SeatLayout;
   seatImage?: AvaiableSeat;
+  showSeatNumbers?: boolean;
 }
 
 export const seatHeightConst = 45;
@@ -50,6 +51,7 @@ const Seat: React.FC<SeatProps> = ({
   onSeatSelect,
   seatData,
   seatImage = undefined,
+  showSeatNumbers = false,
 }) => {
   const getSourceImage = useMemo(() => {
     if (seatData.type === 'driver' && driverImage !== undefined) {
@@ -90,6 +92,9 @@ const Seat: React.FC<SeatProps> = ({
 
   return (
     <TouchableOpacity
+      accessibilityRole={seatData.seatNo ? 'button' : undefined}
+      accessibilityLabel={seatData.seatNo ? `Seat ${seatData.seatNo}` : undefined}
+      accessibilityState={{ selected: seatData.type === 'booked', disabled: disableButton[seatData.type] }}
       disabled={disableButton[seatData.type]}
       onPress={() => {
         if (!isDisable) {
@@ -123,9 +128,9 @@ const Seat: React.FC<SeatProps> = ({
           }}
           resizeMode="contain"
         >
-          {seatData.type !== 'driver' &&
-            seatData.type === 'booked' &&
-            seatData.isStatusChange && (
+          {((seatData.type === 'booked' && seatData.isStatusChange) ||
+            (showSeatNumbers &&
+              (seatData.type === 'available' || seatData.type === 'blocked'))) && (
               <Text style={[bookinmgSeatNumberStyle, numberTextStyle]}>
                 {seatData.seatNo}
               </Text>

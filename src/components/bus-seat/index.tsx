@@ -34,6 +34,10 @@ export interface SeatsLayoutProps {
   noOfFoldableSeats: number;
   seatImage?: AvaiableSeat;
   selectedSeats?: Array<SelectedSeats>;
+  // Shows the number on every seat, not only on the chosen ones.
+  showSeatNumbers?: boolean;
+  // false: all rows at once, for a map inside a page that scrolls.
+  scrollable?: boolean;
 }
 const SeatsLayout: React.FC<SeatsLayoutProps> = ({
   blockedSeatImage = undefined,
@@ -50,6 +54,8 @@ const SeatsLayout: React.FC<SeatsLayoutProps> = ({
   noOfFoldableSeats = 0,
   seatImage = undefined,
   selectedSeats = [],
+  showSeatNumbers = false,
+  scrollable = true,
 }) => {
   const [bookingSeat, setBookingSeat] = useState<Array<Array<SeatLayout>>>([]);
 
@@ -308,6 +314,7 @@ useLayoutEffect(() => {
         blockedSeatImage={blockedSeatImage}
         doorSeatImage={doorSeatImage}
         numberTextStyle={numberTextStyle}
+        showSeatNumbers={showSeatNumbers}
         disableSeat={userSelectedSeats.current.length === maxSeatToSelect}
         onSeatSelected={(seat) => {
           onSeatSelected(seat);
@@ -315,6 +322,16 @@ useLayoutEffect(() => {
       />
     );
   };
+
+  if (!scrollable) {
+    return (
+      <View style={[mainContainerStyle, { height: undefined }]}>
+        {bookingSeat.map((item, index) => (
+          <React.Fragment key={item[0].id}>{renderSeatlayout(item, index)}</React.Fragment>
+        ))}
+      </View>
+    );
+  }
 
   return (
     <SafeAreaView>
