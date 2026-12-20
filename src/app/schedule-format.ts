@@ -118,3 +118,35 @@ export const canCancelSchedule = (status: string): boolean =>
 // Seats can be booked while Open, collecting Payments, or Confirmed.
 export const canBookSchedule = (status: string): boolean =>
 	["Open", "Payments", "Confirmed"].includes(getScheduleStatus(status).key);
+
+export type ScheduleTimes = { startDate?: string; startTime?: string; bookingStartTime?: string; bookingConfirmStartTime?: string; tourConfirmEndTime?: string };
+type ScheduleTimeKey = "bookingStartTime" | "bookingConfirmStartTime" | "tourConfirmEndTime" | "departure";
+
+/**
+ * Checks: now < booking starts < booking confirmation starts < tour confirmation ends < departure.
+ * The server checks the same (helpers/scheduleTimes.js). Times that aren't set are skipped.
+ * Returns what is wrong, or "". With `changed`, only looks at those; `future` lists those that must be later than now.
+ */
+export const scheduleTimesProblem = (
+	schedule: ScheduleTimes,
+	{ changed, future = [], now = new Date() }: { changed?: ScheduleTimeKey[]; future?: ScheduleTimeKey[]; now?: Date } = {},
+): string => {
+	const { startDate, startTime } = schedule;
+	const all: { key: ScheduleTimeKey; label: string; value?: string }[] = [
+		{ key: "bookingStartTime", label: "Booking start", value: schedule.bookingStartTime },
+		{ key: "bookingConfirmStartTime", label: "Booking confirmation start", value: schedule.bookingConfirmStartTime },
+		{ key: "tourConfirmEndTime", label: "Tour confirmation end", value: schedule.tourConfirmEndTime },
+		{ key: "departure", label: "Departure", value: startDate && startTime ? `${startDate}T${startTime}` : "" },
+	];
+	const steps = all.filter((step) => step.value);
+	const nowText = format(now, "yyyy-MM-dd'T'HH:mm");
+	const past = steps.find((step) => future.includes(step.key) && step.value! <= nowText);
+	if (past) return `${past.label} must be later than now.`;
+	for (let i = 0; i < steps.length; i++) {
+		for (let j = i + 1; j < steps.length; j++) {
+			const relevant = !changed || changed.includes(steps[i].key) || changed.includes(steps[j].key);
+			if (relevant && steps[i].value! >= steps[j].value!) return `${steps[i].label} must be before ${steps[j].label.toLowerCase()}.`;
+		}
+	}
+	return "";
+};

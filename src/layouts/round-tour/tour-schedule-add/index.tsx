@@ -23,6 +23,7 @@ import { VehicleLayoutSuggestions}  from "./extra/vehicle-layout-auto-suggestion
 import { SeatSlider } from "./extra/seat-slider";
 import { ScheduleDeadline, SchedulePart, useScheduleAutosave } from "./extra/use-schedule-autosave";
 import { getSeatLayoutCapacity } from "../../../app/seat-layout-capacity";
+import { scheduleTimesProblem } from "../../../app/schedule-format";
 import { format } from "date-fns/format";
 import { addDays } from "date-fns/addDays";
 import { parseISO } from "date-fns/parseISO";
@@ -314,6 +315,13 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 			return false;
 		}
 
+		// Worked out again: time has passed since the page was drawn.
+		const problem = scheduleTimesProblem(appStore.tourSchedule, { future: ["bookingStartTime", "bookingConfirmStartTime", "tourConfirmEndTime", "departure"] });
+		if(problem){
+			Alert.alert("Check the times", problem);
+			return false;
+		}
+
 		if(appStore.tourSchedule.minimumSeats > appStore.tourSchedule.maximumSeats){
 			Alert.alert("Invalid seats", "Minimum seats cannot be more than maximum seats.");
 			return false;
@@ -365,9 +373,9 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 				}
 			  }
 			  
-		  } catch(err) {
+		  } catch(err: any) {
 			console.log(err);
-			Alert.alert("Could not create schedule", "Please check your connection and try again.");
+			Alert.alert("Could not create schedule", err?.response?.data?.message || "Please check your connection and try again.");
 		  } finally {
 			setSubmitting(false);
 		  }
@@ -484,16 +492,10 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 		{ field: "bookingConfirmStartTime", label: "Booking confirmation starts", helper: "When bookings start being confirmed.", value: appStore.tourSchedule.bookingConfirmStartTime },
 		{ field: "tourConfirmEndTime", label: "Tour confirmation ends", helper: "The last moment to confirm that the tour will run.", value: appStore.tourSchedule.tourConfirmEndTime },
 	];
-	// They should follow each other and end before the tour leaves. Only a hint: nothing is refused.
-	const deadlineWarning = (): string => {
-		const { startDate, startTime } = appStore.tourSchedule;
-		const steps = [
-			...deadlines.map(({ label, value }) => ({ label, value })),
-			{ label: "the departure", value: startDate && startTime ? `${startDate}T${startTime}` : "" },
-		].filter((step) => step.value);
-		const late = steps.findIndex((step, i) => i > 0 && step.value < steps[i - 1].value);
-		return late > 0 ? `"${steps[late - 1].label}" is after ${late === steps.length - 1 && steps[late].label === "the departure" ? "the departure" : `"${steps[late].label}"`}.` : "";
-	};
+	// Edit Schedule may hold times that have passed since; a new schedule can't.
+	const timesProblem: string = scheduleTimesProblem(appStore.tourSchedule, isEdit ? {} : {
+		future: ["bookingStartTime", "bookingConfirmStartTime", "tourConfirmEndTime", "departure"],
+	});
 
 	const updateTagsSelected = async() => {
 		appStore.tourSchedule.setTags([]);
@@ -676,7 +678,7 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 			</View>
 
 			<View style={styles.card}>
-				<SectionHeader icon="event-note" title="Booking & Confirmation" subtitle="Optional times before the tour leaves" />
+				<SectionHeader icon="event-note" title="Booking & Confirmation" subtitle="Optional, in this order, before departure" />
 				{deadlines.map(({ field, label, helper }) => {
 					const { date, time } = deadlineParts(field);
 					return (
@@ -709,10 +711,10 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 						</View>
 					);
 				})}
-				{deadlineWarning() ? (
+				{timesProblem ? (
 					<View style={styles.warning}>
-						<MDIcon name="warning-amber" size={16} color="#B45309" />
-						<RNText style={styles.warningText}>{deadlineWarning()} Please check the times.</RNText>
+						<MDIcon name="error-outline" size={16} color="#DC2626" />
+						<RNText style={styles.warningText}>{timesProblem}</RNText>
 					</View>
 				) : null}
 			</View>
@@ -1015,8 +1017,8 @@ const styles = StyleSheet.create({
 	deadlineTitle: { fontSize: 14, fontWeight: "700", color: "#111827" },
 	clearText: { fontSize: 12, fontWeight: "700", color: PRIMARY },
 	unfinishedText: { color: "#B45309" },
-	warning: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#FEF3C7", borderRadius: 10, padding: 10 },
-	warningText: { flex: 1, fontSize: 12, color: "#B45309", fontWeight: "600" },
+	warning: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#FEE2E2", borderRadius: 10, padding: 10 },
+	warningText: { flex: 1, fontSize: 12, color: "#DC2626", fontWeight: "600" },
 	autosave: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginBottom: 14 },
 	autosaveText: { fontSize: 12, color: "#6B7280" },
 	labelRow: { flexDirection: "row", alignItems: "center", minHeight: 20, marginBottom: 4 },

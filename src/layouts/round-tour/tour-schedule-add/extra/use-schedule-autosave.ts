@@ -7,6 +7,7 @@ import axios from "axios";
 
 import AppStore from "../../../../store/AppStore";
 import { BASE_URL } from "../../../../config";
+import { scheduleTimesProblem } from "../../../../app/schedule-format";
 
 const client = axios.create({ baseURL: BASE_URL, timeout: 30000 });
 
@@ -40,6 +41,14 @@ const PARTS: Record<SchedulePart, PartInfo> = {
 	comfortClass: { label: "comfort class", read: (s) => ({ comfortClass: s.comfortClass }), delay: 300 },
 	tags: { label: "tags", read: (s) => ({ tags: [...s.tags] }), delay: 700 },
 	remarks: { label: "remarks", read: (s) => ({ remarks: s.remarks.trim() }), delay: 1000, typed: true },
+};
+// Why these times can't be saved, or "". A departure may still be corrected after the tour has left.
+const timesProblem = (part: SchedulePart, schedule: any): string => {
+	if (part === "startDate" || part === "startTime") return scheduleTimesProblem(schedule, { changed: ["departure"] });
+	if (part === "bookingStartTime" || part === "bookingConfirmStartTime" || part === "tourConfirmEndTime") {
+		return scheduleTimesProblem(schedule, { changed: [part], future: [part] });
+	}
+	return "";
 };
 const PART_KEYS = Object.keys(PARTS) as SchedulePart[];
 
@@ -114,6 +123,8 @@ export const useScheduleAutosave = (id: string, options: Options = {}) => {
 				}
 				setSaveState(part, "saving");
 				try {
+					const problem = timesProblem(part, closedWith.current || form);
+					if (problem) throw new Error(problem);
 					const data = await put(part, fields);
 					synced[part] = fields;
 					// The details page and the lists show this one.
