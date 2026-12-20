@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AppStore from "../../../store/AppStore";
 import { BackButton } from "../../../components/back-button.component";
 import { MarqueeText } from "../../../components/marquee-text.component";
+import { RouteLine } from "../../../components/route-line.component";
 import { getTagColor } from "../../../app/routes-common";
 import { countBookedSeats, formatAmount, getScheduleStatus } from "../../../app/schedule-format";
 import { BASE_URL } from "../../../config";
@@ -270,21 +271,6 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 		return upcoming.slice(0, MAX_DEPARTURES).map(renderDeparture);
 	};
 
-	const renderPlace = (place: any, index: number) => {
-		const isFirst = index === 0;
-		const isLast = index === places.length - 1;
-		return (
-			<View key={index} style={styles.stopRow}>
-				<View style={styles.rail}>
-					<View style={[styles.railLine, isFirst && styles.hidden]} />
-					<View style={[styles.dot, { backgroundColor: isFirst ? "#16A34A" : isLast ? "#DC2626" : "#A5B4FC" }]} />
-					<View style={[styles.railLine, isLast && styles.hidden]} />
-				</View>
-				<Text style={[styles.stopName, (isFirst || isLast) && styles.stopNameEnd]} numberOfLines={2}>{place.place}</Text>
-			</View>
-		);
-	};
-
 	return (
 		<View style={[styles.screen, { paddingTop: insets.top }]}>
 			{header}
@@ -316,6 +302,8 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 						</ScrollView>
 					) : null}
 				</Galeria>
+
+				{places.length ? <View style={styles.routeLine}><RouteLine places={places} /></View> : null}
 
 				{/* At a glance */}
 				<View style={[styles.card, styles.facts]}>
@@ -352,12 +340,6 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 					</TouchableOpacity>
 				</View>
 				<View style={[styles.card, styles.padded]}>{renderDepartures()}</View>
-
-				{/* Route */}
-				<Text style={[styles.sectionTitle, styles.sectionGap]}>ROUTE</Text>
-				<View style={[styles.card, styles.padded]}>
-					{places.length ? places.map(renderPlace) : <Text style={styles.emptyText}>No places added yet.</Text>}
-				</View>
 
 				{/* Itinerary */}
 				{itinerary.length ? (
@@ -449,7 +431,6 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 
 const styles = StyleSheet.create({
 	flex: { flex: 1 },
-	hidden: { backgroundColor: "transparent" },
 	screen: { flex: 1, backgroundColor: "#F5F7FF" },
 	header: { backgroundColor: "#F5F7FF" },
 	// Centred over the full header width, so it keeps clear of the back and Edit buttons by the same margin.
@@ -483,6 +464,7 @@ const styles = StyleSheet.create({
 	thumbs: { gap: 8, paddingTop: 10 },
 	thumb: { width: 84, height: 62, borderRadius: 12, backgroundColor: "#E0E7FF" },
 
+	routeLine: { marginTop: 14, marginHorizontal: 4 },
 	facts: { flexDirection: "row", marginTop: 14, paddingVertical: 14, paddingHorizontal: 6 },
 	fact: { flex: 1, alignItems: "center" },
 	factValue: { fontSize: 17, fontWeight: "800", color: "#1E1B4B", marginTop: 6 },
@@ -501,13 +483,6 @@ const styles = StyleSheet.create({
 	statusText: { fontSize: 11, fontWeight: "700" },
 	track: { height: 5, borderRadius: 3, backgroundColor: "#E5E7EB", marginTop: 7, overflow: "hidden" },
 	fill: { height: 5, borderRadius: 3 },
-
-	stopRow: { flexDirection: "row", alignItems: "center", minHeight: 38 },
-	rail: { width: 20, alignSelf: "stretch", alignItems: "center" },
-	railLine: { flex: 1, width: 2, backgroundColor: "#E0E7FF" },
-	dot: { width: 12, height: 12, borderRadius: 6 },
-	stopName: { flex: 1, marginLeft: 12, fontSize: 14, color: "#374151" },
-	stopNameEnd: { fontSize: 15, fontWeight: "700", color: "#1E1B4B" },
 
 	dayTitle: { fontSize: 13, fontWeight: "800", color: PRIMARY, marginBottom: 6 },
 	itineraryRow: { flexDirection: "row", gap: 12, paddingVertical: 7 },

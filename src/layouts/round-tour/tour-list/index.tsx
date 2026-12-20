@@ -11,6 +11,7 @@ import { Image } from 'expo-image';
 import { CachedImage } from '@georstat/react-native-image-cache';
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { SafeAreaLayout } from "./../../../components/safe-area-layout.component";
+import { RouteLine } from "../../../components/route-line.component";
 
 import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
 
@@ -411,21 +412,7 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 				{renderItemHeader(info)}
 
 				<TouchableOpacity activeOpacity={0.85} onPress={() => onItemPress(info)} style={styles.tourBody}>
-					{places.length > 0 && (
-						<View style={styles.routeRow}>
-							<MaterialIcons name="route" size={16} color="#4F46E5" style={{ marginTop: 1 }} />
-							<RNText style={styles.routeText}>
-								{places.map((stopping, i) => (
-									<RNText key={"stop_" + i}>
-										{i > 0 && <RNText style={styles.routeArrow}>  →  </RNText>}
-										<RNText style={i === 0 || i === places.length - 1 ? styles.routeEndpoint : undefined}>
-											{stopping.place}
-										</RNText>
-									</RNText>
-								))}
-							</RNText>
-						</View>
-					)}
+					<RouteLine places={places} />
 
 					{(tags.length > 0 || seats) && (
 						<View style={styles.tagRow}>
@@ -989,25 +976,6 @@ const styles = StyleSheet.create({
 		paddingHorizontal: 16,
 		paddingTop: 14,
 		paddingBottom: 14,
-	},
-	routeRow: {
-		flexDirection: "row",
-		alignItems: "flex-start",
-	},
-	routeText: {
-		flex: 1,
-		marginLeft: 8,
-		fontSize: 14,
-		lineHeight: 20,
-		color: "#6B7280",
-	},
-	routeEndpoint: {
-		color: "#1F2937",
-		fontWeight: "700",
-	},
-	routeArrow: {
-		color: "#A5B4FC",
-		fontWeight: "700",
 	},
 	tagRow: {
 		flexDirection: "row",
