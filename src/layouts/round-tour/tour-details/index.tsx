@@ -17,8 +17,8 @@ import { BackButton } from "../../../components/back-button.component";
 import { MarqueeText } from "../../../components/marquee-text.component";
 import { getTagColor } from "../../../app/routes-common";
 import { countBookedSeats, formatAmount, getScheduleStatus } from "../../../app/schedule-format";
+import { BASE_URL } from "../../../config";
 
-const BASE_URL = "https://routes.lk:7007";
 const PRIMARY = "#4F46E5";
 const MAX_DEPARTURES = 3;
 // The server never answers for a tour it can't find, so requests need a limit.

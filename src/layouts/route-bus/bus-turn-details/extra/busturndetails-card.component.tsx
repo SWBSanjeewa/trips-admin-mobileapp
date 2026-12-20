@@ -25,7 +25,7 @@ import AntDesign from '@expo/vector-icons/AntDesign';
 import { SafeAreaLayout } from "../../../../components/safe-area-layout.component";
 
 const client = axios.create({
-	baseURL: 'https://routes.lk:7007'
+	baseURL: BASE_URL
 });
 
 import { toJS } from "mobx";
@@ -47,6 +47,7 @@ import DateTimePickerModal from "react-native-modal-datetime-picker";
 
 
 import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
+import { BASE_URL } from '../../../../config';
 
 
 const BusTurnDetailsCard = React.forwardRef(({navigation},refStandard) => {

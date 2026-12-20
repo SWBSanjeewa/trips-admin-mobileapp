@@ -5,9 +5,9 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { AutocompleteDropdown } from "react-native-autocomplete-dropdown";
 import axios, { AxiosRequestConfig, RawAxiosRequestHeaders } from "axios";
 import { getSeatLayoutCapacity } from "../app/seat-layout-capacity";
+import { BASE_URL } from "../config";
 
 const PRIMARY = "#4F46E5";
-const BASE_URL = "https://routes.lk:7007";
 const client = axios.create({ baseURL: BASE_URL });
 
 // Vehicles saved from the app carry an `id`; older ones only have Mongo's `_id`.

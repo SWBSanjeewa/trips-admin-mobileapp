@@ -14,11 +14,12 @@ import { TimerPickerModal } from "react-native-timer-picker";
 import AppStore from "../../../../store/AppStore";
 import { routeBusTypes, operatorTypes, transportAuthorityTypes } from "../../../../app/routes-common";
 import { getComfortClassStyle } from "../../../../app/schedule-format";
+import { BASE_URL } from "../../../../config";
 
 const PRIMARY = "#4F46E5";
 const GOOGLE_PLACES_KEY = "AIzaSyDmFlx79dIq9lzTupQGttpE8m8eQ5ZS5yA";
 
-const client = axios.create({ baseURL: "https://routes.lk:7007" });
+const client = axios.create({ baseURL: BASE_URL });
 
 const OPERATOR_ICONS: Record<string, keyof typeof MaterialIcons.glyphMap> = {
 	Private: "business",

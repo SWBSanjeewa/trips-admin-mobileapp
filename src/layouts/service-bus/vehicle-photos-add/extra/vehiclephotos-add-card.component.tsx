@@ -18,6 +18,7 @@ import * as ImageManipulator from 'expo-image-manipulator';
 import Spinner from 'react-native-loading-spinner-overlay';
 import Entypo from '@expo/vector-icons/Entypo';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { BASE_URL } from '../../../../config';
 
 
 
@@ -26,7 +27,6 @@ const bus: Bus = Bus.bus1();
 const VehiclePhotosAddCard = ({ navigation , errorMessageHandler, update, vehicleIndex,loadVehicles}): CardElement => {
 
 	const appStore = useStore(AppStore);
-	const BASE_URL = 'https://routes.lk:7007';
 	const client = axios.create({
 		baseURL: BASE_URL,
 		timeout: 500000,

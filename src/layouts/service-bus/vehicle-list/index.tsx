@@ -16,8 +16,8 @@ import { getSeatLayoutCapacity } from "../../../app/seat-layout-capacity";
 import { SeatLayoutSelectDropdown } from "../../../components/seat-layout-select-dropdown.component";
 import { VehicleTypeSelectDropdown } from "../../../components/vehicle-type-select-dropdown.component";
 import VehiclePhotosAddCard from "../vehicle-photos-add/extra/vehiclephotos-add-card.component";
+import { BASE_URL } from "../../../config";
 
-const BASE_URL = "https://routes.lk:7007";
 const PRIMARY = "#4F46E5";
 
 const TYPE_STYLES: Record<string, { color: string; tint: string }> = {

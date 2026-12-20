@@ -26,6 +26,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { GestureHandlerRootView,ScrollView } from 'react-native-gesture-handler';
 import { VehicleLayoutSuggestions}  from "./extra/vehicle-layout-auto-suggestions";
 import VehiclePhotosAddCard from "../vehicle-seat-layout-vehicle-photos-add/extra/vehiclephotos-add-card.component";
+import { BASE_URL } from "../../../config";
 
 
 export default observer(React.forwardRef(({ navigation,addCallback, add },ref) => {
@@ -141,7 +142,7 @@ export default observer(React.forwardRef(({ navigation,addCallback, add },ref) =
 	
 	
 	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
+		baseURL: BASE_URL
 	});
 
 	const isValidValues = (): any => {
@@ -618,7 +619,7 @@ export default observer(React.forwardRef(({ navigation,addCallback, add },ref) =
 		const foldable = Number(item.noOfFoldableSeats) || 0;
 		const doors: number[] = item.doorSeatNumbers || [];
 		const hasFront = String(item.hasFrontRowPassengerSeat).toLowerCase() === "true";
-		const photoUrl = "https://routes.lk:7007/vehicleSeatLayouts/" + item.id + "/photos";
+		const photoUrl = BASE_URL + "/vehicleSeatLayouts/" + item.id + "/photos";
 		const showPhoto = !!item.id && !failedPhotos.includes(item.id);
 		const selected = selectedVehicleSeatLayoutIndex === index;
 		return (

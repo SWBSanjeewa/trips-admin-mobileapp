@@ -29,6 +29,7 @@ import AntDesign from '@expo/vector-icons/AntDesign';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import SeatsLayout from "../../../components/bus-seat"
+import { BASE_URL } from "../../../config";
 
 const VehicleAdd = ({ navigation }): React.ReactElement => {
 
@@ -45,7 +46,7 @@ const VehicleAdd = ({ navigation }): React.ReactElement => {
 	const route = useRoute();
 
 	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
+		baseURL: BASE_URL
 	});
 
 	//const [title, setTitle] = useState('');

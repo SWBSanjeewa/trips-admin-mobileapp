@@ -6,8 +6,9 @@ import { useStore } from "mobx-store-provider";
 import axios from "axios";
 
 import AppStore from "../../../../store/AppStore";
+import { BASE_URL } from "../../../../config";
 
-const client = axios.create({ baseURL: "https://routes.lk:7007", timeout: 30000 });
+const client = axios.create({ baseURL: BASE_URL, timeout: 30000 });
 
 export type SchedulePart = "startDate" | "startTime" | "noOfDays" | "seats" | "price" | "comfortClass" | "tags" | "remarks";
 export type SaveState = "saving" | "saved" | "failed";

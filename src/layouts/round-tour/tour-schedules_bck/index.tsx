@@ -20,6 +20,7 @@ import ImageLoad from "../../service-bus/image-load/index";
 import { Datepicker, RangeDatepicker } from '@ui-kitten/components';
 
 import { format ,add} from 'date-fns'
+import { BASE_URL } from '../../../config';
 
 const TourSchedulesList = ({ navigation }): React.ReactElement => {
 
@@ -189,7 +190,7 @@ const TourSchedulesList = ({ navigation }): React.ReactElement => {
 				<View style={{ margin: 2}}>
 						<Image 
 								contentFit="contain"
-								source={"https://routes.lk:7007/vehicleSeatLayouts/"+info.item.vehicleSeatLayoutId+"/photos"}
+								source={BASE_URL + "/vehicleSeatLayouts/"+info.item.vehicleSeatLayoutId+"/photos"}
 								style={{ width: 200, height: 200, marginRight: 8 }} 
 							  />
 						<View style={{ padding: 5}}>

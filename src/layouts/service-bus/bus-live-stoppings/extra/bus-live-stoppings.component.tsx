@@ -10,12 +10,13 @@ import { format, isToday, parseISO } from "date-fns";
 import AppStore from "../../../../store/AppStore";
 import { runsOnDate } from "../../../../services/running-days";
 import { stopTime, toDate } from "../../journey-stops/stop-time";
+import { BASE_URL } from "../../../../config";
 
 const PRIMARY = "#4F46E5";
 const PASSED = "#16A34A";
 const REFRESH_EVERY_MS = 30000;
 
-const client = axios.create({ baseURL: "https://routes.lk:7007", timeout: 15000 });
+const client = axios.create({ baseURL: BASE_URL, timeout: 15000 });
 
 type PassedStop = { place: string; time: string };
 

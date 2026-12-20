@@ -23,6 +23,7 @@ import { format } from 'date-fns';
 import RBSheet from 'react-native-raw-bottom-sheet';
 
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { BASE_URL } from '../../../config';
 
 
 
@@ -84,7 +85,7 @@ export default observer(React.forwardRef(({ navigation,addCallback, add },ref) =
 
 
 	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
+		baseURL: BASE_URL
 	});
 
 	const onAddClosePress = (): void => {	

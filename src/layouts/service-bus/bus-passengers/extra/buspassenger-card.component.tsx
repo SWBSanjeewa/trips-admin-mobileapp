@@ -13,6 +13,7 @@ import {
 } from '@expo/vector-icons';
 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BASE_URL } from "../../../../config";
 
 
 export const BusPassengerCard = ({ navigation }): CardElement => {
@@ -46,7 +47,7 @@ export const BusPassengerCard = ({ navigation }): CardElement => {
 			<View style={{ flexDirection: "row",  justifyContent: 'space-between', margin: 2}}>
 				<View style={{ flexDirection: "row",  justifyContent: 'flex-start', margin: 2}}>
 					<View style={{ padding: 5}}>
-					<Avatar {...{source:"https://routes.lk:7007/users/"+mobileNumber+"/profile-photo.jpg", maxAge: 1}} key={"profile_photo_"+mobileNumber} style={{ borderWidth: 2, borderColor: "grey"}}  ImageComponent={CachedImage} size="large"/>
+					<Avatar {...{source:BASE_URL + "/users/"+mobileNumber+"/profile-photo.jpg", maxAge: 1}} key={"profile_photo_"+mobileNumber} style={{ borderWidth: 2, borderColor: "grey"}}  ImageComponent={CachedImage} size="large"/>
 					</View>
 					<View style={{ padding: 5}}>
 						<Text>{name}</Text>

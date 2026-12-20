@@ -21,6 +21,7 @@ import RBSheet from 'react-native-raw-bottom-sheet';
 
 import { OtpInput } from "react-native-otp-entry";
 import Entypo from '@expo/vector-icons/Entypo';
+import { BASE_URL } from '../../../config';
 
 export default ({ navigation }): React.ReactElement => {
 	const [name, setName] = React.useState<string>();
@@ -50,7 +51,7 @@ export default ({ navigation }): React.ReactElement => {
 
 
 	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
+		baseURL: BASE_URL
 	});
 
 	const config: AxiosRequestConfig = {

@@ -174,7 +174,7 @@ export const getRouteBusThemePhotoUrl = (operator,typeOfService) => {
 	return vType?.url;
 }
 
-//https://routes.lk:7007/route_buses/combined_super_luxury.png
+// For example: BASE_URL + /route_buses/combined_super_luxury.png
 
 export const getSelectedDaysFromNumbers = (selectedDays) => {
 	return selectedDays.replace("1", "SUN").replace("2", "MON").replace("3", "TUE").replace("4", "THU").replace("5", "FRI").replace("6", "SAT").replace("7", "SUN"); 

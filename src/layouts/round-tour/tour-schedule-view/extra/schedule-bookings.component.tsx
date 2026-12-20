@@ -7,8 +7,9 @@ import axios from "axios";
 
 import AppStore from "../../../../store/AppStore";
 import { bookingSeats, countBookedSeats, groupBookings, PassengerBookings } from "../../../../app/schedule-format";
+import { BASE_URL } from "../../../../config";
 
-const client = axios.create({ baseURL: "https://routes.lk:7007", timeout: 20000 });
+const client = axios.create({ baseURL: BASE_URL, timeout: 20000 });
 
 type Booking = { id: string; name?: string; mobileNumber?: string; seatNumbers?: number[] };
 

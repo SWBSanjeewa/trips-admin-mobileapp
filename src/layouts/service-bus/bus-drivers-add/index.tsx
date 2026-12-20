@@ -11,9 +11,10 @@ import AppStore from "../../../store/AppStore";
 import { SafeAreaLayout } from "../../../components/safe-area-layout.component";
 import { BackButton } from "../../../components/back-button.component";
 import { PersonAvatar } from "../../../components/person-avatar.component";
+import { BASE_URL } from "../../../config";
 
 const PRIMARY = "#4F46E5";
-const client = axios.create({ baseURL: "https://routes.lk:7007", timeout: 30000 });
+const client = axios.create({ baseURL: BASE_URL, timeout: 30000 });
 
 type Person = { name: string; mobileNumber: string };
 

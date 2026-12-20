@@ -17,6 +17,7 @@ import RBSheet from 'react-native-raw-bottom-sheet';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import DateTimePickerModal from "react-native-modal-datetime-picker";
 import { format } from 'date-fns'
+import { BASE_URL } from '../../../config';
 
 
 export default observer(React.forwardRef(({ navigation,addCallback, add },ref) => {
@@ -45,7 +46,7 @@ export default observer(React.forwardRef(({ navigation,addCallback, add },ref) =
 	const refRBSheetEdit = useRef();
 
 	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
+		baseURL: BASE_URL
 	});
 
 	const [startDate, setStartDate] = useState();

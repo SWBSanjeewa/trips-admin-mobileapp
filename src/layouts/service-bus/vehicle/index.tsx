@@ -18,6 +18,7 @@ import { useRoute } from "@react-navigation/native";
 import RBSheet from 'react-native-raw-bottom-sheet';
 import { Galeria } from '@nandorojo/galeria'
 import { Image } from 'expo-image';
+import { BASE_URL } from '../../../config';
 
 
 const TransportService = ({ navigation }): React.ReactElement => {
@@ -26,7 +27,6 @@ const TransportService = ({ navigation }): React.ReactElement => {
 
 	const [photos, setPhotos] = useState<string[]>([]);
 
-	const BASE_URL = 'https://routes.lk:7007';
 
 	const route = useRoute();
 
@@ -52,7 +52,7 @@ const TransportService = ({ navigation }): React.ReactElement => {
 
 
 	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
+		baseURL: BASE_URL
 	});
 
 	const [showModal, setShowModal] = useState(false);

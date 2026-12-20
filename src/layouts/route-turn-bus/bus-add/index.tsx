@@ -21,6 +21,7 @@ import AntDesign from '@expo/vector-icons/AntDesign';
 
 import { LinearGradient } from "expo-linear-gradient";
 import { TimerPickerModal } from "react-native-timer-picker";
+import { BASE_URL } from "../../../config";
 
 
 const BusAdd = ({ navigation }): React.ReactElement => {
@@ -36,7 +37,7 @@ const BusAdd = ({ navigation }): React.ReactElement => {
 	const route = useRoute();
 
 	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
+		baseURL: BASE_URL
 	});
 
 	const [routeNoFocus, setRouteNoFocus] = React.useState<boolean>(false);

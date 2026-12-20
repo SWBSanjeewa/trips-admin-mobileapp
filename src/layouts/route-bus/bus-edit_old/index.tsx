@@ -22,6 +22,7 @@ import { routeTypes, getRouteColor , vehcileTypes, getVehicleColor} from "../../
 import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
 
 import AntDesign from '@expo/vector-icons/AntDesign';
+import { BASE_URL } from '../../../config';
 
 const BusEdit = ({ navigation }): React.ReactElement => {
 
@@ -40,7 +41,7 @@ const BusEdit = ({ navigation }): React.ReactElement => {
 	const refRBSheetNoOfSeatsEdit = useRef();
 
 	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
+		baseURL: BASE_URL
 	});
 
 	const [regNoFocus, setRegNoFocus] = React.useState<boolean>(false);

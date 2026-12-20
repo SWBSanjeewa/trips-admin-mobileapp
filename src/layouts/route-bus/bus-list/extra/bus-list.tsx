@@ -17,7 +17,7 @@ import EvilIcons from '@expo/vector-icons/EvilIcons';
 import { TranportServiceSuggestions}  from "../extra/transportservices-auto-suggestions"
 
 const client = axios.create({
-	baseURL: 'https://routes.lk:7007'
+	baseURL: BASE_URL
 });
 
 import {routeTypes, getRouteColor, vehcileTypes, getVehicleColor}  from "../../../../app/routes-common";
@@ -29,6 +29,7 @@ import Constants from 'expo-constants';
 import { AutocompleteDropdown } from 'react-native-autocomplete-dropdown';
 
 import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
+import { BASE_URL } from '../../../../config';
 
 export default ({ navigation , search, ref}): React.ReactElement => {
 //export default React.forwardRef(({ navigation, search },refFrom) => {

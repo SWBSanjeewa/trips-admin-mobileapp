@@ -13,6 +13,7 @@ import SeatsLayout from "../../../components/bus-seat";
 import type { SeatLayout, SelectedSeats } from "../../../components/bus-seat/types";
 import { getSeatLayoutCapacity } from "../../../app/seat-layout-capacity";
 import { bookingSeats, countBookedSeats, getScheduleStatus } from "../../../app/schedule-format";
+import { BASE_URL } from "../../../config";
 
 const PRIMARY = "#4F46E5";
 const FREE_COLOR = "#818CF8";
@@ -20,7 +21,7 @@ const CHOSEN_COLOR = "#5FBB80";   // the seat map's own colour for a chosen seat
 const BOOKED_COLOR = "#F87171";
 const SEAT_IMAGE = require("../../../components/bus-seat/assets/seat.png");
 
-const client = axios.create({ baseURL: "https://routes.lk:7007", timeout: 20000 });
+const client = axios.create({ baseURL: BASE_URL, timeout: 20000 });
 
 type Bookings = { layout: any; bookings: any[]; maximumSeats: number };
 

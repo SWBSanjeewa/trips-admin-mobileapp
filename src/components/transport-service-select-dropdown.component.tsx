@@ -3,9 +3,10 @@ import { Text, View, StyleSheet } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
 import { AutocompleteDropdown } from "react-native-autocomplete-dropdown";
 import axios, { AxiosRequestConfig, RawAxiosRequestHeaders } from "axios";
+import { BASE_URL } from "../config";
 
 const PRIMARY = "#4F46E5";
-const client = axios.create({ baseURL: "https://routes.lk:7007" });
+const client = axios.create({ baseURL: BASE_URL });
 
 export type SelectedTransportService = {
 	_id: string;

@@ -9,6 +9,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import AppStore from "../../../../store/AppStore";
 import { observer} from "mobx-react";
 import { useStore } from "mobx-store-provider";
+import { BASE_URL } from "../../../../config";
 
 const getGreeting = (): string => {
 	const hour = new Date().getHours();
@@ -31,7 +32,6 @@ const HomeComponent = ({ navigation }): React.ReactElement => {
 
 	const appStore = useStore(AppStore);
 
-	const BASE_URL = 'https://routes.lk:7007';
 	const client = axios.create({
 		baseURL: BASE_URL,
 		timeout: 500000,

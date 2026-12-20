@@ -12,6 +12,7 @@ import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from
 import { useRoute } from "@react-navigation/native";
 
 import RBSheet from 'react-native-raw-bottom-sheet';
+import { BASE_URL } from '../../../config';
 
 const PRIMARY = "#4F46E5";
 
@@ -41,7 +42,7 @@ const TransportService = ({ navigation }): React.ReactElement => {
 	const [ownersErrorMessage, setOwnersErrorMessage] = React.useState<string>("");
 
 	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
+		baseURL: BASE_URL
 	});
 
 	const [showColorModal, setShowColorModal] = useState(false);

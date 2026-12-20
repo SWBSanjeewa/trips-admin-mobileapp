@@ -5,6 +5,7 @@ import { AutocompleteDropdown } from 'react-native-autocomplete-dropdown'
 import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
 import AppStore from "../../../../store/AppStore";
 import { useStore } from "mobx-store-provider";
+import { BASE_URL } from "../../../../config";
 
 export const TranportServiceSuggestions = memo((props: Omit<IAutocompleteDropdownProps, 'ref' | 'dataSet'>) => {
   const [loading, setLoading] = useState(false)
@@ -17,7 +18,7 @@ export const TranportServiceSuggestions = memo((props: Omit<IAutocompleteDropdow
 
 
   const client = axios.create({
-	  baseURL: 'https://routes.lk:7007'
+	  baseURL: BASE_URL
   });
 
   const onTransportServiceSelect = (value): void => {

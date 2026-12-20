@@ -33,6 +33,7 @@ import { PassengerInfoCard } from './passengerinfo-card.component';
 import { BusStoppingInfoCard } from './busstopping-card.component';
 
 import { BusStoppingLiveInfoCard } from './busstopping-live-card.component';
+import { BASE_URL } from '../../../../config';
 
 
 export const BusJourneyCard = ({ navigation }): CardElement => {
@@ -55,7 +56,7 @@ export const BusJourneyCard = ({ navigation }): CardElement => {
 	const [currentLocation, setCurrentLocation] = useState({ latitude: 6.029649,longitude: 80.241846, time: 1735894996859.689});
 
 	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
+		baseURL: BASE_URL
 	});
 	
 

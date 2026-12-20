@@ -26,6 +26,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 import AntDesign from '@expo/vector-icons/AntDesign';
 import { BackButton } from "../../components/back-button.component";
+import { BASE_URL } from "../../config";
 
 
 const TopTab = createMaterialTopTabNavigator();
@@ -33,7 +34,7 @@ const TopTab = createMaterialTopTabNavigator();
 export const BusScreen = ({ navigation }): React.ReactElement => {
 
 	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
+		baseURL: BASE_URL
 	});
 
 	const appStore = useStore(AppStore);

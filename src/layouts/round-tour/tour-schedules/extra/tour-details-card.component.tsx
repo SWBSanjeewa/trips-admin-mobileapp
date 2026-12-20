@@ -25,7 +25,7 @@ import { SafeAreaLayout } from "../../../../components/safe-area-layout.componen
 import { BackButton } from "../../../../components/back-button.component";
 
 const client = axios.create({
-	baseURL: 'https://routes.lk:7007'
+	baseURL: BASE_URL
 });
 
 import { toJS } from "mobx";
@@ -42,6 +42,7 @@ import { getComfortClassStyle, formatAmount, getPerSeatText, getSeatsText, getSc
 import EvilIcons from '@expo/vector-icons/EvilIcons';
 
 import { useFocusEffect } from '@react-navigation/native';
+import { BASE_URL } from '../../../../config';
 
 // forwardRef(function MyInput(props, ref) {
 // const MyInput = forwardRef(function MyInput(props, ref) {
@@ -113,7 +114,6 @@ const MarqueeText = ({ text, maxWidth, style }: { text: string; maxWidth: number
 //	React.forwardRef(({ name }, ref) => {
 export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 
-	const BASE_URL = 'https://routes.lk:7007';
 
 	const [selectedIndex, setSelectedIndex] = useState(0);
 
@@ -334,7 +334,7 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 						<View style={[styles.seatLayoutFrame, !!classStyle && styles.seatLayoutFrameWithClass]}>
 							<Image
 								contentFit="contain"
-								source={"https://routes.lk:7007/vehicleSeatLayouts/"+item.vehicleSeatLayoutId+"/photos"}
+								source={BASE_URL + "/vehicleSeatLayouts/"+item.vehicleSeatLayoutId+"/photos"}
 								style={styles.seatLayoutImage}
 							/>
 						</View>
@@ -407,7 +407,7 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 		<Card key={"driver_"+info.index} style={styles.item}>
 			<View style={{ flexDirection: "row",  justifyContent: 'flex-start', margin: 2}}>
 					<View style={{ padding: 5}}>
-						<Avatar {...{source:"https://routes.lk:7007/users/"+info.item.mobileNumber+"/profile-photo.jpg"}} key={"profile_photo_"+info.item.mobileNumber} style={{ borderWidth: 2, borderColor: "grey"}}  ImageComponent={CachedImage} size="large"/>
+						<Avatar {...{source:BASE_URL + "/users/"+info.item.mobileNumber+"/profile-photo.jpg"}} key={"profile_photo_"+info.item.mobileNumber} style={{ borderWidth: 2, borderColor: "grey"}}  ImageComponent={CachedImage} size="large"/>
 					</View>
 					<View style={{ padding: 5}}>
 						<Text>{info.item.name}</Text>

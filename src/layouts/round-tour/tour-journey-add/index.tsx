@@ -29,6 +29,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Stopping } from "../bus-list/assets/data";
 
 import { Datepicker, RangeDatepicker } from '@ui-kitten/components';
+import { BASE_URL } from '../../../config';
 
 
 const BusAdd = ({ navigation }): React.ReactElement => {
@@ -47,7 +48,7 @@ const BusAdd = ({ navigation }): React.ReactElement => {
 	const route = useRoute();
 
 	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
+		baseURL: BASE_URL
 	});
 
 

@@ -13,6 +13,7 @@ import AppStore from "../../../store/AppStore";
 import { ScheduleBookings } from "./extra/schedule-bookings.component";
 import { routeBusTypes } from "../../../app/routes-common";
 import { getComfortClassStyle, formatAmount, getPerSeatText, getSeatsText, getScheduleStatus, getNextScheduleStatus, canCancelSchedule, canBookSchedule, SCHEDULE_STATUSES, CANCELLED_STATUS } from "../../../app/schedule-format";
+import { BASE_URL } from "../../../config";
 
 const PRIMARY = "#4F46E5";
 
@@ -48,7 +49,7 @@ const TourScheduleView = (): React.ReactElement => {
 	const deleteSchedule = async () => {
 		setDeleting(true);
 		try {
-			await axios.delete("https://routes.lk:7007/tourSchedules/" + schedule.id, {
+			await axios.delete(BASE_URL + "/tourSchedules/" + schedule.id, {
 				headers: { "Accept": "application/json", "token": appStore.user.accessToken },
 			});
 			const id = schedule.id;
@@ -64,7 +65,7 @@ const TourScheduleView = (): React.ReactElement => {
 	const changeStatus = async (nextStatus: string) => {
 		setChangingStatus(true);
 		try {
-			await axios.put("https://routes.lk:7007/tourSchedules/" + schedule.id + "/status", { status: nextStatus }, {
+			await axios.put(BASE_URL + "/tourSchedules/" + schedule.id + "/status", { status: nextStatus }, {
 				headers: { "Accept": "application/json", "token": appStore.user.accessToken },
 			});
 			appStore.tourSchedules.setTourScheduleStatus(schedule.id, nextStatus);
@@ -157,7 +158,7 @@ const TourScheduleView = (): React.ReactElement => {
 			<View style={styles.hero}>
 				<Image
 					contentFit="contain"
-					source={"https://routes.lk:7007/vehicleSeatLayouts/" + schedule.vehicleSeatLayoutId + "/photos"}
+					source={BASE_URL + "/vehicleSeatLayouts/" + schedule.vehicleSeatLayoutId + "/photos"}
 					style={styles.heroImage}
 				/>
 				{!!classStyle && (

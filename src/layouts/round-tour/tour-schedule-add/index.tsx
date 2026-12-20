@@ -27,6 +27,7 @@ import { format } from "date-fns/format";
 import { addDays } from "date-fns/addDays";
 import { parseISO } from "date-fns/parseISO";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BASE_URL } from "../../../config";
 
 
 const TourScheduleAdd = ({ navigation }): React.ReactElement => {
@@ -48,7 +49,7 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 	const isEdit = !!editingId;
 
 	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
+		baseURL: BASE_URL
 	});
 
 	const [remarksFocus, setRemarksFocus] = React.useState<boolean>(false);

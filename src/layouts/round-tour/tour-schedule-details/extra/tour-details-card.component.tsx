@@ -25,7 +25,7 @@ import { Galeria } from '@nandorojo/galeria'
 import { SafeAreaLayout } from "../../../../components/safe-area-layout.component";
 
 const client = axios.create({
-	baseURL: 'https://routes.lk:7007'
+	baseURL: BASE_URL
 });
 
 import { toJS } from "mobx";
@@ -41,6 +41,7 @@ import {routeTypes, getRouteColor, vehcileTypes, getVehicleColor}  from "../../.
 import EvilIcons from '@expo/vector-icons/EvilIcons';
 
 import { useFocusEffect } from '@react-navigation/native';
+import { BASE_URL } from '../../../../config';
 
 // forwardRef(function MyInput(props, ref) {
 // const MyInput = forwardRef(function MyInput(props, ref) {
@@ -165,7 +166,7 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 		<Card key={"driver_"+info.index} style={styles.item}>
 			<View style={{ flexDirection: "row",  justifyContent: 'flex-start', margin: 2}}>
 					<View style={{ padding: 5}}>
-						<Avatar {...{source:"https://routes.lk:7007/users/"+info.item.mobileNumber+"/profile-photo.jpg"}} key={"profile_photo_"+info.item.mobileNumber} style={{ borderWidth: 2, borderColor: "grey"}}  ImageComponent={CachedImage} size="large"/>
+						<Avatar {...{source:BASE_URL + "/users/"+info.item.mobileNumber+"/profile-photo.jpg"}} key={"profile_photo_"+info.item.mobileNumber} style={{ borderWidth: 2, borderColor: "grey"}}  ImageComponent={CachedImage} size="large"/>
 					</View>
 					<View style={{ padding: 5}}>
 						<Text>{info.item.name}</Text>
@@ -179,7 +180,7 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 		<Card key={"driver_"+info.index} style={styles.item}>
 			<View style={{ flexDirection: "row",  justifyContent: 'flex-start', margin: 2}}>
 					<View style={{ padding: 5}}>
-						<Avatar {...{source:"https://routes.lk:7007/users/"+info.item.mobileNumber+"/profile-photo.jpg"}} key={"profile_photo_"+info.item.mobileNumber} style={{ borderWidth: 2, borderColor: "grey"}}  ImageComponent={CachedImage} size="large"/>
+						<Avatar {...{source:BASE_URL + "/users/"+info.item.mobileNumber+"/profile-photo.jpg"}} key={"profile_photo_"+info.item.mobileNumber} style={{ borderWidth: 2, borderColor: "grey"}}  ImageComponent={CachedImage} size="large"/>
 					</View>
 					<View style={{ padding: 5}}>
 						<Text>{info.item.name}</Text>

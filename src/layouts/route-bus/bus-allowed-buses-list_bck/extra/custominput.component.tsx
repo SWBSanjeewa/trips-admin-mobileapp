@@ -25,7 +25,7 @@ import { Image } from 'expo-image';
 import { SafeAreaLayout } from "../../../../components/safe-area-layout.component";
 
 const client = axios.create({
-	baseURL: 'https://routes.lk:7007'
+	baseURL: BASE_URL
 });
 
 import { toJS } from "mobx";
@@ -41,6 +41,7 @@ import {routeTypes, getRouteColor, vehcileTypes, getVehicleColor}  from "../../.
 import EvilIcons from '@expo/vector-icons/EvilIcons';
 
 import { useFocusEffect } from '@react-navigation/native';
+import { BASE_URL } from '../../../../config';
 
 // forwardRef(function MyInput(props, ref) {
 // const MyInput = forwardRef(function MyInput(props, ref) {

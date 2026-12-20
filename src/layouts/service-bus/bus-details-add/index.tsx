@@ -12,6 +12,7 @@ import { toJS } from "mobx";
 import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
 import RBSheet from 'react-native-raw-bottom-sheet';
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { BASE_URL } from "../../../config";
 
 
 
@@ -38,7 +39,7 @@ const BusDetailsAddCard = ({ navigation }): React.ReactElement => {
 	const appStore = useStore(AppStore);
 	
 	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
+		baseURL: BASE_URL
 	});
 
 	const data = [
@@ -189,7 +190,7 @@ const BusDetailsAddCard = ({ navigation }): React.ReactElement => {
 		<Card key={"driver_"+info.index} style={styles.item} onPress={()=>onDriverActionsPress(info)}>
 			<View style={{ flexDirection: "row",  justifyContent: 'flex-start', margin: 2}}>
 					<View style={{ padding: 5}}>
-						<Avatar {...{source:"https://routes.lk:7007/users/"+info.item.mobileNumber+"/profile-photo.jpg"}} key={"profile_photo_"+info.item.mobileNumber} style={{ borderWidth: 2, borderColor: "grey"}}  ImageComponent={CachedImage} size="large"/>
+						<Avatar {...{source:BASE_URL + "/users/"+info.item.mobileNumber+"/profile-photo.jpg"}} key={"profile_photo_"+info.item.mobileNumber} style={{ borderWidth: 2, borderColor: "grey"}}  ImageComponent={CachedImage} size="large"/>
 					</View>
 					<View style={{ padding: 5}}>
 						<Text>{info.item.name}</Text>
@@ -203,7 +204,7 @@ const BusDetailsAddCard = ({ navigation }): React.ReactElement => {
 		<Card key={"driver_"+info.index} style={styles.item} onPress={()=>onOwnerActionsPress(info)}>
 			<View style={{ flexDirection: "row",  justifyContent: 'flex-start', margin: 2}}>
 					<View style={{ padding: 5}}>
-						<Avatar {...{source:"https://routes.lk:7007/users/"+info.item.mobileNumber+"/profile-photo.jpg"}} key={"profile_photo_"+info.item.mobileNumber} style={{ borderWidth: 2, borderColor: "grey"}}  ImageComponent={CachedImage} size="large"/>
+						<Avatar {...{source:BASE_URL + "/users/"+info.item.mobileNumber+"/profile-photo.jpg"}} key={"profile_photo_"+info.item.mobileNumber} style={{ borderWidth: 2, borderColor: "grey"}}  ImageComponent={CachedImage} size="large"/>
 					</View>
 					<View style={{ padding: 5}}>
 						<Text>{info.item.name}</Text>

@@ -17,7 +17,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 
 const client = axios.create({
-	baseURL: 'https://routes.lk:7007'
+	baseURL: BASE_URL
 });
 
 import { toJS } from "mobx";
@@ -32,6 +32,7 @@ import { Image } from 'expo-image';
 import { Accordion } from '@animatereactnative/accordion';
 
 import Entypo from '@expo/vector-icons/Entypo';
+import { BASE_URL } from '../../../../config';
 
 
 
@@ -257,7 +258,7 @@ const BusDetailsCard = React.forwardRef(({navigation},refStandard) => {
      
       <Image 
 	    contentFit="contain"
-        source={"https://routes.lk:7007/route_buses/"+getRouteBusThemePhotoUrl(appStore.routeBus.operator, appStore.routeBus.typeOfService)}
+        source={BASE_URL + "/route_buses/"+getRouteBusThemePhotoUrl(appStore.routeBus.operator, appStore.routeBus.typeOfService)}
         style={{ width: 100, height: 100, marginRight: 8 }} 
       />
 

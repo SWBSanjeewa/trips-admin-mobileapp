@@ -25,7 +25,7 @@ import { TranportServiceSuggestions}  from "./extra/transportservices-auto-sugge
 import { StoppingsSuggestions}  from "./extra/stoppings-auto-suggestions";
 
 const client = axios.create({
-	baseURL: 'https://routes.lk:7007'
+	baseURL: BASE_URL
 });
 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -47,6 +47,7 @@ import { toJS } from "mobx";
 import DateTimePickerModal from "react-native-modal-datetime-picker";
 
 import { format ,add} from 'date-fns'
+import { BASE_URL } from '../../../config';
 
 export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 	
@@ -364,7 +365,7 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 		const serviceInfo = routeBusTypes.find(t => t.name === item.typeOfService);
 		const operatorColor = operatorTypes.find(o => o.name === item.operator)?.themeColor || "#4B5563";
 		const themePhoto = getRouteBusThemePhotoUrl(item.operator, item.typeOfService);
-		const themeUrl = themePhoto ? "https://routes.lk:7007/route_buses/" + themePhoto : "";
+		const themeUrl = themePhoto ? BASE_URL + "/route_buses/" + themePhoto : "";
 		const showPhoto = !!themeUrl && !failedThemePhotos.includes(themeUrl);
 		const hasStats = !!item.distance || !!item.runningTime;
 		return (

@@ -23,7 +23,7 @@ import { TranportServiceSuggestions}  from "./extra/transportservices-auto-sugge
 import { StoppingsSuggestions}  from "./extra/stoppings-auto-suggestions";
 
 const client = axios.create({
-	baseURL: 'https://routes.lk:7007'
+	baseURL: BASE_URL
 });
 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -45,6 +45,7 @@ import { toJS } from "mobx";
 import DateTimePickerModal from "react-native-modal-datetime-picker";
 
 import { format ,add} from 'date-fns'
+import { BASE_URL } from '../../../config';
 
 export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 	
@@ -391,7 +392,7 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
       {/* Your Icon or Image */}
       <Image 
 	    contentFit="contain"
-        source={"https://routes.lk:7007/route_buses/"+getRouteBusThemePhotoUrl(info.item.operator, info.item.typeOfService)}
+        source={BASE_URL + "/route_buses/"+getRouteBusThemePhotoUrl(info.item.operator, info.item.typeOfService)}
         style={{ width: 100, height: 100, marginRight: 8 }} 
       />
 

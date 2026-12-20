@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
+import { BASE_URL } from "../config";
 
 // Same colour for the same person every time.
 const AVATAR_COLORS = ["#4F46E5", "#0E7490", "#047857", "#B45309", "#BE185D", "#6D28D9", "#1D4ED8", "#B91C1C"];
@@ -17,7 +18,7 @@ const initials = (name: string): string =>
 // A user's profile photo, falling back to their initials when there is none.
 export const PersonAvatar = ({ name, mobileNumber, size = 48 }: { name?: string; mobileNumber?: string; size?: number }): React.ReactElement => {
 	const [failed, setFailed] = useState(false);
-	const url = mobileNumber ? "https://routes.lk:7007/users/" + mobileNumber + "/profile-photo.jpg" : "";
+	const url = mobileNumber ? BASE_URL + "/users/" + mobileNumber + "/profile-photo.jpg" : "";
 	return (
 		<View style={[
 			styles.avatar,

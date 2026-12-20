@@ -12,6 +12,7 @@ import StoppingStore from "./Stopping";
 import VehcleSeatLayout from "./VehcleSeatLayout";
 import vehicleSeatLayoutList from "../layouts/service-bus/vehicle-seat-layout-list";
 import tourSchedule from "../layouts/round-tour/tour-schedule";
+import { BASE_URL } from "../config";
 
 
 
@@ -1140,7 +1141,7 @@ const Tours = types.model({
 				photos.forEach((element,index)=> {
 					// Skip empty paths, which would become a link to the server root.
 					if (element && String(element).trim() !== "") {
-						tour.addPhoto("https://routes.lk:7007/" + element)
+						tour.addPhoto(BASE_URL + "/" + element)
 					}
 				});
 		 }

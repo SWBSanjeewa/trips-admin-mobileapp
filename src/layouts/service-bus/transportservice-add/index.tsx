@@ -8,6 +8,7 @@ import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import ColorPicker, { Panel1, Swatches, Preview, HueSlider } from 'reanimated-color-picker';
 
 import axios, { AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
+import { BASE_URL } from '../../../config';
 
 const PRIMARY = "#4F46E5";
 
@@ -29,7 +30,7 @@ const TransportServiceAdd = ({ navigation }): React.ReactElement => {
 	const [submitting, setSubmitting] = useState(false);
 
 	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
+		baseURL: BASE_URL
 	});
 
 	const themeColor = service.themeColor || "#142169";

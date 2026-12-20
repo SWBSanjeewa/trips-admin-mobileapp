@@ -31,6 +31,7 @@ import Spinner from 'react-native-loading-spinner-overlay';
 import * as Keychain from 'react-native-keychain';
 
 import { CacheManager } from '@georstat/react-native-image-cache';
+import { BASE_URL } from '../../../../config';
 
 
 
@@ -38,7 +39,6 @@ const UserProfileComponent = ({ navigation }): React.ReactElement => {
 
 	const appStore = useStore(AppStore);
 
-	const BASE_URL = 'https://routes.lk:7007';
 	const client = axios.create({
 		baseURL: BASE_URL,
 		timeout: 500000,

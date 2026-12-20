@@ -6,6 +6,7 @@ import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from
 import AppStore from "../../../../store/AppStore";
 import { useStore } from "mobx-store-provider";
 import { useRoute } from "@react-navigation/native";
+import { BASE_URL } from "../../../../config";
 
 //const Child = ({ updateParent }) => {
 // memo(({ onUpdate }) => {
@@ -23,7 +24,7 @@ export const TranportServiceSuggestions = ({ updateParent }) => {
 
 
   const client = axios.create({
-	  baseURL: 'https://routes.lk:7007'
+	  baseURL: BASE_URL
   });
 
   const onTransportServiceSelect = (value): void => {

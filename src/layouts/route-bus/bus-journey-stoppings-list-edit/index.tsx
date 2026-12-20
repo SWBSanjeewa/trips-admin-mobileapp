@@ -6,9 +6,10 @@ import { useStore } from "mobx-store-provider";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import axios, { AxiosRequestConfig, RawAxiosRequestHeaders } from "axios";
 import AppStore from "../../../store/AppStore";
+import { BASE_URL } from "../../../config";
 
 const PRIMARY = "#4F46E5";
-const client = axios.create({ baseURL: "https://routes.lk:7007" });
+const client = axios.create({ baseURL: BASE_URL });
 
 // Durations are stored as "1 Hours 20 Mins" (time from the first stop).
 const parseDuration = (value?: string): number => {

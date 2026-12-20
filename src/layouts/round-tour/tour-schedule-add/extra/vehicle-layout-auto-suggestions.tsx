@@ -9,6 +9,7 @@ import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from
 import AppStore from "../../../../store/AppStore";
 import { useStore } from "mobx-store-provider";
 import { getSeatLayoutCapacity } from "../../../../app/seat-layout-capacity";
+import { BASE_URL } from "../../../../config";
 
 type LayoutSuggestionsProps = Omit<IAutocompleteDropdownProps, 'ref' | 'dataSet'> & {
   onSeatCapacityChange?: (capacity: number) => void;
@@ -32,7 +33,7 @@ export const VehicleLayoutSuggestions = memo(({ onSeatCapacityChange, initialLay
   const [loadedPhotoIds, setLoadedPhotoIds] = useState<Record<string, boolean>>({});
 
   const client = axios.create({
-	  baseURL: 'https://routes.lk:7007'
+	  baseURL: BASE_URL
   });
 
   // The title list may only carry id/title; fall back to the title search, which returns the full layout.
@@ -188,7 +189,7 @@ export const VehicleLayoutSuggestions = memo(({ onSeatCapacityChange, initialLay
             <MaterialIcons name="directions-bus" size={26} color="#818CF8" />
           )}
           <Image
-            source={"https://routes.lk:7007/vehicleSeatLayouts/"+item.id+"/photos"}
+            source={BASE_URL + "/vehicleSeatLayouts/"+item.id+"/photos"}
             contentFit="contain"
             contentPosition="center"
             transition={150}

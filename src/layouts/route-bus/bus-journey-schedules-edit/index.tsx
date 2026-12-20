@@ -9,10 +9,11 @@ import DateTimePickerModal from "react-native-modal-datetime-picker";
 import RBSheet from "react-native-raw-bottom-sheet";
 import { format, parse, isValid, differenceInCalendarDays } from "date-fns";
 import AppStore from "../../../store/AppStore";
+import { BASE_URL } from "../../../config";
 
 const PRIMARY = "#4F46E5";
 
-const client = axios.create({ baseURL: "https://routes.lk:7007" });
+const client = axios.create({ baseURL: BASE_URL });
 
 // Schedules are stored as "yyyy-MM-dd".
 const parseDate = (s?: string): Date | null => {

@@ -16,8 +16,9 @@ import { PassengerStatusBadge, STATUS_BADGES } from "../../../components/passeng
 import { PersonAvatar } from "../../../components/person-avatar.component";
 
 import { toJS } from "mobx";
+import { BASE_URL } from "../../../config";
 const PRIMARY = "#4F46E5";
-const client = axios.create({ baseURL: "https://routes.lk:7007", timeout: 15000 });
+const client = axios.create({ baseURL: BASE_URL, timeout: 15000 });
 
 const BusPassengersList = ({ navigation }): React.ReactElement => {
 

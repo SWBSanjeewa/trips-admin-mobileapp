@@ -23,6 +23,7 @@ import BottomSheet, { BottomSheetScrollView, BottomSheetVirtualizedList } from '
 import { SafeAreaView } from "react-native-safe-area-context";
 import { GestureHandlerRootView,ScrollView } from 'react-native-gesture-handler';
 import { VehicleLayoutSuggestions}  from "./extra/vehicle-layout-auto-suggestions";
+import { BASE_URL } from "../../../config";
 
 
 export default observer(React.forwardRef(({ navigation,addCallback, add },ref) => {
@@ -133,7 +134,7 @@ export default observer(React.forwardRef(({ navigation,addCallback, add },ref) =
 	
 	
 	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
+		baseURL: BASE_URL
 	});
 
 	const isValidValues = (): any => {

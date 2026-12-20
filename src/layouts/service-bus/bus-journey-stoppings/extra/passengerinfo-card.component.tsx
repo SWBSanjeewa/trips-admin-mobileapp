@@ -4,6 +4,7 @@ import { View, StyleSheet, Dimensions, ImageBackground } from "react-native";
 import { CachedImage } from '@georstat/react-native-image-cache';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Linking} from 'react-native'
+import { BASE_URL } from '../../../../config';
 
 
 export const PassengerInfoCard = ({ name, mobileNumber,journeyStart, journeyEnd }) => {
@@ -12,7 +13,7 @@ export const PassengerInfoCard = ({ name, mobileNumber,journeyStart, journeyEnd 
 		
 		<View style={{ flexDirection: "row",  justifyContent: 'flex-start', margin: 2}}>
 			<View style={{ padding: 5}}>
-				<Avatar {...{source:"https://routes.lk:7007/users/"+mobileNumber+"/profile-photo.jpg"}} key={"profile_photo_"+mobileNumber} style={{ borderWidth: 2, borderColor: "grey"}}  ImageComponent={CachedImage} size="large"/>
+				<Avatar {...{source:BASE_URL + "/users/"+mobileNumber+"/profile-photo.jpg"}} key={"profile_photo_"+mobileNumber} style={{ borderWidth: 2, borderColor: "grey"}}  ImageComponent={CachedImage} size="large"/>
 			</View>
 			<View style={{ padding: 5}}>
 				<Text style={{ margin: 5}} category="h6">{name}</Text>

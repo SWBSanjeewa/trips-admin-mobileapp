@@ -20,6 +20,7 @@ import RBSheet from 'react-native-raw-bottom-sheet';
 import { Galeria } from '@nandorojo/galeria'
 import { Image } from 'expo-image';
 import { format ,add} from 'date-fns'
+import { BASE_URL } from '../../../../config';
 
 export const TourScheduleCard = React.forwardRef(({navigation},refStandard) => {
 
@@ -49,7 +50,7 @@ export const TourScheduleCard = React.forwardRef(({navigation},refStandard) => {
 
 
 	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
+		baseURL: BASE_URL
 	});
 
 	const [showModal, setShowModal] = useState(false);

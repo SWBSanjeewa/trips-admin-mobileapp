@@ -24,6 +24,7 @@ import {operatorTypes, routeTypes }  from "../../../app/routes-common";
 import DateTimePickerModal from "react-native-modal-datetime-picker";
 
 import { format } from 'date-fns'
+import { BASE_URL } from '../../../config';
 
 
 
@@ -67,7 +68,7 @@ const BusAdd = ({ navigation }): React.ReactElement => {
 	const route = useRoute();
 
 	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
+		baseURL: BASE_URL
 	});
 
 

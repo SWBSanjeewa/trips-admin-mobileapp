@@ -15,9 +15,9 @@ import AppStore from "../../../store/AppStore";
 import { tourTags } from "../../../app/routes-common";
 import { getSeatLayoutCapacity } from "../../../app/seat-layout-capacity";
 import { SeatLayoutSelectDropdown, seatLayoutKey } from "../../../components/seat-layout-select-dropdown.component";
+import { BASE_URL } from "../../../config";
 
 const PRIMARY = "#4F46E5";
-const BASE_URL = "https://routes.lk:7007";
 const GOOGLE_PLACES_KEY = "AIzaSyDmFlx79dIq9lzTupQGttpE8m8eQ5ZS5yA";
 const PHOTO_UPLOAD_TIMEOUT = 120000;
 const DAY_OPTIONS = Array.from({ length: 10 }, (_, i) => String(i + 1));

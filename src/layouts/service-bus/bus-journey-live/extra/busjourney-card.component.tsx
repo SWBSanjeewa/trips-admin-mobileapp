@@ -49,6 +49,7 @@ import * as TaskManager from 'expo-task-manager';
 
 import { useKeepAwake } from 'expo-keep-awake';
 import { rootStore } from "../../../../store";
+import { BASE_URL } from "../../../../config";
 
 
 
@@ -141,7 +142,7 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 	const [currentLocation, setCurrentLocation] = useState({ latitude: 0.0,longitude: 0.0, time: 1735894996859.689});
 
 	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
+		baseURL: BASE_URL
 	});
 	
 
@@ -574,7 +575,7 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 				props.data.map(item => 
 					<View style={{ padding: 0}}  key={"avatar_view_getin"+item.mobileNumber}>
 						<TouchableOpacity onPress={(e) => onAvatarPress(item.mobileNumber)}>
-							<Avatar {...{source:"https://routes.lk:7007/users/"+item.mobileNumber+"/profile-photo.jpg",maxAge: 1}} key={"avatar_view_getin"+item.mobileNumber} style={{ borderWidth: 2, borderColor: "green"}}  ImageComponent={CachedImage} size="medium" />
+							<Avatar {...{source:BASE_URL + "/users/"+item.mobileNumber+"/profile-photo.jpg",maxAge: 1}} key={"avatar_view_getin"+item.mobileNumber} style={{ borderWidth: 2, borderColor: "green"}}  ImageComponent={CachedImage} size="medium" />
 						</TouchableOpacity>
 					</View>
 				)}
@@ -589,7 +590,7 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 			
 				{props.data.map(item => 
 					<View style={{ padding: 0}}  key={"avatar_view_getoff"+item.mobileNumber}>
-						<Avatar {...{source:"https://routes.lk:7007/users/"+item.mobileNumber+"/profile-photo.jpg",maxAge: 1}} key={"avatar_view_getin"+item.mobileNumber} style={{ borderWidth: 2, borderColor: "green"}}  ImageComponent={CachedImage} size="medium"/>
+						<Avatar {...{source:BASE_URL + "/users/"+item.mobileNumber+"/profile-photo.jpg",maxAge: 1}} key={"avatar_view_getin"+item.mobileNumber} style={{ borderWidth: 2, borderColor: "green"}}  ImageComponent={CachedImage} size="medium"/>
 					</View>
 				)}
 			

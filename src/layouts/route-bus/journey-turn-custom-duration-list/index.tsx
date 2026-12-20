@@ -20,6 +20,7 @@ import { addHours, format } from 'date-fns';
 import RBSheet from 'react-native-raw-bottom-sheet';
 
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { BASE_URL } from '../../../config';
 
 const { addMinutes } = require("date-fns");
 
@@ -54,7 +55,7 @@ export default observer(React.forwardRef(({ navigation,addCallback, add },ref) =
 
 
 	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
+		baseURL: BASE_URL
 	});
 
 	

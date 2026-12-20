@@ -11,6 +11,7 @@ import { differenceInMinutes, format, parse } from "date-fns";
 
 import AppStore from "../../../../store/AppStore";
 import { stopTime, toDate } from "../../journey-stops/stop-time";
+import { BASE_URL } from "../../../../config";
 
 const PRIMARY = "#4F46E5";
 // How often the page checks for a new position; the choice is saved on the phone.
@@ -22,7 +23,7 @@ const LIVE_WITHIN_MINUTES = 2;
 // Centre of Sri Lanka, for a journey with no stops and no position yet.
 const FALLBACK = { latitude: 7.8731, longitude: 80.7718 };
 
-const client = axios.create({ baseURL: "https://routes.lk:7007", timeout: 15000 });
+const client = axios.create({ baseURL: BASE_URL, timeout: 15000 });
 
 type Position = { latitude: number; longitude: number; time: string };
 

@@ -22,7 +22,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { TranportServiceSuggestions}  from "./extra/transportservices-auto-suggestions"
 
 const client = axios.create({
-	baseURL: 'https://routes.lk:7007'
+	baseURL: BASE_URL
 });
 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -41,6 +41,7 @@ import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 
 import { toJS } from "mobx";
 import Galeria from "@nandorojo/galeria/build/GaleriaView";
+import { BASE_URL } from "../../../config";
 
 
 //export default ({ navigation , search}): React.ReactElement => {
@@ -105,7 +106,6 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 
 	const [reload, setReload] = React.useState(false);
 
-	const BASE_URL = 'https://routes.lk:7007';
 	
 	const isTourOwner = (): boolean => {
 		

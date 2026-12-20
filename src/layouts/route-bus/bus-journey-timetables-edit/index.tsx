@@ -10,10 +10,11 @@ import RBSheet from "react-native-raw-bottom-sheet";
 import { format, parse, isValid } from "date-fns";
 import AppStore from "../../../store/AppStore";
 import { routeBusTimetableTypes } from "../../../app/routes-common";
+import { BASE_URL } from "../../../config";
 
 const PRIMARY = "#4F46E5";
 
-const client = axios.create({ baseURL: "https://routes.lk:7007" });
+const client = axios.create({ baseURL: BASE_URL });
 
 // Running days are stored as "2,3,4,5,6" with 1 = Sunday.
 const WEEKDAYS = [

@@ -19,6 +19,7 @@ import AntDesign from '@expo/vector-icons/AntDesign';
 import { PlusOutlineIcon } from "../../../components/icons";
 import DateTimePickerModal from "react-native-modal-datetime-picker";
 import { format } from 'date-fns';
+import { BASE_URL } from '../../../config';
 
 
 
@@ -57,7 +58,7 @@ export default observer(React.forwardRef(({ navigation,addCallback, add },ref) =
 
 
 	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
+		baseURL: BASE_URL
 	});
 
 	const onAddClosePress = (): void => {	

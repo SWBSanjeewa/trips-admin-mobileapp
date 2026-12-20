@@ -42,6 +42,7 @@ import { PassengerInfoCard } from './passengerinfo-card.component';
 import { BusStoppingInfoCard } from './busstopping-card.component';
 
 import { BusStoppingLiveInfoCard } from './busstopping-live-card.component';
+import { BASE_URL } from '../../../config';
 
 
 export const BusJourneyCard = ({ navigation }): CardElement => {
@@ -70,7 +71,7 @@ export const BusJourneyCard = ({ navigation }): CardElement => {
 	const [currentLocation, setCurrentLocation] = useState({ latitude: 0.0,longitude: 0.0, time: 1735894996859.689});
 
 	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
+		baseURL: BASE_URL
 	});
 	
 
@@ -555,7 +556,7 @@ export const BusJourneyCard = ({ navigation }): CardElement => {
 				props.data.map(item => 
 					<View style={{ padding: 0}}  key={"avatar_view_getin"+item.mobileNumber}>
 						<TouchableOpacity onPress={(e) => onAvatarPress(item.mobileNumber)}>
-							<Avatar {...{source:"https://routes.lk:7007/users/"+item.mobileNumber+"/profile-photo.jpg"}} key={"avatar_view_getin"+item.mobileNumber} style={{ borderWidth: 2, borderColor: "green"}}  ImageComponent={CachedImage} size="medium" />
+							<Avatar {...{source:BASE_URL + "/users/"+item.mobileNumber+"/profile-photo.jpg"}} key={"avatar_view_getin"+item.mobileNumber} style={{ borderWidth: 2, borderColor: "green"}}  ImageComponent={CachedImage} size="medium" />
 						</TouchableOpacity>
 						<RBSheet ref={ref => (refRBSheet.current["avatar_view_getin"+item.mobileNumber] = ref)}>
 							<View style={styles.bottomSheetContainer}>
@@ -575,7 +576,7 @@ export const BusJourneyCard = ({ navigation }): CardElement => {
 			
 				{props.data.map(item => 
 					<View style={{ padding: 0}}  key={"avatar_view_getoff"+item.mobileNumber}>
-						<Avatar {...{source:"https://routes.lk:7007/users/"+item.mobileNumber+"/profile-photo.jpg"}} key={"avatar_view_getin"+item.mobileNumber} style={{ borderWidth: 2, borderColor: "green"}}  ImageComponent={CachedImage} size="medium"/>
+						<Avatar {...{source:BASE_URL + "/users/"+item.mobileNumber+"/profile-photo.jpg"}} key={"avatar_view_getin"+item.mobileNumber} style={{ borderWidth: 2, borderColor: "green"}}  ImageComponent={CachedImage} size="medium"/>
 					</View>
 				)}
 			

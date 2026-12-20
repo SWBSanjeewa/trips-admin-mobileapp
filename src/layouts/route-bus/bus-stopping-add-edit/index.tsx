@@ -8,9 +8,10 @@ import { TimerPickerModal } from "react-native-timer-picker";
 import { LinearGradient } from "expo-linear-gradient";
 import axios, { AxiosRequestConfig, RawAxiosRequestHeaders } from "axios";
 import AppStore from "../../../store/AppStore";
+import { BASE_URL } from "../../../config";
 
 const PRIMARY = "#4F46E5";
-const client = axios.create({ baseURL: "https://routes.lk:7007" });
+const client = axios.create({ baseURL: BASE_URL });
 
 // Stop times are offsets from the first stop: "1h 20mins", "20mins" or "1 Hours 20 Mins".
 const parseDuration = (value?: string): number => {

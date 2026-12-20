@@ -8,10 +8,11 @@ import axios from "axios";
 import { format, isToday, isYesterday } from "date-fns";
 
 import AppStore from "../../../../store/AppStore";
+import { BASE_URL } from "../../../../config";
 
 const PRIMARY = "#4F46E5";
 
-const client = axios.create({ baseURL: "https://routes.lk:7007", timeout: 15000 });
+const client = axios.create({ baseURL: BASE_URL, timeout: 15000 });
 
 type Answer = "ACCEPTED" | "REJECTED" | "UNSUBSCRIBE";
 type UserNotification = {

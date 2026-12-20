@@ -12,6 +12,7 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import AppStore from "../../../store/AppStore";
 import { routeBusTypes, operatorTypes, transportAuthorityTypes } from "../../../app/routes-common";
 import { getComfortClassStyle } from "../../../app/schedule-format";
+import { BASE_URL } from "../../../config";
 
 const PRIMARY = "#4F46E5";
 const GOOGLE_PLACES_KEY = "AIzaSyDmFlx79dIq9lzTupQGttpE8m8eQ5ZS5yA";
@@ -39,7 +40,7 @@ const RouteBusAdd = ({ navigation }): React.ReactElement => {
 	const [runningTimePickerVisible, setRunningTimePickerVisible] = useState(false);
 	const [initialRunningTime, setInitialRunningTime] = useState({ hours: 0, minutes: 0 });
 
-	const client = axios.create({ baseURL: "https://routes.lk:7007" });
+	const client = axios.create({ baseURL: BASE_URL });
 
 	// reset() clears these to "", so start from the first option of each list.
 	useEffect(() => {

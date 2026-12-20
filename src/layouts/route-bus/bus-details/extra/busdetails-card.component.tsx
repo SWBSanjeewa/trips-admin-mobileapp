@@ -20,7 +20,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 
 const client = axios.create({
-	baseURL: 'https://routes.lk:7007'
+	baseURL: BASE_URL
 });
 
 import { toJS } from "mobx";
@@ -35,6 +35,7 @@ import { Image } from 'expo-image';
 import { Accordion } from '@animatereactnative/accordion';
 
 import Entypo from '@expo/vector-icons/Entypo';
+import { BASE_URL } from '../../../../config';
 
 
 
@@ -273,7 +274,7 @@ const BusDetailsCard = React.forwardRef(({navigation},refStandard) => {
 	const operatorColor = operatorTypes.find(o => o.name === bus.operator)?.themeColor || "#4B5563";
 	const authorityInfo = transportAuthorityTypes.find(a => a.name === bus.transportAuthority);
 	const themePhoto = getRouteBusThemePhotoUrl(bus.operator, bus.typeOfService);
-	const themeUrl = themePhoto ? "https://routes.lk:7007/route_buses/" + themePhoto : "";
+	const themeUrl = themePhoto ? BASE_URL + "/route_buses/" + themePhoto : "";
 	const rotationBusCount = (bus.rotationBuses || []).length;
 
 	// Departures across every schedule and timetable of a journey.

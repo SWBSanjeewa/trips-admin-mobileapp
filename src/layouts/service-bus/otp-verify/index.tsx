@@ -16,13 +16,14 @@ import { useRoute } from "@react-navigation/native"
 
 import { KeyboardAvoidingView } from "./extra/3rd-party";
 import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
+import { BASE_URL } from '../../../config';
 
 export default ({ navigation }): React.ReactElement => {
 
 	const route = useRoute();
 
 	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
+		baseURL: BASE_URL
 	});
 
 	const [verifyCode1, setVerifyCode1] = React.useState<string>();

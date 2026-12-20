@@ -36,6 +36,7 @@ import { OtpInput } from "react-native-otp-entry";
 //import Spinner from 'react-native-loading-spinner-overlay';	
 import { showMessage } from "react-native-flash-message";
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { BASE_URL } from '../../../../config';
 
 
 const SignInComponent = ({ navigation }): React.ReactElement => {
@@ -87,7 +88,7 @@ const SignInComponent = ({ navigation }): React.ReactElement => {
 
 	
 	const client = axios.create({
-		baseURL: 'https://routes.lk:7007'
+		baseURL: BASE_URL
 	});
 
 	const config: AxiosRequestConfig = {

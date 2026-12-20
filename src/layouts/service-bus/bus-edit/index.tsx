@@ -14,10 +14,11 @@ import axios, { AxiosRequestConfig, RawAxiosRequestHeaders } from "axios";
 import AppStore from "../../../store/AppStore";
 import { PassengersChange, registerPassengersSaver } from "../../../services/bus-passengers-saver";
 import { VehicleSelectDropdown, SelectedVehicle, useBusVehicle } from "../../../components/vehicle-select-dropdown.component";
+import { BASE_URL } from "../../../config";
 
 const PRIMARY = "#4F46E5";
 const GOOGLE_PLACES_KEY = "AIzaSyDmFlx79dIq9lzTupQGttpE8m8eQ5ZS5yA";
-const client = axios.create({ baseURL: "https://routes.lk:7007", timeout: 30000 });
+const client = axios.create({ baseURL: BASE_URL, timeout: 30000 });
 
 // Parts of the bus edited on their own pages, which only change the store. This page saves them.
 const SECTIONS = ["journey", "returnJourney", "drivers", "passengers"] as const;

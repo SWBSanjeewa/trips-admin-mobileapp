@@ -1,6 +1,6 @@
 import axios from "axios";
+import { BASE_URL } from "../config";
 
-const BASE_URL = "https://routes.lk:7007";
 const client = axios.create({ baseURL: BASE_URL, timeout: 20000 });
 
 export type TransactionStatus = "STARTED" | "PENDING" | "PAID" | "FAILED" | "CANCELLED" | "CHARGEDBACK";
