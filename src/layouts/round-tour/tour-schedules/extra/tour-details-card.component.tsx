@@ -37,7 +37,7 @@ import {
 import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 
 import {routeTypes, getRouteColor, vehcileTypes, getVehicleColor}  from "../../../../app/routes-common";
-import { getComfortClassStyle, formatAmount, getPerSeatText, getSeatsText, getScheduleStatus } from "../../../../app/schedule-format";
+import { getComfortClassStyle, formatAmount, getPerSeatText, getSeatsText, getScheduleStatus, schedulesFor } from "../../../../app/schedule-format";
 
 import EvilIcons from '@expo/vector-icons/EvilIcons';
 
@@ -501,46 +501,42 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 		}, [])
 	);
 
+	// Tab 0 is Upcoming, tab 1 is Done; the schedule's dates decide which one it is in.
 	const renderTabContent = () => {
-   
-	if(selectedIndex === 0) {
+		const done = selectedIndex === 1;
 		return (
-		<Layout style={{ flex: 1, padding: 2 , margin: 2}}>
-			<TouchableOpacity
-				style={styles.addScheduleButton}
-				onPress={onScheduleAddPress}
-				activeOpacity={0.85}
-				accessibilityRole="button"
-				accessibilityLabel="Add Schedule"
-			>
-				<View style={styles.addScheduleIconWrap}>
-					<MaterialIcons name="add" size={18} color="#4F46E5" />
-				</View>
-				<RNText style={styles.addScheduleText}>Add Schedule</RNText>
-			</TouchableOpacity>
-			<List
-							contentContainerStyle={styles.listContent}
-							data={appStore.tourSchedules.tourSchedules}
-							extraData={scheduleVersion}
-							renderItem={renderItem}
-						/>
-			
-		</Layout>
+			<Layout style={{ flex: 1, padding: 2 , margin: 2}}>
+				{!done && (
+					<TouchableOpacity
+						style={styles.addScheduleButton}
+						onPress={onScheduleAddPress}
+						activeOpacity={0.85}
+						accessibilityRole="button"
+						accessibilityLabel="Add Schedule"
+					>
+						<View style={styles.addScheduleIconWrap}>
+							<MaterialIcons name="add" size={18} color="#4F46E5" />
+						</View>
+						<RNText style={styles.addScheduleText}>Add Schedule</RNText>
+					</TouchableOpacity>
+				)}
+				<List
+					key={done ? "done" : "upcoming"}
+					style={styles.scheduleList}
+					contentContainerStyle={styles.listContent}
+					data={schedulesFor(appStore.tourSchedules.tourSchedules.slice() as any[], done)}
+					extraData={scheduleVersion}
+					renderItem={renderItem}
+					ListEmptyComponent={
+						<View style={styles.emptyList}>
+							<MaterialIcons name={done ? "task-alt" : "event-busy"} size={32} color="#9CA3AF" />
+							<RNText style={styles.emptyListText}>{done ? "No finished schedules yet" : "No upcoming schedules"}</RNText>
+						</View>
+					}
+				/>
+			</Layout>
 		);
-	}else{
-		return (
-		<Layout style={{ flex: 1, padding: 20, alignItems: 'flex-start' }}>
-			<Button size='small' status='primary'>
-			Start {selectedIndex}
-			</Button>
-		</Layout>
-		);
-
-	}
-  };
-
-	
-	
+	};
 
 	if (loading) {
 		return <ActivityIndicator />;
@@ -653,6 +649,18 @@ const styles = StyleSheet.create({
 		flex: 1,
 		alignItems: 'center',
 		justifyContent: 'center'
+	},
+	scheduleList: {
+		backgroundColor: "transparent",
+	},
+	emptyList: {
+		alignItems: "center",
+		paddingVertical: 36,
+	},
+	emptyListText: {
+		marginTop: 8,
+		fontSize: 14,
+		color: "#6B7280",
 	},
 	listContent: {
 		paddingHorizontal: 0,

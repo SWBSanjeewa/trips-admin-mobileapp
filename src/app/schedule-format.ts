@@ -1,4 +1,5 @@
 // Shared display helpers for tour schedules (list card and details screen).
+import { addDays, format } from "date-fns";
 
 export type ComfortClassStyle = { fg: string; bg: string; border: string; icon: any };
 
@@ -27,6 +28,23 @@ export const getPerSeatText = (totalPrice: number, minSeats: number, maxSeats: n
 export const getSeatsText = (minSeats: number, maxSeats: number): string => {
 	if (!(maxSeats > 0)) return "—";
 	return minSeats > 0 ? `${minSeats}–${maxSeats}` : `Up to ${maxSeats}`;
+};
+
+// Done once the last day has passed, whatever its status. Without a valid date it isn't done.
+export const isScheduleDone = (schedule: { startDate?: string; noOfDays?: string }, now: Date = new Date()): boolean => {
+	const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(schedule.startDate || "");
+	if (!match) return false;
+	const start = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+	const lastDay = addDays(start, Math.max(Number(schedule.noOfDays) || 1, 1) - 1);
+	return format(lastDay, "yyyy-MM-dd") < format(now, "yyyy-MM-dd");
+};
+
+// The Upcoming list (soonest first) or the Done list (latest first).
+export const schedulesFor = <T extends { startDate?: string; startTime?: string; noOfDays?: string }>(schedules: T[], done: boolean, now?: Date): T[] => {
+	const when = (s: T) => `${s.startDate} ${s.startTime}`;
+	return schedules
+		.filter((s) => isScheduleDone(s, now) === done)
+		.sort((a, b) => (done ? when(b).localeCompare(when(a)) : when(a).localeCompare(when(b))));
 };
 
 // Lifecycle of a tour schedule, in order. Cancelled is a separate exit, not a step.
