@@ -30,6 +30,13 @@ export const getSeatsText = (minSeats: number, maxSeats: number): string => {
 	return minSeats > 0 ? `${minSeats}–${maxSeats}` : `Up to ${maxSeats}`;
 };
 
+// The seat numbers of a booking; none when it was made without choosing a seat.
+export const bookingSeats = (booking: any): number[] => [...(booking?.seatNumbers || [])];
+
+// A booking without seat numbers still takes one seat.
+export const countBookedSeats = (bookings?: any[] | null): number =>
+	(bookings || []).reduce((sum: number, b: any) => sum + Math.max(bookingSeats(b).length, 1), 0);
+
 // Done once the last day has passed, whatever its status. Without a valid date it isn't done.
 export const isScheduleDone = (schedule: { startDate?: string; noOfDays?: string }, now: Date = new Date()): boolean => {
 	const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(schedule.startDate || "");

@@ -16,7 +16,7 @@ import AppStore from "../../../store/AppStore";
 import { BackButton } from "../../../components/back-button.component";
 import { MarqueeText } from "../../../components/marquee-text.component";
 import { getTagColor } from "../../../app/routes-common";
-import { formatAmount, getScheduleStatus } from "../../../app/schedule-format";
+import { countBookedSeats, formatAmount, getScheduleStatus } from "../../../app/schedule-format";
 
 const BASE_URL = "https://routes.lk:7007";
 const PRIMARY = "#4F46E5";
@@ -112,7 +112,7 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 				appStore.tourSchedules.reset();
 				data.forEach((s) => appStore.tourSchedules.addTourSchedule(
 					s.id, s.tourId, s.vehicleSeatLayoutId, s.remarks, s.noOfDays, s.startDate, s.startTime, s.tags, s.price,
-					s.minimumSeats, s.maximumSeats, s.comfortClass, s.status, (s.bookings || []).length));
+					s.minimumSeats, s.maximumSeats, s.comfortClass, s.status, countBookedSeats(s.bookings)));
 			});
 			setSchedules(data);
 		} catch (err) {
@@ -192,7 +192,7 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 	const itinerary = groupByDay(tour.stoppings || []);
 	const tags: string[] = tour.tags || [];
 	const upcoming = upcomingOf(schedules || []);
-	const bookedSeats = upcoming.reduce((sum, s) => sum + (s.bookings || []).length, 0);
+	const bookedSeats = upcoming.reduce((sum, s) => sum + countBookedSeats(s.bookings), 0);
 	const contacts = [
 		{ label: "Owner", number: tour.ownerMobileNumber, icon: "person" as const },
 		{ label: "Driver", number: tour.driverMobileNumber, icon: "airline-seat-recline-normal" as const },
@@ -209,7 +209,7 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 	const renderDeparture = (schedule: any, index: number) => {
 		const status = getScheduleStatus(schedule.status);
 		const date = parseDate(schedule.startDate);
-		const booked = (schedule.bookings || []).length;
+		const booked = countBookedSeats(schedule.bookings);
 		const max = Number(schedule.maximumSeats) || 0;
 		const min = Number(schedule.minimumSeats) || 0;
 		const price = Number(schedule.price) || 0;

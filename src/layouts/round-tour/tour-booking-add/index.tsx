@@ -12,7 +12,7 @@ import AppStore from "../../../store/AppStore";
 import SeatsLayout from "../../../components/bus-seat";
 import type { SeatLayout, SelectedSeats } from "../../../components/bus-seat/types";
 import { getSeatLayoutCapacity } from "../../../app/seat-layout-capacity";
-import { getScheduleStatus } from "../../../app/schedule-format";
+import { bookingSeats, countBookedSeats, getScheduleStatus } from "../../../app/schedule-format";
 import { fullNumber } from "../../../services/phone-number";
 
 const PRIMARY = "#4F46E5";
@@ -74,10 +74,10 @@ const TourBookingAdd = (): React.ReactElement => {
 	const layout = data?.layout;
 	const capacity = getSeatLayoutCapacity(layout);
 	const bookings = data?.bookings || [];
-	const bookedSeats: number[] = bookings.map((b) => b.seatNumber).filter((seat) => seat != null);
-	const withoutSeat = bookings.length - bookedSeats.length;
+	const bookedSeats: number[] = bookings.flatMap(bookingSeats);
+	const withoutSeat = countBookedSeats(bookings) - bookedSeats.length;
 	const limit = data && data.maximumSeats > 0 ? Math.min(data.maximumSeats, capacity) : capacity;
-	const seatsLeft = Math.max(limit - bookings.length, 0);
+	const seatsLeft = Math.max(limit - countBookedSeats(bookings), 0);
 
 	const chosenNumbers = chosen.map((seat) => Number(seat.seatNo)).sort((a, b) => a - b);
 
@@ -98,10 +98,10 @@ const TourBookingAdd = (): React.ReactElement => {
 			const { data: saved } = await client.post(`/tourSchedules/${scheduleId}/bookings`,
 				{ mobileNumber: number, name: name.trim(), seatNumbers: chosenNumbers }, config());
 			// An older server ignores the seats and books one without a number.
-			const savedSeats: number[] = (saved?.bookings || []).map((b: any) => b.seatNumber);
+			const savedSeats: number[] = bookingSeats(saved?.booking);
 			const movedToPayments = saved?.status === "Payments" && getScheduleStatus(schedule?.status).key !== "Payments";
 			if (saved?.status) appStore.tourSchedules.setTourScheduleStatus(scheduleId, saved.status);
-			if (typeof saved?.bookingsCount === "number") appStore.tourSchedules.setTourScheduleBookedSeats(scheduleId, saved.bookingsCount);
+			if (typeof saved?.bookedSeats === "number") appStore.tourSchedules.setTourScheduleBookedSeats(scheduleId, saved.bookedSeats);
 			if (!chosenNumbers.every((seat) => savedSeats.includes(seat))) {
 				Alert.alert("Seats not saved", "The booking was made without seat numbers. The server needs to be updated.");
 			} else {

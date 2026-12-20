@@ -37,7 +37,7 @@ const TourSchedule = types.model({
   vehicleId: types.optional(types.string, ""),  
   driverMobileNumber: types.optional(types.string, ""), 
   bookings: types.array(Booking),
-  bookedSeats: types.optional(types.number, 0),     // one seat per booking
+  bookedSeats: types.optional(types.number, 0),     // seats in all bookings together
   transportServiceId: types.optional(types.string, ""),
   transportServiceName: types.optional(types.string, ""),
   transportServiceThemeColor: types.optional(types.string, "#142169")

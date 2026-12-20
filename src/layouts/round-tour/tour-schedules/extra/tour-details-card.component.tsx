@@ -37,7 +37,7 @@ import {
 import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 
 import {routeTypes, getRouteColor, vehcileTypes, getVehicleColor}  from "../../../../app/routes-common";
-import { getComfortClassStyle, formatAmount, getPerSeatText, getSeatsText, getScheduleStatus, schedulesFor } from "../../../../app/schedule-format";
+import { getComfortClassStyle, formatAmount, getPerSeatText, getSeatsText, getScheduleStatus, schedulesFor, countBookedSeats } from "../../../../app/schedule-format";
 
 import EvilIcons from '@expo/vector-icons/EvilIcons';
 
@@ -250,7 +250,7 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 			appStore.tourSchedules.reset();	        
 			
 			
-			response.data.forEach((element) => appStore.tourSchedules.addTourSchedule(element.id,element.tourId,element.vehicleSeatLayoutId,element.remarks,element.noOfDays,element.startDate,element.startTime,element.tags,element.price,element.minimumSeats,element.maximumSeats,element.comfortClass,element.status,(element.bookings || []).length));
+			response.data.forEach((element) => appStore.tourSchedules.addTourSchedule(element.id,element.tourId,element.vehicleSeatLayoutId,element.remarks,element.noOfDays,element.startDate,element.startTime,element.tags,element.price,element.minimumSeats,element.maximumSeats,element.comfortClass,element.status,countBookedSeats(element.bookings)));
 			console.log(">>>"+appStore.tourSchedules.tourSchedules.length);
 			console.log(JSON.stringify(toJS(appStore.tourSchedules)));
 		  } catch(err) {
