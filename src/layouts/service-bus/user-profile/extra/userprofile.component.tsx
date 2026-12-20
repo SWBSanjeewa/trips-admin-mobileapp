@@ -7,6 +7,7 @@ import { Image } from "expo-image";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import AppStore from "../../../../store/AppStore";
+import { BalanceCard } from "./balance-card.component";
 
 //import {launchImageLibrary, launchCamera} from 'react-native-image-picker';
 
@@ -358,6 +359,8 @@ const UserProfileComponent = ({ navigation }): React.ReactElement => {
 						</View>
 					)}
 				</LinearGradient>
+
+				<BalanceCard onPress={() => navigation.navigate("Account")} />
 
 				{/* Personal info */}
 				<RNText style={styles.sectionTitle}>Personal information</RNText>
