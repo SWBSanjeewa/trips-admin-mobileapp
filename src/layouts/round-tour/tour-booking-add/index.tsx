@@ -182,7 +182,9 @@ const TourBookingAdd = (): React.ReactElement => {
 								<View style={styles.notice}>
 									<MaterialIcons name="info-outline" size={16} color="#B45309" />
 									<Text style={styles.noticeText}>
-										{plural(withoutSeat)} booked earlier without a seat number, so {withoutSeat === 1 ? "it isn't" : "they aren't"} marked here.
+										{withoutSeat === 1
+											? "1 more seat is booked, but its seat number is unknown, so it isn't marked on the map."
+											: `${withoutSeat} more seats are booked, but their seat numbers are unknown, so they aren't marked on the map.`}
 									</Text>
 								</View>
 							)}

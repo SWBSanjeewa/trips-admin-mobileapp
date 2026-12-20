@@ -113,8 +113,8 @@ export const ScheduleBookings = ({ scheduleId, canCancel }: Props): React.ReactE
 
 	const onWithoutNumberPress = (person: PassengerBookings, count: number) => {
 		Alert.alert(
-			`Cancel ${plural(count)} without a number?`,
-			`Only ${count === 1 ? "this seat" : "these seats"} of ${nameOf(person)} will be cancelled. The numbered seats stay booked.`,
+			`Cancel ${plural(count)} with unknown seat ${count === 1 ? "number" : "numbers"}?`,
+			`Only ${count === 1 ? "this seat" : "these seats"} of ${nameOf(person)} will be cancelled. Their other seats stay booked.`,
 			[
 				{ text: count === 1 ? "Keep seat" : "Keep seats", style: "cancel" },
 				{ text: count === 1 ? "Cancel seat" : "Cancel seats", style: "destructive", onPress: () => cancelSeats(person, "withoutNumber") },
@@ -126,6 +126,7 @@ export const ScheduleBookings = ({ scheduleId, canCancel }: Props): React.ReactE
 		const removable = canCancel && person.seatCount > 1;
 		// Booked without choosing seats on the map.
 		const withoutNumber = person.seatCount - person.seats.length;
+		const unknownText = `${plural(withoutNumber)}, seat ${withoutNumber === 1 ? "number" : "numbers"} unknown`;
 		// When they have no other seats, Cancel does the same.
 		const withoutNumberRemovable = canCancel && withoutNumber > 0 && person.seats.length > 0;
 		return (
@@ -149,9 +150,9 @@ export const ScheduleBookings = ({ scheduleId, canCancel }: Props): React.ReactE
 						onPress={() => onWithoutNumberPress(person, withoutNumber)}
 						disabled={!withoutNumberRemovable || !!cancelling}
 						accessibilityRole={withoutNumberRemovable ? "button" : undefined}
-						accessibilityLabel={`${withoutNumberRemovable ? "Cancel " : ""}${plural(withoutNumber)} without a number`}>
+						accessibilityLabel={`${withoutNumberRemovable ? "Cancel " : ""}${unknownText}`}>
 						<MaterialIcons name="event-seat" size={13} color="#B45309" />
-						<Text style={styles.withoutNumberText}>{withoutNumber} without a number</Text>
+						<Text style={styles.withoutNumberText}>{unknownText}</Text>
 						{withoutNumberRemovable && <MaterialIcons name="close" size={13} color="#6B7280" style={{ marginLeft: 4 }} />}
 					</TouchableOpacity>
 				)}
@@ -221,7 +222,7 @@ const styles = StyleSheet.create({
 	seats: { flexDirection: "row", flexWrap: "wrap", marginTop: 6 },
 	seat: { flexDirection: "row", alignItems: "center", minHeight: 30, marginRight: 6, marginBottom: 4, paddingHorizontal: 9, borderRadius: 10, backgroundColor: "#EEF2FF" },
 	withoutNumber: { backgroundColor: "#FEF3C7" },
-	withoutNumberText: { marginLeft: 4, fontSize: 13, fontWeight: "600", color: "#B45309" },
+	withoutNumberText: { flexShrink: 1, marginLeft: 4, fontSize: 13, fontWeight: "600", color: "#B45309" },
 	seatNumber: { marginLeft: 4, fontSize: 14, fontWeight: "700", color: "#4F46E5" },
 	person: { flex: 1, marginRight: 12 },
 	name: { fontSize: 15, fontWeight: "600", color: "#1E1B4B" },
