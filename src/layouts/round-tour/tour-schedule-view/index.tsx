@@ -10,6 +10,7 @@ import { format } from "date-fns/format";
 import { addDays } from "date-fns/addDays";
 
 import AppStore from "../../../store/AppStore";
+import { ScheduleBookings } from "./extra/schedule-bookings.component";
 import { routeBusTypes } from "../../../app/routes-common";
 import { getComfortClassStyle, formatAmount, getPerSeatText, getSeatsText, getScheduleStatus, getNextScheduleStatus, canCancelSchedule, canBookSchedule, SCHEDULE_STATUSES, CANCELLED_STATUS } from "../../../app/schedule-format";
 
@@ -400,6 +401,8 @@ const TourScheduleView = (): React.ReactElement => {
 					</TouchableOpacity>
 				)}
 			</View>
+
+			<ScheduleBookings scheduleId={schedule.id} canCancel={showBooking} />
 
 			{/* Tags and remarks */}
 			{(tags.length > 0 || !!schedule.remarks) && (
