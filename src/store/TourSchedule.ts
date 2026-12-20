@@ -32,6 +32,10 @@ const TourSchedule = types.model({
   minimumSeats: types.optional(types.number, 0),
   maximumSeats: types.optional(types.number, 0),
   comfortClass: types.optional(types.string, ""),   // Super Luxury, Luxury, Normal
+  // "2026-12-19T17:30"; empty when not set.
+  bookingStartTime: types.optional(types.string, ""),
+  bookingConfirmStartTime: types.optional(types.string, ""),
+  tourConfirmEndTime: types.optional(types.string, ""),
   confirmationStartTime: types.optional(types.string, ""), 
   confirmationEndTime: types.optional(types.string, ""),  
   vehicleId: types.optional(types.string, ""),  
@@ -55,6 +59,9 @@ const TourSchedule = types.model({
       self.remarks = "";
       self.startDate = "";
       self.startTime = "";
+      self.bookingStartTime = "";
+      self.bookingConfirmStartTime = "";
+      self.tourConfirmEndTime = "";
       self.tags = String[0];
       self.price = 0;
       self.minimumSeats = 0;
@@ -79,6 +86,15 @@ const TourSchedule = types.model({
   },
   setStartTime(startTime) {
     self.startTime = startTime;
+  },
+  setBookingStartTime(bookingStartTime) {
+    self.bookingStartTime = bookingStartTime;
+  },
+  setBookingConfirmStartTime(bookingConfirmStartTime) {
+    self.bookingConfirmStartTime = bookingConfirmStartTime;
+  },
+  setTourConfirmEndTime(tourConfirmEndTime) {
+    self.tourConfirmEndTime = tourConfirmEndTime;
   },
   setStartDate(startDate) {
     self.startDate = startDate;
@@ -119,6 +135,9 @@ const TourSchedule = types.model({
     self.noOfDays = schedule.noOfDays || "1";
     self.startDate = schedule.startDate || "";
     self.startTime = schedule.startTime || "";
+    self.bookingStartTime = schedule.bookingStartTime || "";
+    self.bookingConfirmStartTime = schedule.bookingConfirmStartTime || "";
+    self.tourConfirmEndTime = schedule.tourConfirmEndTime || "";
     self.tags = cast((schedule.tags || []).slice());
     self.price = Number(schedule.price) || 0;
     self.minimumSeats = Number(schedule.minimumSeats) || 0;

@@ -10,7 +10,8 @@ import { BASE_URL } from "../../../../config";
 
 const client = axios.create({ baseURL: BASE_URL, timeout: 30000 });
 
-export type SchedulePart = "startDate" | "startTime" | "noOfDays" | "seats" | "price" | "comfortClass" | "tags" | "remarks";
+export type ScheduleDeadline = "bookingStartTime" | "bookingConfirmStartTime" | "tourConfirmEndTime";
+export type SchedulePart = ScheduleDeadline | "startDate" | "startTime" | "noOfDays" | "seats" | "price" | "comfortClass" | "tags" | "remarks";
 export type SaveState = "saving" | "saved" | "failed";
 
 type PartInfo = {
@@ -26,6 +27,9 @@ type PartInfo = {
 const PARTS: Record<SchedulePart, PartInfo> = {
 	startDate: { label: "date", read: (s) => ({ startDate: s.startDate }), delay: 0 },
 	startTime: { label: "time", read: (s) => ({ startTime: s.startTime }), delay: 0 },
+	bookingStartTime: { label: "booking start", read: (s) => ({ bookingStartTime: s.bookingStartTime }), delay: 0 },
+	bookingConfirmStartTime: { label: "booking confirmation start", read: (s) => ({ bookingConfirmStartTime: s.bookingConfirmStartTime }), delay: 0 },
+	tourConfirmEndTime: { label: "tour confirmation end", read: (s) => ({ tourConfirmEndTime: s.tourConfirmEndTime }), delay: 0 },
 	noOfDays: { label: "duration", read: (s) => ({ noOfDays: s.noOfDays }), delay: 700 },
 	seats: {
 		label: "seats",

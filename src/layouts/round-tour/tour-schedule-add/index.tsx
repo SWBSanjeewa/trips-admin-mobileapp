@@ -21,7 +21,7 @@ import {routeTypes, routeBusTypes, vehcileTypes, getVehicleColor, tourTags}  fro
 
 import { VehicleLayoutSuggestions}  from "./extra/vehicle-layout-auto-suggestions";
 import { SeatSlider } from "./extra/seat-slider";
-import { SchedulePart, useScheduleAutosave } from "./extra/use-schedule-autosave";
+import { ScheduleDeadline, SchedulePart, useScheduleAutosave } from "./extra/use-schedule-autosave";
 import { getSeatLayoutCapacity } from "../../../app/seat-layout-capacity";
 import { format } from "date-fns/format";
 import { addDays } from "date-fns/addDays";
@@ -441,6 +441,34 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 			appStore.tourSchedule.setStartTime(format(date, 'HH:mm'));
 	};
 
+	// Booking and confirmation times: a date and time each, all optional.
+	const [pickingDeadline, setPickingDeadline] = useState<ScheduleDeadline | null>(null);
+	const setDeadline = (field: ScheduleDeadline, value: string): void => {
+		if (field === "bookingStartTime") appStore.tourSchedule.setBookingStartTime(value);
+		else if (field === "bookingConfirmStartTime") appStore.tourSchedule.setBookingConfirmStartTime(value);
+		else appStore.tourSchedule.setTourConfirmEndTime(value);
+	};
+	const onDeadlineConfirm = (date: Date): void => {
+		const field = pickingDeadline;
+		setPickingDeadline(null);
+		if (field) setDeadline(field, format(date, "yyyy-MM-dd'T'HH:mm"));
+	};
+	const deadlines: { field: ScheduleDeadline; label: string; helper: string; icon: any; value: string }[] = [
+		{ field: "bookingStartTime", label: "Booking starts", helper: "When travellers can start booking seats.", icon: "event-available", value: appStore.tourSchedule.bookingStartTime },
+		{ field: "bookingConfirmStartTime", label: "Booking confirmation starts", helper: "When bookings start being confirmed.", icon: "fact-check", value: appStore.tourSchedule.bookingConfirmStartTime },
+		{ field: "tourConfirmEndTime", label: "Tour confirmation ends", helper: "The last moment to confirm that the tour will run.", icon: "event-busy", value: appStore.tourSchedule.tourConfirmEndTime },
+	];
+	// They should follow each other and end before the tour leaves. Only a hint: nothing is refused.
+	const deadlineWarning = (): string => {
+		const { startDate, startTime } = appStore.tourSchedule;
+		const steps = [
+			...deadlines.map(({ label, value }) => ({ label, value })),
+			{ label: "the departure", value: startDate && startTime ? `${startDate}T${startTime}` : "" },
+		].filter((step) => step.value);
+		const late = steps.findIndex((step, i) => i > 0 && step.value < steps[i - 1].value);
+		return late > 0 ? `"${steps[late - 1].label}" is after ${late === steps.length - 1 && steps[late].label === "the departure" ? "the departure" : `"${steps[late].label}"`}.` : "";
+	};
+
 	const updateTagsSelected = async() => {
 		appStore.tourSchedule.setTags([]);
 		selectedTagsIndex.forEach((index) => {
@@ -619,6 +647,32 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 						</View>
 					</View>
 				</View>
+			</View>
+
+			<View style={styles.card}>
+				<SectionHeader icon="event-note" title="Booking & Confirmation" subtitle="Optional times before the tour leaves" />
+				{deadlines.map(({ field, label, helper, icon, value }) => (
+					<View key={field} style={styles.field}>
+						<FieldLabel part={field}>{label}</FieldLabel>
+						<View style={styles.deadlineRow}>
+							<View style={{ flex: 1 }}>
+								<PickerField icon={icon} value={value ? format(parseISO(value), "EEE, d MMM yyyy · h:mm a") : ""} placeholder="Select date and time" onPress={() => setPickingDeadline(field)} />
+							</View>
+							{value ? (
+								<TouchableOpacity onPress={() => setDeadline(field, "")} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Clear ${label.toLowerCase()}`}>
+									<MDIcon name="close" size={20} color={MUTED} />
+								</TouchableOpacity>
+							) : null}
+						</View>
+						<RNText style={styles.helperText}>{helper}</RNText>
+					</View>
+				))}
+				{deadlineWarning() ? (
+					<View style={styles.warning}>
+						<MDIcon name="warning-amber" size={16} color="#B45309" />
+						<RNText style={styles.warningText}>{deadlineWarning()} Please check the times.</RNText>
+					</View>
+				) : null}
 			</View>
 
 			<View style={[styles.card, { zIndex: 10 }]}>
@@ -832,6 +886,13 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 				onConfirm={handleStartTimeConfirm}
 				onCancel={() => setStartTimePickerVisibility(false)}/>	
 
+			<DateTimePickerModal
+				isVisible={!!pickingDeadline}
+				mode="datetime"
+				date={pickingDeadline && appStore.tourSchedule[pickingDeadline] ? parseISO(appStore.tourSchedule[pickingDeadline]) : defaultDate}
+				onConfirm={onDeadlineConfirm}
+				onCancel={() => setPickingDeadline(null)}/>
+
 		</View>
 	);
 };
@@ -899,6 +960,9 @@ const styles = StyleSheet.create({
 		flex: 1,
 		marginHorizontal: 6,
 	},
+	deadlineRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+	warning: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#FEF3C7", borderRadius: 10, padding: 10 },
+	warningText: { flex: 1, fontSize: 12, color: "#B45309", fontWeight: "600" },
 	autosave: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginBottom: 14 },
 	autosaveText: { fontSize: 12, color: "#6B7280" },
 	labelRow: { flexDirection: "row", alignItems: "center", minHeight: 20, marginBottom: 4 },

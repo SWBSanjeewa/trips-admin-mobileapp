@@ -1170,7 +1170,7 @@ const TourSchedules = types.model({
 })
 .actions((self) => ({
   
-  addTourSchedule(id,tourId,vehicleSeatLayoutId,remarks,noOfDays,startDate,startTime,tags,price?,minimumSeats?,maximumSeats?,comfortClass?,status?,bookedSeats?){
+  addTourSchedule(id,tourId,vehicleSeatLayoutId,remarks,noOfDays,startDate,startTime,tags,price?,minimumSeats?,maximumSeats?,comfortClass?,status?,bookedSeats?,bookingStartTime?,bookingConfirmStartTime?,tourConfirmEndTime?){
    
     const tourSchedule =  TourSchedule.create({
       "id":id,
@@ -1185,7 +1185,10 @@ const TourSchedules = types.model({
       "maximumSeats": Number(maximumSeats) || 0,
       "comfortClass": comfortClass || "",
       "status": status,   // normalised to a current status by the TourSchedule model
-      "bookedSeats": Number(bookedSeats) || 0
+      "bookedSeats": Number(bookedSeats) || 0,
+      "bookingStartTime": bookingStartTime || "",
+      "bookingConfirmStartTime": bookingConfirmStartTime || "",
+      "tourConfirmEndTime": tourConfirmEndTime || ""
      });
 
      if(tags != null){
