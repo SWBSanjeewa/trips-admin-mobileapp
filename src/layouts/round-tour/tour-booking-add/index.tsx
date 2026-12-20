@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
@@ -13,7 +13,6 @@ import SeatsLayout from "../../../components/bus-seat";
 import type { SeatLayout, SelectedSeats } from "../../../components/bus-seat/types";
 import { getSeatLayoutCapacity } from "../../../app/seat-layout-capacity";
 import { bookingSeats, countBookedSeats, getScheduleStatus } from "../../../app/schedule-format";
-import { fullNumber } from "../../../services/phone-number";
 
 const PRIMARY = "#4F46E5";
 const FREE_COLOR = "#818CF8";
@@ -27,7 +26,7 @@ type Bookings = { layout: any; bookings: any[]; maximumSeats: number };
 
 const plural = (count: number): string => `${count} ${count === 1 ? "seat" : "seats"}`;
 
-/** Books seats on one tour schedule for a passenger: choose them on the vehicle's seat map. */
+/** Books seats on one tour schedule for the signed-in user: choose them on the vehicle's seat map. */
 const TourBookingAdd = (): React.ReactElement => {
 	const appStore = useStore(AppStore);
 	const navigation = useNavigation<any>();
@@ -41,9 +40,6 @@ const TourBookingAdd = (): React.ReactElement => {
 	const [mapVersion, setMapVersion] = useState(0);
 	const [chosen, setChosen] = useState<SeatLayout[]>([]);
 
-	const [mobileNumber, setMobileNumber] = useState("");
-	const [name, setName] = useState("");
-	const [numberError, setNumberError] = useState("");
 	const [saving, setSaving] = useState(false);
 	const open = useRef(true);
 
@@ -88,15 +84,11 @@ const TourBookingAdd = (): React.ReactElement => {
 	] : [];
 
 	const submit = async () => {
-		const number = fullNumber(mobileNumber, appStore.user.countryCode);
-		if (number.replace(/\D/g, "").length < 9) {
-			setNumberError("Enter the passenger's mobile number");
-			return;
-		}
 		setSaving(true);
 		try {
 			const { data: saved } = await client.post(`/tourSchedules/${scheduleId}/bookings`,
-				{ mobileNumber: number, name: name.trim(), seatNumbers: chosenNumbers }, config());
+				{ seatNumbers: chosenNumbers }, config());
+			const bookedFor = saved?.booking?.name || saved?.booking?.mobileNumber;
 			// An older server ignores the seats and books one without a number.
 			const savedSeats: number[] = bookingSeats(saved?.booking);
 			const movedToPayments = saved?.status === "Payments" && getScheduleStatus(schedule?.status).key !== "Payments";
@@ -107,7 +99,7 @@ const TourBookingAdd = (): React.ReactElement => {
 			} else {
 				Alert.alert(
 					`${plural(chosenNumbers.length)} booked`,
-					`${chosenNumbers.length === 1 ? "Seat" : "Seats"} ${chosenNumbers.join(", ")} for ${name.trim() || number}.` +
+					`${chosenNumbers.length === 1 ? "Seat" : "Seats"} ${chosenNumbers.join(", ")}${bookedFor ? ` for ${bookedFor}` : ""}.` +
 					(movedToPayments ? " Minimum seats reached, so the schedule moved to Payments." : ""),
 				);
 			}
@@ -144,8 +136,8 @@ const TourBookingAdd = (): React.ReactElement => {
 	const canBook = chosen.length > 0 && !saving;
 
 	return (
-		<KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={insets.top + 56}>
-			<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+		<View style={styles.screen}>
+			<ScrollView contentContainerStyle={styles.content}>
 				<View style={styles.card}>
 					<View style={styles.cardHeader}>
 						<View style={{ flex: 1 }}>
@@ -199,32 +191,6 @@ const TourBookingAdd = (): React.ReactElement => {
 						<Text style={styles.centerText}>This schedule has no seat layout. Choose one in Edit Schedule first.</Text>
 					)}
 				</View>
-
-				<View style={styles.card}>
-					<Text style={styles.cardTitle}>Passenger</Text>
-					<Text style={styles.inputLabel}>Mobile number</Text>
-					<TextInput
-						style={[styles.input, !!numberError && styles.inputError]}
-						value={mobileNumber}
-						onChangeText={(value) => { setMobileNumber(value); setNumberError(""); }}
-						placeholder="07XXXXXXXX"
-						placeholderTextColor="#9CA3AF"
-						keyboardType="phone-pad"
-						editable={!saving}
-					/>
-					{!!numberError && <Text style={styles.errorText}>{numberError}</Text>}
-					<Text style={styles.inputLabel}>Name (optional)</Text>
-					<TextInput
-						style={styles.input}
-						value={name}
-						onChangeText={setName}
-						placeholder="Passenger name"
-						placeholderTextColor="#9CA3AF"
-						autoCapitalize="words"
-						returnKeyType="done"
-						editable={!saving}
-					/>
-				</View>
 			</ScrollView>
 
 			<View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
@@ -244,7 +210,7 @@ const TourBookingAdd = (): React.ReactElement => {
 						: <Text style={styles.bookButtonText}>{chosen.length > 1 ? `Book ${chosen.length} seats` : "Book seat"}</Text>}
 				</TouchableOpacity>
 			</View>
-		</KeyboardAvoidingView>
+		</View>
 	);
 };
 
@@ -283,19 +249,6 @@ const styles = StyleSheet.create({
 	seatNumber: { fontSize: 12, fontWeight: "700", color: "#1E1B4B" },
 	notice: { flexDirection: "row", marginTop: 12, padding: 10, borderRadius: 12, backgroundColor: "#FEF3C7" },
 	noticeText: { flex: 1, marginLeft: 8, fontSize: 13, lineHeight: 18, color: "#B45309" },
-	inputLabel: { marginTop: 14, marginBottom: 6, fontSize: 12, fontWeight: "700", color: "#6B7280" },
-	input: {
-		borderWidth: 1,
-		borderColor: "#E5E7EB",
-		borderRadius: 12,
-		paddingHorizontal: 14,
-		paddingVertical: 12,
-		fontSize: 16,
-		color: "#1E1B4B",
-		backgroundColor: "#F9FAFB",
-	},
-	inputError: { borderColor: "#DC2626" },
-	errorText: { marginTop: 4, fontSize: 12, color: "#DC2626" },
 	footer: {
 		flexDirection: "row",
 		alignItems: "center",
