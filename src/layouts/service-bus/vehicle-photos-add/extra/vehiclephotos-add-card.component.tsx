@@ -209,6 +209,7 @@ const VehiclePhotosAddCard = ({ navigation , errorMessageHandler, update, vehicl
 		const config: AxiosRequestConfig = {
 			headers: {
 			  'Accept': 'application/json',
+			  'token': appStore.user.accessToken
 			} as RawAxiosRequestHeaders,
 		  };
 		  try {

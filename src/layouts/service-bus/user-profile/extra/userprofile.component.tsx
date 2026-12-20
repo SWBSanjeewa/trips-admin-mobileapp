@@ -158,7 +158,7 @@ const UserProfileComponent = ({ navigation }): React.ReactElement => {
 		  
 		try {
 		
-		const response: AxiosResponse = await client.put('/users/'+appStore.user.mobileNumber+'/name/'+name , config);
+		const response: AxiosResponse = await client.put('/users/'+appStore.user.mobileNumber+'/name/'+name , {}, config);
 		console.log(response.data);
 		
 		if(response.data!=null && response.data.success == "true"){

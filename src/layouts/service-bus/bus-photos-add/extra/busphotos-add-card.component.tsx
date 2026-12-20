@@ -132,6 +132,7 @@ const BusPhotosAddCard = ({ navigation , errorMessageHandler, update}): CardElem
 		const config: AxiosRequestConfig = {
 			headers: {
 			  'Accept': 'application/json',
+			  'token': appStore.user.accessToken
 			} as RawAxiosRequestHeaders,
 		  };
 		  try {
