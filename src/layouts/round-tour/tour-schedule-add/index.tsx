@@ -625,7 +625,13 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 
 				<View style={[styles.field, { zIndex: 10 }]}>
 					<FieldLabel required part="seats">Seat Layout</FieldLabel>
-					{layoutReady ? (
+					{layoutReady && bookedSeats > 0 ? (
+						// Booked seats belong to this layout; the server refuses another one too.
+						<View style={[styles.textField, styles.lockedField]}>
+							<RNText style={[styles.pickerText, { marginLeft: 0 }]} numberOfLines={1}>{initialLayout?.title || "Current seat layout"}</RNText>
+							<MDIcon name="lock-outline" size={18} color={MUTED} />
+						</View>
+					) : layoutReady ? (
 						<VehicleLayoutSuggestions
 							key={layoutPickerResets}
 							initialLayout={initialLayout}
@@ -644,6 +650,11 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 						</View>
 					) : (
 						<RNText style={styles.helperText}>Choose a layout to set seat limits.</RNText>
+					)}
+					{bookedSeats > 0 && (
+						<RNText style={styles.helperText}>
+							Can't be changed: {bookedSeats} {bookedSeats === 1 ? "seat is" : "seats are"} already booked.
+						</RNText>
 					)}
 				</View>
 
@@ -940,6 +951,9 @@ const styles = StyleSheet.create({
 		borderWidth: 1,
 		borderColor: "#E4E9F2",
 		backgroundColor: "#F7F9FC",
+	},
+	lockedField: {
+		backgroundColor: "#EEF0F5",
 	},
 	textFieldFocus: {
 		borderColor: PRIMARY,
