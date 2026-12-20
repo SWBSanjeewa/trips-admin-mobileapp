@@ -37,6 +37,27 @@ export const bookingSeats = (booking: any): number[] => [...(booking?.seatNumber
 export const countBookedSeats = (bookings?: any[] | null): number =>
 	(bookings || []).reduce((sum: number, b: any) => sum + Math.max(bookingSeats(b).length, 1), 0);
 
+export type PassengerBookings = { key: string; name: string; mobileNumber: string; bookings: any[]; seats: number[]; seatCount: number };
+
+// Everything one person booked together, in order of their first seat; those without seat numbers come last.
+export const groupBookings = (bookings: any[]): PassengerBookings[] => {
+	const groups = new Map<string, any[]>();
+	bookings.forEach((b) => {
+		const key = b.mobileNumber || b.id;
+		groups.set(key, [...(groups.get(key) || []), b]);
+	});
+	return [...groups]
+		.map(([key, list]) => ({
+			key,
+			name: list.find((b) => b.name)?.name || "",
+			mobileNumber: list[0].mobileNumber || "",
+			bookings: list,
+			seats: list.flatMap(bookingSeats).sort((a, b) => a - b),
+			seatCount: countBookedSeats(list),
+		}))
+		.sort((a, b) => (a.seats[0] ?? 100000) - (b.seats[0] ?? 100000));
+};
+
 // Done once the last day has passed, whatever its status. Without a valid date it isn't done.
 export const isScheduleDone = (schedule: { startDate?: string; noOfDays?: string }, now: Date = new Date()): boolean => {
 	const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(schedule.startDate || "");

@@ -6,7 +6,7 @@ import { useStore } from "mobx-store-provider";
 import axios from "axios";
 
 import AppStore from "../../../../store/AppStore";
-import { bookingSeats, countBookedSeats } from "../../../../app/schedule-format";
+import { bookingSeats, countBookedSeats, groupBookings, PassengerBookings } from "../../../../app/schedule-format";
 
 const client = axios.create({ baseURL: "https://routes.lk:7007", timeout: 20000 });
 
@@ -14,9 +14,7 @@ type Booking = { id: string; name?: string; mobileNumber?: string; seatNumbers?:
 
 const errorMessage = (err: any): string => err?.response?.data?.message || "Please check your connection and try again.";
 
-// By seat; bookings made without choosing a seat come last.
-const firstSeat = (booking: Booking): number => bookingSeats(booking)[0] ?? 100000;
-const bySeat = (a: Booking, b: Booking): number => firstSeat(a) - firstSeat(b);
+const plural = (count: number): string => `${count} ${count === 1 ? "seat" : "seats"}`;
 
 type Props = {
 	scheduleId: string;
@@ -24,11 +22,12 @@ type Props = {
 	canCancel: boolean;
 };
 
-/** The bookings of a schedule. A whole booking can be cancelled, or one of its seats. Reloads whenever the page is shown. */
+/** Who booked seats on a schedule, each person once with all their seats. All of them can be cancelled, or one. Reloads whenever the page is shown. */
 export const ScheduleBookings = ({ scheduleId, canCancel }: Props): React.ReactElement => {
 	const appStore = useStore(AppStore);
 	const [bookings, setBookings] = useState<Booking[] | null>(null);
 	const [loadError, setLoadError] = useState("");
+	// The person whose seats are being cancelled.
 	const [cancelling, setCancelling] = useState("");
 	const shown = useRef(false);
 	// Only the newest load counts: an older answer could bring a cancelled booking back.
@@ -44,7 +43,7 @@ export const ScheduleBookings = ({ scheduleId, canCancel }: Props): React.ReactE
 			const { data } = await client.get(`/tourSchedules/${scheduleId}/bookings`, config());
 			if (!Array.isArray(data?.bookings)) throw new Error("Unexpected bookings response");
 			if (!isLatest()) return;
-			setBookings(data.bookings.slice().sort(bySeat));
+			setBookings(data.bookings);
 			appStore.tourSchedules.setTourScheduleBookedSeats(scheduleId, countBookedSeats(data.bookings));
 		} catch (err) {
 			console.log(err);
@@ -58,17 +57,25 @@ export const ScheduleBookings = ({ scheduleId, canCancel }: Props): React.ReactE
 		return () => { shown.current = false; };
 	}, [scheduleId]));
 
-	// The whole booking, or only one of its seats.
-	const cancelBooking = async (booking: Booking, seat?: number) => {
-		setCancelling(booking.id);
+	// One seat, the seats without a number, or everything the person booked.
+	// They may have booked several times, so this can take several requests.
+	const cancelSeats = async (person: PassengerBookings, which: number | "withoutNumber" | "all") => {
+		setCancelling(person.key);
 		try {
-			const { data } = await client.delete(
-				`/tourSchedules/${scheduleId}/bookings/${booking.id}${seat === undefined ? "" : `/seats/${seat}`}`, config());
-			latestLoad.current++;
-			setBookings((list) => (seat === undefined
-				? (list || []).filter((b) => b.id !== booking.id)
-				: (list || []).map((b) => (b.id === booking.id ? { ...b, seatNumbers: bookingSeats(b).filter((s) => s !== seat) } : b)).sort(bySeat)));
-			appStore.tourSchedules.setTourScheduleBookedSeats(scheduleId, data.bookedSeats);
+			const affected: Booking[] = which === "all" ? person.bookings
+				: which === "withoutNumber" ? person.bookings.filter((b) => !bookingSeats(b).length)
+				: person.bookings.filter((b) => bookingSeats(b).includes(which));
+			for (const booking of affected) {
+				// The last seat of a booking goes with the booking itself.
+				const onlySeat = typeof which === "number" && bookingSeats(booking).length > 1;
+				const { data } = await client.delete(
+					`/tourSchedules/${scheduleId}/bookings/${booking.id}${onlySeat ? `/seats/${which}` : ""}`, config());
+				latestLoad.current++;
+				setBookings((list) => (onlySeat
+					? (list || []).map((b) => (b.id === booking.id ? { ...b, seatNumbers: bookingSeats(b).filter((s) => s !== which) } : b))
+					: (list || []).filter((b) => b.id !== booking.id)));
+				appStore.tourSchedules.setTourScheduleBookedSeats(scheduleId, data.bookedSeats);
+			}
 		} catch (err: any) {
 			console.log(err);
 			Alert.alert("Could not cancel", errorMessage(err));
@@ -79,42 +86,55 @@ export const ScheduleBookings = ({ scheduleId, canCancel }: Props): React.ReactE
 		}
 	};
 
-	const onCancelPress = (booking: Booking) => {
-		const who = booking.name || booking.mobileNumber || "this passenger";
-		const seats = bookingSeats(booking);
-		const what = seats.length > 1 ? `Seats ${seats.join(", ")}` : seats.length ? `Seat ${seats[0]}` : "The seat";
+	const nameOf = (person: PassengerBookings): string => person.name || person.mobileNumber || "this passenger";
+
+	const onCancelPress = (person: PassengerBookings) => {
+		const numbers = person.seats.length ? ` (${person.seats.join(", ")})` : "";
 		Alert.alert(
-			"Cancel this booking?",
-			`${what} booked for ${who} will be free again. This can't be undone.`,
+			person.seatCount === 1 ? "Cancel this seat?" : `Cancel all ${person.seatCount} seats?`,
+			`${plural(person.seatCount)}${numbers} booked for ${nameOf(person)} will be free again. This can't be undone.`,
 			[
-				{ text: "Keep booking", style: "cancel" },
-				{ text: "Cancel booking", style: "destructive", onPress: () => cancelBooking(booking) },
+				{ text: person.seatCount === 1 ? "Keep seat" : "Keep seats", style: "cancel" },
+				{ text: person.seatCount === 1 ? "Cancel seat" : "Cancel all", style: "destructive", onPress: () => cancelSeats(person, "all") },
 			],
 		);
 	};
 
-	const onSeatPress = (booking: Booking, seat: number) => {
+	const onSeatPress = (person: PassengerBookings, seat: number) => {
 		Alert.alert(
 			`Cancel seat ${seat}?`,
-			`Only seat ${seat} of ${booking.name || booking.mobileNumber || "this passenger"} will be free again. The other seats stay booked.`,
+			`Only seat ${seat} of ${nameOf(person)} will be free again. The other seats stay booked.`,
 			[
 				{ text: "Keep seat", style: "cancel" },
-				{ text: "Cancel seat", style: "destructive", onPress: () => cancelBooking(booking, seat) },
+				{ text: "Cancel seat", style: "destructive", onPress: () => cancelSeats(person, seat) },
 			],
 		);
 	};
 
-	const renderSeats = (booking: Booking) => {
-		const seats = bookingSeats(booking);
-		if (!seats.length) return <Text style={styles.number}>1 seat, no number</Text>;
-		const removable = canCancel && seats.length > 1 && !!booking.id;
+	const onWithoutNumberPress = (person: PassengerBookings, count: number) => {
+		Alert.alert(
+			`Cancel ${plural(count)} without a number?`,
+			`Only ${count === 1 ? "this seat" : "these seats"} of ${nameOf(person)} will be cancelled. The numbered seats stay booked.`,
+			[
+				{ text: count === 1 ? "Keep seat" : "Keep seats", style: "cancel" },
+				{ text: count === 1 ? "Cancel seat" : "Cancel seats", style: "destructive", onPress: () => cancelSeats(person, "withoutNumber") },
+			],
+		);
+	};
+
+	const renderSeats = (person: PassengerBookings) => {
+		const removable = canCancel && person.seatCount > 1;
+		// Booked without choosing seats on the map.
+		const withoutNumber = person.seatCount - person.seats.length;
+		// When they have no other seats, Cancel does the same.
+		const withoutNumberRemovable = canCancel && withoutNumber > 0 && person.seats.length > 0;
 		return (
 			<View style={styles.seats}>
-				{seats.map((seat) => (
+				{person.seats.map((seat) => (
 					<TouchableOpacity
 						key={seat}
 						style={styles.seat}
-						onPress={() => onSeatPress(booking, seat)}
+						onPress={() => onSeatPress(person, seat)}
 						disabled={!removable || !!cancelling}
 						accessibilityRole={removable ? "button" : undefined}
 						accessibilityLabel={removable ? `Cancel seat ${seat}` : `Seat ${seat}`}>
@@ -123,28 +143,43 @@ export const ScheduleBookings = ({ scheduleId, canCancel }: Props): React.ReactE
 						{removable && <MaterialIcons name="close" size={13} color="#6B7280" style={{ marginLeft: 4 }} />}
 					</TouchableOpacity>
 				))}
+				{withoutNumber > 0 && (
+					<TouchableOpacity
+						style={[styles.seat, styles.withoutNumber]}
+						onPress={() => onWithoutNumberPress(person, withoutNumber)}
+						disabled={!withoutNumberRemovable || !!cancelling}
+						accessibilityRole={withoutNumberRemovable ? "button" : undefined}
+						accessibilityLabel={`${withoutNumberRemovable ? "Cancel " : ""}${plural(withoutNumber)} without a number`}>
+						<MaterialIcons name="event-seat" size={13} color="#B45309" />
+						<Text style={styles.withoutNumberText}>{withoutNumber} without a number</Text>
+						{withoutNumberRemovable && <MaterialIcons name="close" size={13} color="#6B7280" style={{ marginLeft: 4 }} />}
+					</TouchableOpacity>
+				)}
 			</View>
 		);
 	};
 
-	const renderBooking = (booking: Booking, index: number) => (
-		<View key={booking.id || index} style={[styles.row, index > 0 && styles.rowBorder]}>
+	const renderPerson = (person: PassengerBookings, index: number) => (
+		<View key={person.key} style={[styles.row, index > 0 && styles.rowBorder]}>
 			<View style={styles.person}>
-				<Text style={styles.name} numberOfLines={1}>{booking.name || booking.mobileNumber}</Text>
-				{!!booking.name && <Text style={styles.number} numberOfLines={1}>{booking.mobileNumber}</Text>}
-				{renderSeats(booking)}
+				<Text style={styles.name} numberOfLines={1}>{nameOf(person)}</Text>
+				<Text style={styles.number} numberOfLines={1}>
+					<Text style={styles.seatCount}>{plural(person.seatCount)}</Text>
+					{person.name && person.mobileNumber ? ` · ${person.mobileNumber}` : ""}
+				</Text>
+				{renderSeats(person)}
 			</View>
-			{canCancel && !!booking.id && (
+			{canCancel && (
 				<TouchableOpacity
-					style={[styles.cancelButton, !!cancelling && cancelling !== booking.id && { opacity: 0.5 }]}
-					onPress={() => onCancelPress(booking)}
+					style={[styles.cancelButton, !!cancelling && cancelling !== person.key && { opacity: 0.5 }]}
+					onPress={() => onCancelPress(person)}
 					disabled={!!cancelling}
 					hitSlop={6}
 					accessibilityRole="button"
-					accessibilityLabel={`Cancel the booking of ${booking.name || booking.mobileNumber}`}>
-					{cancelling === booking.id
+					accessibilityLabel={`Cancel ${plural(person.seatCount)} of ${nameOf(person)}`}>
+					{cancelling === person.key
 						? <ActivityIndicator size="small" color="#DC2626" />
-						: <Text style={styles.cancelText}>Cancel</Text>}
+						: <Text style={styles.cancelText}>{person.seatCount > 1 ? "Cancel all" : "Cancel"}</Text>}
 				</TouchableOpacity>
 			)}
 		</View>
@@ -152,7 +187,7 @@ export const ScheduleBookings = ({ scheduleId, canCancel }: Props): React.ReactE
 
 	return (
 		<View style={styles.card}>
-			<Text style={styles.title}>Bookings{bookings?.length ? ` (${bookings.length})` : ""}</Text>
+			<Text style={styles.title}>Bookings{bookings?.length ? ` · ${plural(countBookedSeats(bookings))}` : ""}</Text>
 			{loadError ? (
 				<View style={styles.errorRow}>
 					<Text style={styles.errorText}>Could not load the bookings. {loadError}</Text>
@@ -162,7 +197,7 @@ export const ScheduleBookings = ({ scheduleId, canCancel }: Props): React.ReactE
 				</View>
 			) : null}
 			{bookings ? (
-				bookings.length ? bookings.map(renderBooking) : <Text style={styles.empty}>No bookings yet</Text>
+				bookings.length ? groupBookings(bookings).map(renderPerson) : <Text style={styles.empty}>No bookings yet</Text>
 			) : loadError ? null : <ActivityIndicator style={{ marginTop: 12 }} color="#4F46E5" />}
 		</View>
 	);
@@ -182,8 +217,11 @@ const styles = StyleSheet.create({
 	empty: { marginTop: 4, fontSize: 14, color: "#6B7280" },
 	row: { flexDirection: "row", alignItems: "center", paddingVertical: 10 },
 	rowBorder: { borderTopWidth: 1, borderTopColor: "#F3F4F6" },
+	seatCount: { fontWeight: "700", color: "#4F46E5" },
 	seats: { flexDirection: "row", flexWrap: "wrap", marginTop: 6 },
 	seat: { flexDirection: "row", alignItems: "center", minHeight: 30, marginRight: 6, marginBottom: 4, paddingHorizontal: 9, borderRadius: 10, backgroundColor: "#EEF2FF" },
+	withoutNumber: { backgroundColor: "#FEF3C7" },
+	withoutNumberText: { marginLeft: 4, fontSize: 13, fontWeight: "600", color: "#B45309" },
 	seatNumber: { marginLeft: 4, fontSize: 14, fontWeight: "700", color: "#4F46E5" },
 	person: { flex: 1, marginRight: 12 },
 	name: { fontSize: 15, fontWeight: "600", color: "#1E1B4B" },
