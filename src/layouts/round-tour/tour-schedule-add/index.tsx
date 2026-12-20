@@ -308,6 +308,12 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 			return false;
 		}
 
+		const unfinished = deadlines.find(({ field }) => unfinishedDeadlines[field]);
+		if(unfinished){
+			Alert.alert("Missing details", `Please select both the date and the time of "${unfinished.label}", or clear it.`);
+			return false;
+		}
+
 		if(appStore.tourSchedule.minimumSeats > appStore.tourSchedule.maximumSeats){
 			Alert.alert("Invalid seats", "Minimum seats cannot be more than maximum seats.");
 			return false;
@@ -442,21 +448,41 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 	};
 
 	// Booking and confirmation times: a date and time each, all optional.
-	const [pickingDeadline, setPickingDeadline] = useState<ScheduleDeadline | null>(null);
-	const setDeadline = (field: ScheduleDeadline, value: string): void => {
+	const [pickingDeadline, setPickingDeadline] = useState<{ field: ScheduleDeadline; kind: "date" | "time" } | null>(null);
+	// A date or time chosen while the other is still missing. The store only gets the two together.
+	const [unfinishedDeadlines, setUnfinishedDeadlines] = useState<Partial<Record<ScheduleDeadline, { date: string; time: string }>>>({});
+	const deadlineParts = (field: ScheduleDeadline): { date: string; time: string } => {
+		const [date = "", time = ""] = (appStore.tourSchedule[field] || "").split("T");
+		return unfinishedDeadlines[field] || { date, time };
+	};
+	const setDeadline = (field: ScheduleDeadline, date: string, time: string): void => {
+		const unfinished = !date !== !time;
+		setUnfinishedDeadlines((prev) => ({ ...prev, [field]: unfinished ? { date, time } : undefined }));
+		if (unfinished) return;
+		const value = date ? `${date}T${time}` : "";
 		if (field === "bookingStartTime") appStore.tourSchedule.setBookingStartTime(value);
 		else if (field === "bookingConfirmStartTime") appStore.tourSchedule.setBookingConfirmStartTime(value);
 		else appStore.tourSchedule.setTourConfirmEndTime(value);
 	};
-	const onDeadlineConfirm = (date: Date): void => {
-		const field = pickingDeadline;
+	const onDeadlineConfirm = (picked: Date): void => {
+		if (!pickingDeadline) return;
+		const { field, kind } = pickingDeadline;
+		const { date, time } = deadlineParts(field);
 		setPickingDeadline(null);
-		if (field) setDeadline(field, format(date, "yyyy-MM-dd'T'HH:mm"));
+		if (kind === "date") setDeadline(field, format(picked, "yyyy-MM-dd"), time);
+		else setDeadline(field, date, format(picked, "HH:mm"));
 	};
-	const deadlines: { field: ScheduleDeadline; label: string; helper: string; icon: any; value: string }[] = [
-		{ field: "bookingStartTime", label: "Booking starts", helper: "When travellers can start booking seats.", icon: "event-available", value: appStore.tourSchedule.bookingStartTime },
-		{ field: "bookingConfirmStartTime", label: "Booking confirmation starts", helper: "When bookings start being confirmed.", icon: "fact-check", value: appStore.tourSchedule.bookingConfirmStartTime },
-		{ field: "tourConfirmEndTime", label: "Tour confirmation ends", helper: "The last moment to confirm that the tour will run.", icon: "event-busy", value: appStore.tourSchedule.tourConfirmEndTime },
+	// Where the picker opens: at what was chosen before, otherwise now.
+	const deadlinePickerDate = (): Date => {
+		if (!pickingDeadline) return defaultDate;
+		const { date, time } = deadlineParts(pickingDeadline.field);
+		if (pickingDeadline.kind === "date") return date ? parseISO(date) : defaultDate;
+		return time ? parseISO(`${format(defaultDate, "yyyy-MM-dd")}T${time}`) : defaultDate;
+	};
+	const deadlines: { field: ScheduleDeadline; label: string; helper: string; value: string }[] = [
+		{ field: "bookingStartTime", label: "Booking starts", helper: "When travellers can start booking seats.", value: appStore.tourSchedule.bookingStartTime },
+		{ field: "bookingConfirmStartTime", label: "Booking confirmation starts", helper: "When bookings start being confirmed.", value: appStore.tourSchedule.bookingConfirmStartTime },
+		{ field: "tourConfirmEndTime", label: "Tour confirmation ends", helper: "The last moment to confirm that the tour will run.", value: appStore.tourSchedule.tourConfirmEndTime },
 	];
 	// They should follow each other and end before the tour leaves. Only a hint: nothing is refused.
 	const deadlineWarning = (): string => {
@@ -651,22 +677,38 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 
 			<View style={styles.card}>
 				<SectionHeader icon="event-note" title="Booking & Confirmation" subtitle="Optional times before the tour leaves" />
-				{deadlines.map(({ field, label, helper, icon, value }) => (
-					<View key={field} style={styles.field}>
-						<FieldLabel part={field}>{label}</FieldLabel>
-						<View style={styles.deadlineRow}>
-							<View style={{ flex: 1 }}>
-								<PickerField icon={icon} value={value ? format(parseISO(value), "EEE, d MMM yyyy · h:mm a") : ""} placeholder="Select date and time" onPress={() => setPickingDeadline(field)} />
+				{deadlines.map(({ field, label, helper }) => {
+					const { date, time } = deadlineParts(field);
+					return (
+						<View key={field} style={styles.field}>
+							<View style={styles.deadlineHeader}>
+								<RNText style={styles.deadlineTitle}>{label}</RNText>
+								{renderSaveState(field)}
+								<View style={{ flex: 1 }} />
+								{date || time ? (
+									<TouchableOpacity onPress={() => setDeadline(field, "", "")} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Clear ${label.toLowerCase()}`}>
+										<RNText style={styles.clearText}>Clear</RNText>
+									</TouchableOpacity>
+								) : null}
 							</View>
-							{value ? (
-								<TouchableOpacity onPress={() => setDeadline(field, "")} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Clear ${label.toLowerCase()}`}>
-									<MDIcon name="close" size={20} color={MUTED} />
-								</TouchableOpacity>
-							) : null}
+							<View style={styles.row}>
+								<View style={styles.rowItem}>
+									<FieldLabel>Date</FieldLabel>
+									<PickerField icon="calendar-today" value={formatDisplayDate(date)} placeholder="Select date" onPress={() => setPickingDeadline({ field, kind: "date" })} />
+								</View>
+								<View style={styles.rowItem}>
+									<FieldLabel>Time</FieldLabel>
+									<PickerField icon="schedule" value={formatDisplayTime(time)} placeholder="Select time" onPress={() => setPickingDeadline({ field, kind: "time" })} />
+								</View>
+							</View>
+							{unfinishedDeadlines[field] ? (
+								<RNText style={[styles.helperText, styles.unfinishedText]}>Select the {date ? "time" : "date"} too, or it won't be saved.</RNText>
+							) : (
+								<RNText style={styles.helperText}>{helper}</RNText>
+							)}
 						</View>
-						<RNText style={styles.helperText}>{helper}</RNText>
-					</View>
-				))}
+					);
+				})}
 				{deadlineWarning() ? (
 					<View style={styles.warning}>
 						<MDIcon name="warning-amber" size={16} color="#B45309" />
@@ -887,9 +929,18 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 				onCancel={() => setStartTimePickerVisibility(false)}/>	
 
 			<DateTimePickerModal
-				isVisible={!!pickingDeadline}
-				mode="datetime"
-				date={pickingDeadline && appStore.tourSchedule[pickingDeadline] ? parseISO(appStore.tourSchedule[pickingDeadline]) : defaultDate}
+				isVisible={pickingDeadline?.kind === "date"}
+				date={deadlinePickerDate()}
+				pickerComponentStyleIOS={{ height: 300 }}
+				mode="date"
+				display="inline"
+				onConfirm={onDeadlineConfirm}
+				onCancel={() => setPickingDeadline(null)}/>
+
+			<DateTimePickerModal
+				isVisible={pickingDeadline?.kind === "time"}
+				mode="time"
+				date={deadlinePickerDate()}
 				onConfirm={onDeadlineConfirm}
 				onCancel={() => setPickingDeadline(null)}/>
 
@@ -960,7 +1011,10 @@ const styles = StyleSheet.create({
 		flex: 1,
 		marginHorizontal: 6,
 	},
-	deadlineRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+	deadlineHeader: { flexDirection: "row", alignItems: "center", minHeight: 22, marginBottom: 2 },
+	deadlineTitle: { fontSize: 14, fontWeight: "700", color: "#111827" },
+	clearText: { fontSize: 12, fontWeight: "700", color: PRIMARY },
+	unfinishedText: { color: "#B45309" },
 	warning: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#FEF3C7", borderRadius: 10, padding: 10 },
 	warningText: { flex: 1, fontSize: 12, color: "#B45309", fontWeight: "600" },
 	autosave: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginBottom: 14 },
