@@ -254,8 +254,21 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 				<MaterialIcons name={all ? "check-circle" : "schedule"} size={14} color={color} />
 				<Text style={[styles.confirmedText, { color }]}>
 					{all ? "Confirmed" : confirmed ? `${confirmed} of ${plural(person.seatCount)} confirmed` : status === "Cancelled" ? "Tour cancelled" : "Pending"}
-					{paid > 0 ? ` · ${formatMoney(paid)} paid` : ""}{refunded > 0 ? ` · ${formatMoney(refunded)} returned` : ""}
+					{show === "mine" && paid > 0 ? ` · ${formatMoney(paid)} paid` : ""}{show === "mine" && refunded > 0 ? ` · ${formatMoney(refunded)} returned` : ""}
 				</Text>
+			</View>
+		);
+	};
+
+	// For admins: always there, so that it is clear who hasn't paid.
+	const renderPaid = (person: PassengerBookings) => {
+		const paid = moneyOf(person, "paid");
+		const refunded = moneyOf(person, "refunded");
+		return (
+			<View style={styles.paidRow}>
+				<Text style={styles.paidLabel}>Paid</Text>
+				<Text style={[styles.paidAmount, { color: paid > 0 ? "#047857" : "#6B7280" }]}>{formatMoney(paid)}</Text>
+				{refunded > 0 && <Text style={styles.paidLabel}> · {formatMoney(refunded)} returned</Text>}
 			</View>
 		);
 	};
@@ -276,6 +289,7 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 				</Text>
 				{renderSeats(person)}
 				{renderConfirmed(person)}
+				{show === "all" && renderPaid(person)}
 				{show === "mine" && (
 					<View style={styles.seeSeats}>
 						<Text style={styles.seeSeatsText}>See on seat map</Text>
@@ -446,6 +460,9 @@ const styles = StyleSheet.create({
 	cancelledText: { fontSize: 13, fontWeight: "700", color: "#DC2626" },
 	confirmedRow: { flexDirection: "row", alignItems: "center", marginTop: 4 },
 	confirmedText: { flexShrink: 1, marginLeft: 4, fontSize: 13, fontWeight: "600" },
+	paidRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", marginTop: 6 },
+	paidLabel: { fontSize: 13, color: "#6B7280" },
+	paidAmount: { marginLeft: 6, fontSize: 15, fontWeight: "700" },
 	payment: { marginTop: 10, padding: 12, borderRadius: 12, backgroundColor: "#F9FAFB" },
 	paymentRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 3 },
 	paymentLabel: { flexShrink: 1, marginRight: 8, fontSize: 13, color: "#6B7280" },
