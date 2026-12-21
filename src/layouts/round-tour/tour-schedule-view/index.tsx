@@ -196,7 +196,7 @@ const TourScheduleView = (): React.ReactElement => {
 							return (
 								<View key={step.key} style={styles.step}>
 									<View style={styles.stepTrack}>
-										<View style={[styles.stepLine, index === 0 && styles.stepLineHidden, reached && { backgroundColor: status.fg }]} />
+										<View style={[styles.stepLine, index === 0 && styles.stepLineHidden, reached && index > 0 && { backgroundColor: status.fg }]} />
 										<View style={[
 											styles.stepDot,
 											reached && { backgroundColor: status.fg, borderColor: status.fg },
@@ -206,12 +206,8 @@ const TourScheduleView = (): React.ReactElement => {
 										</View>
 										<View style={[styles.stepLine, index === SCHEDULE_STATUSES.length - 1 && styles.stepLineHidden, done && { backgroundColor: status.fg }]} />
 									</View>
-									<Text
-										style={[styles.stepLabel, current && { color: status.fg, fontWeight: "800" }]}
-										numberOfLines={2}
-										adjustsFontSizeToFit
-										minimumFontScale={0.7}>
-										{step.label.replace(" ", "\n")}
+									<Text style={[styles.stepLabel, done && styles.stepLabelDone, current && { color: status.fg, fontWeight: "800" }]}>
+										{step.label}
 									</Text>
 								</View>
 							);
@@ -403,7 +399,7 @@ const TourScheduleView = (): React.ReactElement => {
 				)}
 			</View>
 
-			<ScheduleBookings scheduleId={schedule.id} canCancel={showBooking} />
+			<ScheduleBookings scheduleId={schedule.id} canCancel={showCancel} />
 
 			{/* Tags and remarks */}
 			{(tags.length > 0 || !!schedule.remarks) && (
@@ -566,22 +562,25 @@ const styles = StyleSheet.create({
 		color: "#B91C1C",
 		marginLeft: 6,
 	},
+	// One status per row, so that the longest name is always fully visible.
 	stepper: {
-		flexDirection: "row",
-		marginTop: 16,
+		marginTop: 14,
 	},
 	step: {
-		flex: 1,
-		alignItems: "center",
-	},
-	stepTrack: {
 		flexDirection: "row",
 		alignItems: "center",
+		minHeight: 34,
+	},
+	// As wide as the status icon above it, so the names line up with the title.
+	stepTrack: {
+		width: 40,
 		alignSelf: "stretch",
+		alignItems: "center",
+		marginRight: 12,
 	},
 	stepLine: {
 		flex: 1,
-		height: 2,
+		width: 2,
 		backgroundColor: "#E5E7EB",
 	},
 	stepLineHidden: {
@@ -605,11 +604,14 @@ const styles = StyleSheet.create({
 		backgroundColor: "#FFFFFF",
 	},
 	stepLabel: {
-		fontSize: 10,
+		flex: 1,
+		fontSize: 14,
 		fontWeight: "600",
-		color: "#9CA3AF",
-		marginTop: 6,
-		textAlign: "center",
+		color: "#6B7280",
+		paddingVertical: 6,
+	},
+	stepLabelDone: {
+		color: "#374151",
 	},
 	advanceButton: {
 		flexDirection: "row",

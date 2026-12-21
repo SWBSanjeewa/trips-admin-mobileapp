@@ -762,6 +762,7 @@ const styles = StyleSheet.create({
 		flexDirection: "row",
 		alignItems: "center",
 		alignSelf: "flex-start",
+		maxWidth: "100%",
 		borderWidth: 1,
 		borderRadius: 12,
 		paddingHorizontal: 8,
@@ -769,11 +770,10 @@ const styles = StyleSheet.create({
 		marginBottom: 8,
 	},
 	statusPillText: {
-		fontSize: 11,
+		flexShrink: 1,
+		fontSize: 12,
 		fontWeight: "800",
 		marginLeft: 4,
-		letterSpacing: 0.3,
-		textTransform: "uppercase",
 	},
 	vehicleColumn: {
 		width: 100,

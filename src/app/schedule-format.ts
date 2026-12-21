@@ -79,6 +79,7 @@ export const schedulesFor = <T extends { startDate?: string; startTime?: string;
 export type ScheduleStatusStyle = { key: string; label: string; description: string; fg: string; bg: string; border: string; icon: any };
 
 export const SCHEDULE_STATUSES: ScheduleStatusStyle[] = [
+	{ key: "Tour Planned", label: "Tour Planned", description: "Not open for booking yet", fg: "#4338CA", bg: "#EEF2FF", border: "#C7D2FE", icon: "edit-calendar" },
 	{ key: "Booking Start", label: "Booking Start", description: "Accepting bookings", fg: "#047857", bg: "#ECFDF5", border: "#A7F3D0", icon: "event-available" },
 	{ key: "Booking Confirmation", label: "Booking Confirmation", description: "Confirming bookings and collecting payments", fg: "#B45309", bg: "#FFFBEB", border: "#FDE68A", icon: "payments" },
 	{ key: "Tour Confirmation", label: "Tour Confirmation", description: "The tour is confirmed and will run", fg: "#0E7490", bg: "#ECFEFF", border: "#A5F3FC", icon: "verified" },
@@ -89,9 +90,9 @@ export const SCHEDULE_STATUSES: ScheduleStatusStyle[] = [
 export const CANCELLED_STATUS: ScheduleStatusStyle =
 	{ key: "Cancelled", label: "Cancelled", description: "Tour called off", fg: "#B91C1C", bg: "#FEF2F2", border: "#FECACA", icon: "cancel" };
 
-export const DEFAULT_SCHEDULE_STATUS = "Booking Start";
+export const DEFAULT_SCHEDULE_STATUS = "Tour Planned";
 
-// A schedule without a known status is at Booking Start.
+// A schedule without a known status is at Tour Planned.
 export const normalizeScheduleStatus = (status?: string | null): string => {
 	if (status === CANCELLED_STATUS.key) return status;
 	return SCHEDULE_STATUSES.some(s => s.key === status) ? (status as string) : DEFAULT_SCHEDULE_STATUS;
@@ -112,9 +113,9 @@ export const getNextScheduleStatus = (status: string): ScheduleStatusStyle | nul
 
 // A tour can be cancelled any time before it starts running.
 export const canCancelSchedule = (status: string): boolean =>
-	["Booking Start", "Booking Confirmation", "Tour Confirmation"].includes(getScheduleStatus(status).key);
+	["Tour Planned", "Booking Start", "Booking Confirmation", "Tour Confirmation"].includes(getScheduleStatus(status).key);
 
-// Seats can be booked until the tour starts.
+// Seats can be booked from Booking Start until the tour starts.
 export const canBookSchedule = (status: string): boolean =>
 	["Booking Start", "Booking Confirmation", "Tour Confirmation"].includes(getScheduleStatus(status).key);
 
