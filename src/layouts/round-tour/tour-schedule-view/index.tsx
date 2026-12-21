@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator } from "react-native";
 import { useRoute, useNavigation } from "@react-navigation/native";
 import axios from "axios";
@@ -12,7 +12,7 @@ import { addDays } from "date-fns/addDays";
 import AppStore from "../../../store/AppStore";
 import { ScheduleBookings } from "./extra/schedule-bookings.component";
 import { routeBusTypes } from "../../../app/routes-common";
-import { getComfortClassStyle, formatAmount, getPerSeatText, getSeatsText, getScheduleStatus, getNextScheduleStatus, canCancelSchedule, canBookSchedule, SCHEDULE_STATUSES, CANCELLED_STATUS } from "../../../app/schedule-format";
+import { getComfortClassStyle, formatAmount, getPerSeatText, getSeatsText, getScheduleStatus, getNextScheduleStatus, canCancelSchedule, canBookSchedule, scheduleStatusNow, bookingOpensAt, SCHEDULE_STATUSES, CANCELLED_STATUS, ScheduleStatusStyle } from "../../../app/schedule-format";
 import { BASE_URL } from "../../../config";
 
 const PRIMARY = "#4F46E5";
@@ -40,6 +40,17 @@ const TourScheduleView = (): React.ReactElement => {
 	const [changingStatus, setChangingStatus] = useState(false);
 	const schedule: any = appStore.tourSchedules.tourSchedules.find((s: any) => s.id === route.params?.id);
 
+	// Tour Planned becomes Booking Start at the booking start time.
+	const currentStatus: string = schedule ? scheduleStatusNow(schedule) : "";
+	const opensAt: string = schedule ? bookingOpensAt(schedule) : "";
+	const [, redraw] = useState(0);
+	// Shows booking opening while the page stays open.
+	useEffect(() => {
+		if (!opensAt) return;
+		const timer = setInterval(() => redraw((count) => count + 1), 10000);
+		return () => clearInterval(timer);
+	}, [opensAt]);
+
 	const onEditPress = () => {
 		// Load this schedule into the form, then open it in edit mode.
 		appStore.tourSchedule.populate(schedule);
@@ -65,24 +76,29 @@ const TourScheduleView = (): React.ReactElement => {
 	const changeStatus = async (nextStatus: string) => {
 		setChangingStatus(true);
 		try {
-			await axios.put(BASE_URL + "/tourSchedules/" + schedule.id + "/status", { status: nextStatus }, {
+			const { data } = await axios.put(BASE_URL + "/tourSchedules/" + schedule.id + "/status", { status: nextStatus }, {
 				headers: { "Accept": "application/json", "token": appStore.user.accessToken },
 			});
 			appStore.tourSchedules.setTourScheduleStatus(schedule.id, nextStatus);
-		} catch (err) {
+			// Cleared when going back to Tour Planned after booking had started.
+			if (typeof data?.bookingStartTime === "string") {
+				appStore.tourSchedules.updateTourScheduleFields(schedule.id, { bookingStartTime: data.bookingStartTime });
+			}
+		} catch (err: any) {
 			console.log(err);
-			Alert.alert("Could not change status", "Please check your connection and try again.");
+			Alert.alert("Could not change status", err?.response?.data?.message || "Please check your connection and try again.");
 		} finally {
 			setChangingStatus(false);
 		}
 	};
 
-	const onAdvanceStatusPress = () => {
-		const next = getNextScheduleStatus(schedule.status);
-		if (!next) return;
+	// Any status can be chosen, forward or back.
+	const onMoveToPress = (next: ScheduleStatusStyle) => {
+		const clearsStart = next.key === "Tour Planned" && !!schedule.bookingStartTime && !bookingOpensAt({ ...schedule, status: next.key });
 		Alert.alert(
 			`Move to ${next.label}?`,
-			`${next.description}. The schedule will move from ${getScheduleStatus(schedule.status).label} to ${next.label}.`,
+			`${next.description}. The schedule will move from ${getScheduleStatus(currentStatus).label} to ${next.label}.` +
+			(clearsStart ? " Its booking start time has passed and will be cleared." : ""),
 			[
 				{ text: "Cancel", style: "cancel" },
 				{ text: `Move to ${next.label}`, onPress: () => changeStatus(next.key) },
@@ -142,13 +158,14 @@ const TourScheduleView = (): React.ReactElement => {
 	const classStyle = comfortClass ? getComfortClassStyle(comfortClass) : null;
 	const classInfo = routeBusTypes.find(t => t.name === comfortClass);
 	const tags: string[] = (schedule.tags || []).slice();
-	const status = getScheduleStatus(schedule.status);
+	const status = getScheduleStatus(currentStatus);
 	const statusIndex = SCHEDULE_STATUSES.findIndex(st => st.key === status.key);
-	const nextStatus = getNextScheduleStatus(schedule.status);
+	const nextStatus = getNextScheduleStatus(currentStatus);
 	const isCancelled = status.key === CANCELLED_STATUS.key;
 	const isCompleted = status.key === "Tour Completed";
-	const showCancel = canCancelSchedule(schedule.status);
-	const showBooking = canBookSchedule(schedule.status);
+	const showCancel = canCancelSchedule(currentStatus);
+	const canBook = canBookSchedule(currentStatus);
+	const beforeBooking = status.key === "Tour Planned";
 
 	return (
 		<View style={styles.screen}>
@@ -178,7 +195,7 @@ const TourScheduleView = (): React.ReactElement => {
 					<View style={{ flex: 1 }}>
 						<Text style={styles.smallLabel}>Status</Text>
 						<Text style={[styles.statusTitle, { color: status.fg }]}>{status.label}</Text>
-						<Text style={styles.statusDescription}>{status.description}</Text>
+						<Text style={styles.statusDescription}>{opensAt ? `Booking opens ${opensAt}` : status.description}</Text>
 					</View>
 				</View>
 
@@ -188,13 +205,22 @@ const TourScheduleView = (): React.ReactElement => {
 						<Text style={[styles.cancelledBannerText, { color: status.fg }]}>This tour was cancelled and will not run.</Text>
 					</View>
 				) : (
-					<View style={styles.stepper} accessible accessibilityLabel={`Status ${status.label}, step ${statusIndex + 1} of ${SCHEDULE_STATUSES.length}`}>
+					<View style={styles.stepper}>
+						<Text style={styles.stepperHint}>Tap a status to move the tour to it</Text>
 						{SCHEDULE_STATUSES.map((step, index) => {
 							const done = index < statusIndex;
 							const current = index === statusIndex;
 							const reached = done || current;
 							return (
-								<View key={step.key} style={styles.step}>
+								<TouchableOpacity
+									key={step.key}
+									style={styles.step}
+									onPress={() => onMoveToPress(step)}
+									disabled={current || changingStatus || deleting}
+									activeOpacity={0.6}
+									accessibilityRole="button"
+									accessibilityState={{ selected: current }}
+									accessibilityLabel={current ? `${step.label}, current status` : `Move to ${step.label}`}>
 									<View style={styles.stepTrack}>
 										<View style={[styles.stepLine, index === 0 && styles.stepLineHidden, reached && index > 0 && { backgroundColor: status.fg }]} />
 										<View style={[
@@ -209,7 +235,7 @@ const TourScheduleView = (): React.ReactElement => {
 									<Text style={[styles.stepLabel, done && styles.stepLabelDone, current && { color: status.fg, fontWeight: "800" }]}>
 										{step.label}
 									</Text>
-								</View>
+								</TouchableOpacity>
 							);
 						})}
 					</View>
@@ -218,7 +244,7 @@ const TourScheduleView = (): React.ReactElement => {
 				{nextStatus && (
 					<TouchableOpacity
 						style={[styles.advanceButton, { backgroundColor: nextStatus.bg, borderColor: nextStatus.border }, changingStatus && { opacity: 0.6 }]}
-						onPress={onAdvanceStatusPress}
+						onPress={() => onMoveToPress(nextStatus)}
 						disabled={changingStatus || deleting}
 						activeOpacity={0.8}
 						accessibilityRole="button"
@@ -385,17 +411,21 @@ const TourScheduleView = (): React.ReactElement => {
 					</Text>
 				</View>
 
-				{showBooking && (
+				{(canBook || beforeBooking) && (
 					<TouchableOpacity
-						style={styles.bookButton}
+						style={[styles.bookButton, beforeBooking && styles.bookButtonDisabled]}
 						onPress={onAddBookingPress}
-						disabled={deleting || changingStatus}
+						disabled={!canBook || deleting || changingStatus}
 						activeOpacity={0.85}
 						accessibilityRole="button"
+						accessibilityState={{ disabled: !canBook }}
 						accessibilityLabel="Add booking">
-						<MaterialIcons name="person-add-alt-1" size={18} color={PRIMARY} />
-						<Text style={styles.bookButtonText}>Add Booking</Text>
+						<MaterialIcons name="person-add-alt-1" size={18} color={beforeBooking ? "#9CA3AF" : PRIMARY} />
+						<Text style={[styles.bookButtonText, beforeBooking && { color: "#9CA3AF" }]}>Add Booking</Text>
 					</TouchableOpacity>
+				)}
+				{beforeBooking && (
+					<Text style={styles.bookButtonNote}>{opensAt ? `Booking opens ${opensAt}` : "Move the tour to Booking Start to take bookings"}</Text>
 				)}
 			</View>
 
@@ -569,7 +599,12 @@ const styles = StyleSheet.create({
 	step: {
 		flexDirection: "row",
 		alignItems: "center",
-		minHeight: 34,
+		minHeight: 40,
+	},
+	stepperHint: {
+		fontSize: 12,
+		color: "#6B7280",
+		marginBottom: 6,
 	},
 	// As wide as the status icon above it, so the names line up with the title.
 	stepTrack: {
@@ -885,6 +920,16 @@ const styles = StyleSheet.create({
 		borderColor: "#C7D2FE",
 		backgroundColor: "#EEF2FF",
 		marginTop: 14,
+	},
+	bookButtonDisabled: {
+		backgroundColor: "#F3F4F6",
+		borderColor: "#E5E7EB",
+	},
+	bookButtonNote: {
+		fontSize: 12,
+		color: "#6B7280",
+		textAlign: "center",
+		marginTop: 6,
 	},
 	bookButtonText: {
 		color: PRIMARY,

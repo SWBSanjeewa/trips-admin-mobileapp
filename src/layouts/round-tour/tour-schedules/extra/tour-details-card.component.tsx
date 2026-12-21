@@ -37,7 +37,7 @@ import {
 import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 
 import {routeTypes, getRouteColor, vehcileTypes, getVehicleColor}  from "../../../../app/routes-common";
-import { getComfortClassStyle, formatAmount, getPerSeatText, getSeatsText, getScheduleStatus, schedulesFor, countBookedSeats } from "../../../../app/schedule-format";
+import { getComfortClassStyle, formatAmount, getPerSeatText, getSeatsText, getScheduleStatus, scheduleStatusNow, schedulesFor, countBookedSeats } from "../../../../app/schedule-format";
 
 import EvilIcons from '@expo/vector-icons/EvilIcons';
 
@@ -268,7 +268,7 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 		const maxSeats = Number(item.maximumSeats) || 0;
 		const showFooter = totalPrice > 0 || maxSeats > 0;
 		const classStyle = item.comfortClass ? getComfortClassStyle(item.comfortClass) : null;
-		const status = getScheduleStatus(item.status);
+		const status = getScheduleStatus(scheduleStatusNow(item));
 		const perSeatText = getPerSeatText(totalPrice, minSeats, maxSeats);
 		const seatsText = getSeatsText(minSeats, maxSeats);
 		const bookedSeats = Number(item.bookedSeats) || 0;

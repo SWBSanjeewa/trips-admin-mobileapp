@@ -488,7 +488,7 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 		return time ? parseISO(`${format(defaultDate, "yyyy-MM-dd")}T${time}`) : defaultDate;
 	};
 	const deadlines: { field: ScheduleDeadline; label: string; helper: string; value: string }[] = [
-		{ field: "bookingStartTime", label: "Booking starts", helper: "When travellers can start booking seats.", value: appStore.tourSchedule.bookingStartTime },
+		{ field: "bookingStartTime", label: "Booking starts", helper: "Booking opens by itself at this time.", value: appStore.tourSchedule.bookingStartTime },
 		{ field: "bookingConfirmStartTime", label: "Booking confirmation starts", helper: "When bookings start being confirmed.", value: appStore.tourSchedule.bookingConfirmStartTime },
 		{ field: "tourConfirmEndTime", label: "Tour confirmation ends", helper: "The last moment to confirm that the tour will run.", value: appStore.tourSchedule.tourConfirmEndTime },
 	];

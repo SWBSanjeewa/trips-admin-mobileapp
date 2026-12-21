@@ -103,6 +103,22 @@ export const getScheduleStatus = (status: string): ScheduleStatusStyle => {
 	return SCHEDULE_STATUSES.find(s => s.key === current) || CANCELLED_STATUS;
 };
 
+type BookingTimes = { status?: string; bookingStartTime?: string };
+
+// The status right now: Tour Planned becomes Booking Start at bookingStartTime. The server does the same.
+export const scheduleStatusNow = (schedule: BookingTimes, now: Date = new Date()): string => {
+	const status = normalizeScheduleStatus(schedule.status);
+	return status === "Tour Planned" && !!schedule.bookingStartTime && schedule.bookingStartTime <= format(now, "yyyy-MM-dd'T'HH:mm")
+		? "Booking Start" : status;
+};
+
+// When a planned tour opens for booking by itself, e.g. "Sat, 26 Dec 2026, 8:00 AM"; "" when it won't.
+export const bookingOpensAt = (schedule: BookingTimes, now: Date = new Date()): string => {
+	const time = schedule.bookingStartTime || "";
+	return normalizeScheduleStatus(schedule.status) === "Tour Planned" && time > format(now, "yyyy-MM-dd'T'HH:mm")
+		? format(new Date(time), "EEE, d MMM yyyy, h:mm a") : "";
+};
+
 // The stage after the given one, or null once Tour Completed or Cancelled.
 export const getNextScheduleStatus = (status: string): ScheduleStatusStyle | null => {
 	const current = getScheduleStatus(status);

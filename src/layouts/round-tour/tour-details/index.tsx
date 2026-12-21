@@ -17,7 +17,7 @@ import { BackButton } from "../../../components/back-button.component";
 import { MarqueeText } from "../../../components/marquee-text.component";
 import { RouteLine } from "../../../components/route-line.component";
 import { getTagColor } from "../../../app/routes-common";
-import { countBookedSeats, formatAmount, getScheduleStatus } from "../../../app/schedule-format";
+import { countBookedSeats, formatAmount, getScheduleStatus, scheduleStatusNow } from "../../../app/schedule-format";
 import { BASE_URL } from "../../../config";
 
 const PRIMARY = "#4F46E5";
@@ -43,7 +43,7 @@ const upcomingOf = (schedules: any[]): any[] => {
 	const today = format(new Date(), "yyyy-MM-dd");
 	return schedules
 		.filter((s) => {
-			const status = getScheduleStatus(s.status).key;
+			const status = scheduleStatusNow(s);
 			if (status === "Tour Start") return true;
 			return status !== "Tour Completed" && status !== "Cancelled" && (s.startDate || "") >= today;
 		})
@@ -209,7 +209,7 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 	const onPhotoError = (url: string) => setFailedPhotos((prev) => (prev.includes(url) ? prev : [...prev, url]));
 
 	const renderDeparture = (schedule: any, index: number) => {
-		const status = getScheduleStatus(schedule.status);
+		const status = getScheduleStatus(scheduleStatusNow(schedule));
 		const date = parseDate(schedule.startDate);
 		const booked = countBookedSeats(schedule.bookings);
 		const max = Number(schedule.maximumSeats) || 0;
