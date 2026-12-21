@@ -129,7 +129,7 @@ export const useScheduleAutosave = (id: string, options: Options = {}) => {
 					synced[part] = fields;
 					// The details page and the lists show this one.
 					appStore.tourSchedules.updateTourScheduleFields(id, fields);
-					// Fewer minimum seats can move the schedule to Payments.
+					// Fewer minimum seats can move the schedule to Booking Confirmation.
 					if (data.status) appStore.tourSchedules.setTourScheduleStatus(id, data.status);
 					setSaveState(part, "saved");
 					latestOptions.current.onSaved?.(part);

@@ -23,7 +23,7 @@ const TourSchedule = types.model({
   tourId: types.optional(types.string, ""),
   vehicleSeatLayoutId: types.optional(types.string, ""), 
   remarks: types.optional(types.string, ""),  
-  status: types.optional(types.string, DEFAULT_SCHEDULE_STATUS),   // Open, Payments, Confirmed, InProgress, Completed, Cancelled
+  status: types.optional(types.string, DEFAULT_SCHEDULE_STATUS),   // one of SCHEDULE_STATUSES, or Cancelled
   noOfDays: types.optional(types.string, "1"),
   startDate: types.optional(types.string, ""),
   startTime: types.optional(types.string, ""),

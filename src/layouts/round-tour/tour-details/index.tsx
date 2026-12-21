@@ -44,8 +44,8 @@ const upcomingOf = (schedules: any[]): any[] => {
 	return schedules
 		.filter((s) => {
 			const status = getScheduleStatus(s.status).key;
-			if (status === "InProgress") return true;
-			return status !== "Completed" && status !== "Cancelled" && (s.startDate || "") >= today;
+			if (status === "Tour Start") return true;
+			return status !== "Tour Completed" && status !== "Cancelled" && (s.startDate || "") >= today;
 		})
 		.sort((a, b) => `${a.startDate} ${a.startTime}`.localeCompare(`${b.startDate} ${b.startTime}`));
 };
@@ -232,7 +232,7 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 						<Text style={styles.dateDay}>{date ? format(date, "d") : "–"}</Text>
 					</View>
 					<View style={styles.flex}>
-						<View style={styles.rowBetween}>
+						<View style={[styles.rowBetween, styles.departureTop]}>
 							<Text style={styles.rowTitle} numberOfLines={1}>
 								{[date && format(date, "EEE"), displayTime(schedule.startTime)].filter(Boolean).join(" · ") || "Time not set"}
 							</Text>
@@ -456,6 +456,8 @@ const styles = StyleSheet.create({
 	sectionRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 20, marginBottom: 8 },
 	link: { fontSize: 13, fontWeight: "700", color: PRIMARY, marginRight: 4 },
 	rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+	// On a narrow phone a long status goes below the time.
+	departureTop: { flexWrap: "wrap", rowGap: 3 },
 	rowTitle: { flexShrink: 1, fontSize: 15, fontWeight: "700", color: "#1E1B4B" },
 	rowText: { fontSize: 13, color: "#6B7280", marginTop: 1 },
 

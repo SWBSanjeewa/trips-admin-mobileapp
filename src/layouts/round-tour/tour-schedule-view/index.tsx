@@ -146,7 +146,7 @@ const TourScheduleView = (): React.ReactElement => {
 	const statusIndex = SCHEDULE_STATUSES.findIndex(st => st.key === status.key);
 	const nextStatus = getNextScheduleStatus(schedule.status);
 	const isCancelled = status.key === CANCELLED_STATUS.key;
-	const isCompleted = status.key === "Completed";
+	const isCompleted = status.key === "Tour Completed";
 	const showCancel = canCancelSchedule(schedule.status);
 	const showBooking = canBookSchedule(schedule.status);
 
@@ -208,10 +208,10 @@ const TourScheduleView = (): React.ReactElement => {
 									</View>
 									<Text
 										style={[styles.stepLabel, current && { color: status.fg, fontWeight: "800" }]}
-										numberOfLines={1}
+										numberOfLines={2}
 										adjustsFontSizeToFit
-										minimumFontScale={0.8}>
-										{step.label}
+										minimumFontScale={0.7}>
+										{step.label.replace(" ", "\n")}
 									</Text>
 								</View>
 							);
@@ -609,6 +609,7 @@ const styles = StyleSheet.create({
 		fontWeight: "600",
 		color: "#9CA3AF",
 		marginTop: 6,
+		textAlign: "center",
 	},
 	advanceButton: {
 		flexDirection: "row",

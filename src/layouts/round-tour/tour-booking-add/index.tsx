@@ -92,7 +92,8 @@ const TourBookingAdd = (): React.ReactElement => {
 			const bookedFor = saved?.booking?.name || saved?.booking?.mobileNumber;
 			// An older server ignores the seats and books one without a number.
 			const savedSeats: number[] = bookingSeats(saved?.booking);
-			const movedToPayments = saved?.status === "Payments" && getScheduleStatus(schedule?.status).key !== "Payments";
+			const movedToConfirmation = !!saved?.status && getScheduleStatus(saved.status).key === "Booking Confirmation"
+				&& getScheduleStatus(schedule?.status).key !== "Booking Confirmation";
 			if (saved?.status) appStore.tourSchedules.setTourScheduleStatus(scheduleId, saved.status);
 			if (typeof saved?.bookedSeats === "number") appStore.tourSchedules.setTourScheduleBookedSeats(scheduleId, saved.bookedSeats);
 			if (!chosenNumbers.every((seat) => savedSeats.includes(seat))) {
@@ -101,7 +102,7 @@ const TourBookingAdd = (): React.ReactElement => {
 				Alert.alert(
 					`${plural(chosenNumbers.length)} booked`,
 					`${chosenNumbers.length === 1 ? "Seat" : "Seats"} ${chosenNumbers.join(", ")}${bookedFor ? ` for ${bookedFor}` : ""}.` +
-					(movedToPayments ? " Minimum seats reached, so the schedule moved to Payments." : ""),
+					(movedToConfirmation ? " Minimum seats reached, so the schedule moved to Booking Confirmation." : ""),
 				);
 			}
 			if (open.current) navigation.goBack();
