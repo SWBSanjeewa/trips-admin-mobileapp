@@ -25,9 +25,12 @@ const STATUS: Record<TransactionStatus, { label: string; color: string; bg: stri
 	CHARGEDBACK: { label: "Returned to the card", color: "#DC2626", bg: "#FEE2E2", icon: "undo" },
 };
 
+const TOUR_PAYMENT = { label: "Paid from balance", color: "#1E1B4B", bg: "#EEF2FF", icon: "remove" as any };
+const TOUR_REFUND = { label: "Returned", color: "#047857", bg: "#D1FAE5", icon: "undo" as any };
+
 const errorMessage = (err: any): string => err?.response?.data?.message || "Please check your connection and try again.";
 
-/** The user's balance, topping it up by card, and the past top-ups. */
+/** The user's balance, topping it up by card, and what went in and out. */
 const AccountPage = (): React.ReactElement => {
 	const appStore = useStore(AppStore);
 	const navigation = useNavigation<any>();
@@ -143,19 +146,23 @@ const AccountPage = (): React.ReactElement => {
 	const busy = starting || confirming;
 
 	const renderTransaction = (item: AccountTransaction, index: number) => {
-		const status = STATUS[item.status] || STATUS.PENDING;
+		const isPayment = item.type === "TourPayment";
+		const isRefund = item.type === "TourRefund";
+		const status = isPayment ? TOUR_PAYMENT : isRefund ? TOUR_REFUND : STATUS[item.status] || STATUS.PENDING;
+		const title = isPayment ? "Tour booking" : isRefund ? "Tour refund" : `Top up${item.method ? ` · ${item.method}` : ""}`;
 		return (
 			<View key={item.id} style={[styles.row, index > 0 && styles.rowBorder]}>
 				<View style={[styles.rowIcon, { backgroundColor: status.bg }]}>
 					<MaterialIcons name={status.icon} size={18} color={status.color} />
 				</View>
 				<View style={styles.rowTexts}>
-					<Text style={styles.rowTitle}>Top up{item.method ? ` · ${item.method}` : ""}</Text>
+					<Text style={styles.rowTitle}>{title}</Text>
+					{!!item.description && <Text style={styles.rowDate} numberOfLines={1}>{item.description}</Text>}
 					<Text style={styles.rowDate}>{format(new Date(item.createdTime), "d MMM yyyy, h:mm a")}</Text>
 				</View>
 				<View style={styles.rowEnd}>
-					<Text style={[styles.rowAmount, item.status === "PAID" ? { color: "#047857" } : styles.rowAmountUnpaid]}>
-						{item.status === "PAID" ? "+ " : ""}{formatMoney(item.amount, item.currency)}
+					<Text style={[styles.rowAmount, item.status !== "PAID" ? styles.rowAmountUnpaid : { color: isPayment ? "#1E1B4B" : "#047857" }]}>
+						{item.status !== "PAID" ? "" : isPayment ? "- " : "+ "}{formatMoney(Math.abs(item.amount), item.currency)}
 					</Text>
 					<Text style={[styles.rowStatus, { color: status.color }]}>{status.label}</Text>
 				</View>

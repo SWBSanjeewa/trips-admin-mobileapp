@@ -12,13 +12,20 @@ import { BASE_URL } from "../../../../config";
 
 const client = axios.create({ baseURL: BASE_URL, timeout: 20000 });
 
-type Booking = { id: string; name?: string; mobileNumber?: string; bookedBy?: string; seatNumbers?: number[]; status?: string; confirmedTime?: string };
+type Booking = { id: string; name?: string; mobileNumber?: string; bookedBy?: string; seatNumbers?: number[]; status?: string; confirmedTime?: string; paid?: number; refunded?: number };
+
+// The money paid for the tour and which account transaction each amount came from. Only admins get it.
+type Deposits = {
+	total: number;
+	currency: string;
+	items: { transactionId: string; bookingId: string; mobileNumber?: string; status: string; amount: number; refunded: number }[];
+};
 
 const errorMessage = (err: any): string => err?.response?.data?.message || "Please check your connection and try again.";
 
 const plural = (count: number): string => `${count} ${count === 1 ? "seat" : "seats"}`;
 
-// The price of the user's own bookings on this tour, and their account.
+// What confirming the user's own bookings on this tour still costs, and their account.
 type Payment = { seats: number; price: number; balance: number; currency: string; enough: boolean };
 
 type Props = {
@@ -44,6 +51,7 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 	const [bookings, setBookings] = useState<Booking[] | null>(null);
 	const [cancelled, setCancelled] = useState<Booking[]>([]);
 	const [payment, setPayment] = useState<Payment | null>(null);
+	const [deposits, setDeposits] = useState<Deposits | null>(null);
 	const [loadError, setLoadError] = useState("");
 	// The person whose seats are being cancelled.
 	const [cancelling, setCancelling] = useState("");
@@ -74,6 +82,7 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 			setBookings(data.bookings);
 			setCancelled(data.cancelledBookings || []);
 			setPayment(data.payment || null);
+			setDeposits(data.deposits || null);
 			appStore.tourSchedules.setTourScheduleBookedSeats(scheduleId, countBookedSeats(data.bookings));
 			// May have been changed on another phone.
 			if (isChanging.current || version !== statusVersion.current) return;
@@ -86,6 +95,13 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 			if (isLatest()) setLoadError(errorMessage(err));
 		}
 	};
+
+	// Cancelling the tour gives the money back.
+	const wasChanging = useRef(changingStatus);
+	useEffect(() => {
+		if (wasChanging.current && !changingStatus && shown.current) load();
+		wasChanging.current = changingStatus;
+	}, [changingStatus]);
 
 	useFocusEffect(useCallback(() => {
 		shown.current = true;
@@ -134,7 +150,7 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 	const confirmMine = async () => {
 		setConfirming(true);
 		try {
-			const { data } = await client.put(`/tourSchedules/${scheduleId}/bookings/confirm`, {}, config());
+			const { data } = await client.put(`/tourSchedules/${scheduleId}/bookings/confirm`, { price: payment?.price }, config());
 			if (!Array.isArray(data?.bookings)) throw new Error("Unexpected confirm response");
 			// An answer asked for before this would show them as not confirmed.
 			latestLoad.current++;
@@ -143,7 +159,7 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 		} catch (err: any) {
 			console.log(err);
 			Alert.alert("Could not confirm", errorMessage(err));
-			// The status or the bookings changed meanwhile.
+			// The status, the price or the bookings changed meanwhile.
 			if (err?.response) load();
 		} finally {
 			setConfirming(false);
@@ -152,11 +168,14 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 
 	const nameOf = (person: PassengerBookings): string => person.name || person.mobileNumber || "this passenger";
 
+	const moneyOf = (person: PassengerBookings, field: "paid" | "refunded"): number => person.bookings.reduce((sum, b) => sum + (b[field] || 0), 0);
+	const refundNote = (person: PassengerBookings, text: string): string => (moneyOf(person, "paid") > 0 ? ` ${text}` : "");
+
 	const onCancelPress = (person: PassengerBookings) => {
 		const numbers = person.seats.length ? ` (${person.seats.join(", ")})` : "";
 		Alert.alert(
 			person.seatCount === 1 ? "Cancel this seat?" : `Cancel all ${person.seatCount} seats?`,
-			`${plural(person.seatCount)}${numbers} booked for ${nameOf(person)} will be free again. This can't be undone.`,
+			`${plural(person.seatCount)}${numbers} booked for ${nameOf(person)} will be free again.${refundNote(person, "What was paid goes back to the account.")} This can't be undone.`,
 			[
 				{ text: person.seatCount === 1 ? "Keep seat" : "Keep seats", style: "cancel" },
 				{ text: person.seatCount === 1 ? "Cancel seat" : "Cancel all", style: "destructive", onPress: () => cancelSeats(person, "all") },
@@ -167,7 +186,7 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 	const onSeatPress = (person: PassengerBookings, seat: number) => {
 		Alert.alert(
 			`Cancel seat ${seat}?`,
-			`Only seat ${seat} of ${nameOf(person)} will be free again. The other seats stay booked.`,
+			`Only seat ${seat} of ${nameOf(person)} will be free again. The other seats stay booked.${refundNote(person, "If this seat was paid for, its share goes back to the account.")}`,
 			[
 				{ text: "Keep seat", style: "cancel" },
 				{ text: "Cancel seat", style: "destructive", onPress: () => cancelSeats(person, seat) },
@@ -228,10 +247,15 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 		const confirmed = countBookedSeats(person.bookings.filter(isConfirmed));
 		const all = confirmed === person.seatCount;
 		const color = all ? "#047857" : "#B45309";
+		const paid = moneyOf(person, "paid");
+		const refunded = moneyOf(person, "refunded");
 		return (
 			<View style={styles.confirmedRow}>
 				<MaterialIcons name={all ? "check-circle" : "schedule"} size={14} color={color} />
-				<Text style={[styles.confirmedText, { color }]}>{all ? "Confirmed" : confirmed ? `${confirmed} of ${plural(person.seatCount)} confirmed` : "Pending"}</Text>
+				<Text style={[styles.confirmedText, { color }]}>
+					{all ? "Confirmed" : confirmed ? `${confirmed} of ${plural(person.seatCount)} confirmed` : status === "Cancelled" ? "Tour cancelled" : "Pending"}
+					{paid > 0 ? ` · ${formatMoney(paid)} paid` : ""}{refunded > 0 ? ` · ${formatMoney(refunded)} returned` : ""}
+				</Text>
 			</View>
 		);
 	};
@@ -286,6 +310,7 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 				<Text style={styles.number} numberOfLines={2}>
 					{person.seats.length ? `${person.seats.length === 1 ? "Seat" : "Seats"} ${[...new Set(person.seats)].join(", ")}` : plural(person.seatCount)}
 					{show === "all" && person.name && person.mobileNumber ? ` · ${person.mobileNumber}` : ""}
+					{moneyOf(person, "refunded") > 0 ? ` · ${formatMoney(moneyOf(person, "refunded"))} returned` : ""}
 				</Text>
 			</View>
 			<Text style={styles.cancelledText}>Cancelled</Text>
@@ -303,7 +328,8 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 		const numbers = unconfirmed.flatMap(bookingSeats).sort((a, b) => a - b);
 		Alert.alert(
 			"Confirm your booking?",
-			`You will travel on this tour with ${plural(count)}${numbers.length ? ` (${numbers.join(", ")})` : ""}.`,
+			`You will travel on this tour with ${plural(count)}${numbers.length ? ` (${numbers.join(", ")})` : ""}.${payment && payment.price > 0
+				? ` ${formatMoney(payment.price, payment.currency)} will be taken from your account, which leaves ${formatMoney(payment.balance - payment.price, payment.currency)}.` : ""}`,
 			[
 				{ text: "Not now", style: "cancel" },
 				{ text: "Confirm", onPress: confirmMine },
@@ -364,6 +390,26 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 				</>
 			)}
 			{listedCancelled.length > 0 && <View style={styles.cancelledList}>{listedCancelled.map(renderCancelled)}</View>}
+			{show === "all" && deposits && (
+				<View style={styles.payment}>
+					<View style={styles.paymentRow}>
+						<Text style={styles.paymentLabel}>Total deposited</Text>
+						<Text style={styles.paymentAmount}>{formatMoney(deposits.total, deposits.currency)}</Text>
+					</View>
+					{deposits.items.map((item) => (
+						<View key={item.transactionId} style={[styles.paymentRow, styles.deposit]}>
+							<View style={styles.person}>
+								<Text style={styles.number}>{(bookings || []).concat(cancelled).find((b) => b.id === item.bookingId)?.name || item.mobileNumber}</Text>
+								<Text style={styles.reference} selectable>Ref {item.transactionId}</Text>
+							</View>
+							<View style={styles.depositEnd}>
+								<Text style={styles.paymentAmount}>{formatMoney(item.amount, deposits.currency)}</Text>
+								{item.refunded > 0 && <Text style={styles.reference}>{item.status === "REFUNDED" ? "Returned" : `${formatMoney(item.refunded, deposits.currency)} returned`}</Text>}
+							</View>
+						</View>
+					))}
+				</View>
+			)}
 		</View>
 	);
 };
@@ -399,11 +445,14 @@ const styles = StyleSheet.create({
 	cancelledName: { color: "#6B7280" },
 	cancelledText: { fontSize: 13, fontWeight: "700", color: "#DC2626" },
 	confirmedRow: { flexDirection: "row", alignItems: "center", marginTop: 4 },
-	confirmedText: { marginLeft: 4, fontSize: 13, fontWeight: "600" },
+	confirmedText: { flexShrink: 1, marginLeft: 4, fontSize: 13, fontWeight: "600" },
 	payment: { marginTop: 10, padding: 12, borderRadius: 12, backgroundColor: "#F9FAFB" },
 	paymentRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 3 },
 	paymentLabel: { flexShrink: 1, marginRight: 8, fontSize: 13, color: "#6B7280" },
 	paymentAmount: { fontSize: 14, fontWeight: "700", color: "#1E1B4B" },
+	deposit: { marginTop: 6, paddingTop: 8, borderTopWidth: 1, borderTopColor: "#EEF0F5" },
+	depositEnd: { alignItems: "flex-end" },
+	reference: { marginTop: 2, fontSize: 11, color: "#6B7280" },
 	topUp: { flexDirection: "row", alignItems: "center", marginTop: 6 },
 	topUpText: { flexShrink: 1, fontSize: 13, fontWeight: "700", color: "#4F46E5" },
 	confirmButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", minHeight: 46, marginTop: 10, borderRadius: 12, backgroundColor: "#047857" },

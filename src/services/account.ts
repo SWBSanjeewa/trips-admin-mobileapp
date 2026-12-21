@@ -4,7 +4,8 @@ import { BASE_URL } from "../config";
 const client = axios.create({ baseURL: BASE_URL, timeout: 20000 });
 
 export type TransactionStatus = "STARTED" | "PENDING" | "PAID" | "FAILED" | "CANCELLED" | "CHARGEDBACK";
-export type AccountTransaction = { id: string; type: string; amount: number; currency: string; status: TransactionStatus; method?: string; createdTime: string };
+// TopUp, TourPayment (amount below 0) or TourRefund.
+export type AccountTransaction = { id: string; type: string; amount: number; currency: string; status: TransactionStatus; method?: string; description?: string; createdTime: string };
 export type Account = {
 	balance: number;
 	currency: string;

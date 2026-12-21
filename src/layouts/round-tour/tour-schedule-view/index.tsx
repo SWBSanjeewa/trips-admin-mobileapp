@@ -67,10 +67,10 @@ const TourScheduleView = (): React.ReactElement => {
 			const id = schedule.id;
 			navigation.goBack();
 			appStore.tourSchedules.removeTourSchedule(id);
-		} catch (err) {
+		} catch (err: any) {
 			console.log(err);
 			setDeleting(false);
-			Alert.alert("Could not delete schedule", "Please check your connection and try again.");
+			Alert.alert("Could not delete schedule", err?.response?.data?.message || "Please check your connection and try again.");
 		}
 	};
 
@@ -110,7 +110,7 @@ const TourScheduleView = (): React.ReactElement => {
 	const onCancelTourPress = () => {
 		Alert.alert(
 			"Cancel this tour?",
-			"The schedule will be marked as Cancelled and can no longer move forward. This can't be undone.",
+			"The schedule will be marked as Cancelled, and everyone who paid gets their money back in their account.",
 			[
 				{ text: "Keep tour", style: "cancel" },
 				{ text: "Cancel tour", style: "destructive", onPress: () => changeStatus(CANCELLED_STATUS.key) },
