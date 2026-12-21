@@ -6,12 +6,12 @@ import { useStore } from "mobx-store-provider";
 import axios from "axios";
 
 import AppStore from "../../../../store/AppStore";
-import { bookingSeats, countBookedSeats, groupBookings, isBookingOf, PassengerBookings } from "../../../../app/schedule-format";
+import { bookingSeats, countBookedSeats, groupBookings, isBookingOf, isConfirmed, PassengerBookings } from "../../../../app/schedule-format";
 import { BASE_URL } from "../../../../config";
 
 const client = axios.create({ baseURL: BASE_URL, timeout: 20000 });
 
-type Booking = { id: string; name?: string; mobileNumber?: string; bookedBy?: string; seatNumbers?: number[]; confirmedTime?: string };
+type Booking = { id: string; name?: string; mobileNumber?: string; bookedBy?: string; seatNumbers?: number[]; status?: string; confirmedTime?: string };
 
 const errorMessage = (err: any): string => err?.response?.data?.message || "Please check your connection and try again.";
 
@@ -38,6 +38,7 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 	const appStore = useStore(AppStore);
 	const navigation = useNavigation<any>();
 	const [bookings, setBookings] = useState<Booking[] | null>(null);
+	const [cancelled, setCancelled] = useState<Booking[]>([]);
 	const [loadError, setLoadError] = useState("");
 	// The person whose seats are being cancelled.
 	const [cancelling, setCancelling] = useState("");
@@ -66,6 +67,7 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 			if (!Array.isArray(data?.bookings)) throw new Error("Unexpected bookings response");
 			if (!isLatest()) return;
 			setBookings(data.bookings);
+			setCancelled(data.cancelledBookings || []);
 			appStore.tourSchedules.setTourScheduleBookedSeats(scheduleId, countBookedSeats(data.bookings));
 			// May have been changed on another phone.
 			if (isChanging.current || version !== statusVersion.current) return;
@@ -108,6 +110,7 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 				setBookings((list) => (onlySeat
 					? (list || []).map((b) => (b.id === booking.id ? { ...b, seatNumbers: bookingSeats(b).filter((s) => s !== which) } : b))
 					: (list || []).filter((b) => b.id !== booking.id)));
+				if (!onlySeat) setCancelled((list) => [...list, booking]);
 				appStore.tourSchedules.setTourScheduleBookedSeats(scheduleId, data.bookedSeats);
 			}
 		} catch (err: any) {
@@ -212,16 +215,14 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 		);
 	};
 
-	// Shown once confirming has started, or when they confirmed earlier.
 	const renderConfirmed = (person: PassengerBookings) => {
-		const confirmed = countBookedSeats(person.bookings.filter((b) => b.confirmedTime));
-		if (!confirmed && ["Tour Planned", "Booking Start"].includes(status)) return null;
+		const confirmed = countBookedSeats(person.bookings.filter(isConfirmed));
 		const all = confirmed === person.seatCount;
 		const color = all ? "#047857" : "#B45309";
 		return (
 			<View style={styles.confirmedRow}>
 				<MaterialIcons name={all ? "check-circle" : "schedule"} size={14} color={color} />
-				<Text style={[styles.confirmedText, { color }]}>{all ? "Confirmed" : confirmed ? `${confirmed} of ${plural(person.seatCount)} confirmed` : "Not confirmed"}</Text>
+				<Text style={[styles.confirmedText, { color }]}>{all ? "Confirmed" : confirmed ? `${confirmed} of ${plural(person.seatCount)} confirmed` : "Pending"}</Text>
 			</View>
 		);
 	};
@@ -265,10 +266,24 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 		</View>
 	);
 
-	const listed = show === "all" ? bookings
-		: bookings && bookings.filter((b) => isBookingOf(b, appStore.user.mobileNumber));
+	const isListed = (booking: Booking): boolean => show === "all" || isBookingOf(booking, appStore.user.mobileNumber);
+	const listed = bookings && bookings.filter(isListed);
+	const listedCancelled = groupBookings(cancelled.filter(isListed));
 
-	const unconfirmed = show === "mine" ? (listed || []).filter((b) => !b.confirmedTime) : [];
+	const renderCancelled = (person: PassengerBookings) => (
+		<View key={person.key} style={[styles.row, styles.rowBorder]}>
+			<View style={styles.person}>
+				<Text style={[styles.name, styles.cancelledName]} numberOfLines={1}>{nameOf(person)}</Text>
+				<Text style={styles.number} numberOfLines={2}>
+					{person.seats.length ? `${person.seats.length === 1 ? "Seat" : "Seats"} ${[...new Set(person.seats)].join(", ")}` : plural(person.seatCount)}
+					{show === "all" && person.name && person.mobileNumber ? ` · ${person.mobileNumber}` : ""}
+				</Text>
+			</View>
+			<Text style={styles.cancelledText}>Cancelled</Text>
+		</View>
+	);
+
+	const unconfirmed = show === "mine" ? (listed || []).filter((b) => !isConfirmed(b)) : [];
 	const canConfirm = status === "Booking Confirmation";
 	// Greyed out until confirming starts, gone once it is over.
 	const showConfirm = unconfirmed.length > 0 && ["Tour Planned", "Booking Start", "Booking Confirmation"].includes(status);
@@ -319,6 +334,7 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 					{!canConfirm && <Text style={styles.confirmNote}>You can confirm once the tour is at Booking Confirmation</Text>}
 				</>
 			)}
+			{listedCancelled.length > 0 && <View style={styles.cancelledList}>{listedCancelled.map(renderCancelled)}</View>}
 		</View>
 	);
 };
@@ -350,6 +366,9 @@ const styles = StyleSheet.create({
 	cancelText: { fontSize: 13, fontWeight: "700", color: "#DC2626" },
 	seeSeats: { flexDirection: "row", alignItems: "center", marginTop: 6 },
 	seeSeatsText: { fontSize: 13, fontWeight: "700", color: "#4F46E5" },
+	cancelledList: { marginTop: 10 },
+	cancelledName: { color: "#6B7280" },
+	cancelledText: { fontSize: 13, fontWeight: "700", color: "#DC2626" },
 	confirmedRow: { flexDirection: "row", alignItems: "center", marginTop: 4 },
 	confirmedText: { marginLeft: 4, fontSize: 13, fontWeight: "600" },
 	confirmButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", minHeight: 46, marginTop: 10, borderRadius: 12, backgroundColor: "#047857" },

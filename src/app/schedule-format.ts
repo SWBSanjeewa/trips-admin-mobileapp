@@ -41,6 +41,10 @@ export const countBookedSeats = (bookings?: any[] | null): number =>
 export const isBookingOf = (booking: any, mobileNumber: string): boolean =>
 	!!mobileNumber && (booking?.mobileNumber === mobileNumber || booking?.bookedBy === mobileNumber);
 
+// Bookings from a server that doesn't send a status yet only have the time they were confirmed.
+export const isConfirmed = (booking: any): boolean =>
+	booking?.status ? booking.status === "CONFIRMED" : !!booking?.confirmedTime;
+
 export type PassengerBookings = { key: string; name: string; mobileNumber: string; bookings: any[]; seats: number[]; seatCount: number };
 
 // Everything one person booked together, in order of their first seat; those without seat numbers come last.

@@ -12,7 +12,7 @@ import AppStore from "../../../store/AppStore";
 import SeatsLayout from "../../../components/bus-seat";
 import type { SelectedSeats } from "../../../components/bus-seat/types";
 import { getSeatLayoutCapacity } from "../../../app/seat-layout-capacity";
-import { bookingSeats, countBookedSeats, getScheduleStatus, isBookingOf, scheduleStatusNow } from "../../../app/schedule-format";
+import { bookingSeats, countBookedSeats, getScheduleStatus, isBookingOf, isConfirmed, scheduleStatusNow } from "../../../app/schedule-format";
 import { BASE_URL } from "../../../config";
 
 const PRIMARY = "#4F46E5";
@@ -80,7 +80,7 @@ const TourMyBooking = (): React.ReactElement => {
 	const mySeats = mine.flatMap(bookingSeats).sort((a, b) => a - b);
 	const seatCount = countBookedSeats(mine);
 	const withoutNumber = seatCount - mySeats.length;
-	const confirmed = countBookedSeats(mine.filter((b) => b.confirmedTime));
+	const confirmed = countBookedSeats(mine.filter(isConfirmed));
 
 	if (!mine.length) {
 		return (
@@ -114,12 +114,12 @@ const TourMyBooking = (): React.ReactElement => {
 						<Text style={styles.seatsLabel}>{mySeats.length === 1 && !withoutNumber ? "Your seat" : `Your ${plural(seatCount)}`}</Text>
 						<Text style={styles.seats}>{mySeats.length ? mySeats.join(", ") : "Seat number unknown"}</Text>
 					</View>
-					{confirmed > 0 && (
-						<View style={styles.confirmed}>
-							<MaterialIcons name="check-circle" size={14} color="#047857" />
-							<Text style={styles.confirmedText}>{confirmed === seatCount ? "Confirmed" : `${confirmed} of ${seatCount} confirmed`}</Text>
-						</View>
-					)}
+					<View style={styles.confirmed}>
+						<MaterialIcons name={confirmed === seatCount ? "check-circle" : "schedule"} size={14} color={confirmed === seatCount ? "#047857" : "#B45309"} />
+						<Text style={[styles.confirmedText, confirmed < seatCount && { color: "#B45309" }]}>
+							{confirmed === seatCount ? "Confirmed" : confirmed ? `${confirmed} of ${seatCount} confirmed` : "Pending"}
+						</Text>
+					</View>
 				</View>
 			</View>
 
