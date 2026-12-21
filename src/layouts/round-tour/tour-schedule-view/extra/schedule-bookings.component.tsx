@@ -11,7 +11,7 @@ import { BASE_URL } from "../../../../config";
 
 const client = axios.create({ baseURL: BASE_URL, timeout: 20000 });
 
-type Booking = { id: string; name?: string; mobileNumber?: string; seatNumbers?: number[] };
+type Booking = { id: string; name?: string; mobileNumber?: string; bookedBy?: string; seatNumbers?: number[] };
 
 const errorMessage = (err: any): string => err?.response?.data?.message || "Please check your connection and try again.";
 
@@ -19,18 +19,20 @@ const plural = (count: number): string => `${count} ${count === 1 ? "seat" : "se
 
 type Props = {
 	scheduleId: string;
+	// "mine": made by or for the signed-in user. "all": everyone's, which only admins get.
+	show: "mine" | "all";
 	// Only before the tour starts.
 	canCancel: boolean;
 	// Booking hasn't started: checks every few seconds whether it has, for instance when an admin opens it.
-	waiting: boolean;
+	waiting?: boolean;
 	// The status is being changed on this page.
-	changingStatus: boolean;
+	changingStatus?: boolean;
 };
 
 const CHECK_EVERY = 10000;
 
-/** Who booked seats on a schedule (only their own bookings for users who aren't admins), each person once with all their seats. All of them can be cancelled, or one. Reloads whenever the page is shown. */
-export const ScheduleBookings = ({ scheduleId, canCancel, waiting, changingStatus }: Props): React.ReactElement => {
+/** The signed-in user's bookings on a schedule, or everyone's: each person once with all their seats. All of them can be cancelled, or one. Reloads whenever the page is shown. */
+export const ScheduleBookings = ({ scheduleId, show, canCancel, waiting = false, changingStatus = false }: Props): React.ReactElement => {
 	const appStore = useStore(AppStore);
 	const [bookings, setBookings] = useState<Booking[] | null>(null);
 	const [loadError, setLoadError] = useState("");
@@ -214,13 +216,13 @@ export const ScheduleBookings = ({ scheduleId, canCancel, waiting, changingStatu
 		</View>
 	);
 
-	const isAdmin: boolean = appStore.user.isAdmin;
-	// The server names only the user's own bookings to those who aren't admins.
-	const listed = isAdmin ? bookings : bookings && bookings.filter((b) => !!b.mobileNumber);
+	const me: string = appStore.user.mobileNumber;
+	const listed = show === "all" ? bookings
+		: bookings && bookings.filter((b) => !!me && (b.mobileNumber === me || b.bookedBy === me));
 
 	return (
 		<View style={styles.card}>
-			<Text style={styles.title}>{isAdmin ? "Bookings" : "Your bookings"}{listed?.length ? ` · ${plural(countBookedSeats(listed))}` : ""}</Text>
+			<Text style={styles.title}>{show === "all" ? "Bookings" : "My Bookings"}{listed?.length ? ` · ${plural(countBookedSeats(listed))}` : ""}</Text>
 			{loadError ? (
 				<View style={styles.errorRow}>
 					<Text style={styles.errorText}>Could not load the bookings. {loadError}</Text>
@@ -230,7 +232,7 @@ export const ScheduleBookings = ({ scheduleId, canCancel, waiting, changingStatu
 				</View>
 			) : null}
 			{listed ? (
-				listed.length ? groupBookings(listed).map(renderPerson) : <Text style={styles.empty}>No bookings yet</Text>
+				listed.length ? groupBookings(listed).map(renderPerson) : <Text style={styles.empty}>{show === "all" ? "No bookings yet" : "You have no bookings on this tour"}</Text>
 			) : loadError ? null : <ActivityIndicator style={{ marginTop: 12 }} color="#4F46E5" />}
 		</View>
 	);

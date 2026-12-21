@@ -430,7 +430,21 @@ const TourScheduleView = (): React.ReactElement => {
 				)}
 			</View>
 
-			<ScheduleBookings scheduleId={schedule.id} canCancel={showCancel} waiting={beforeBooking} changingStatus={changingStatus} />
+			{isAdmin && (
+				<TouchableOpacity
+					style={[styles.card, styles.totalBookings]}
+					onPress={() => navigation.navigate("TourBookings", { id: schedule.id })}
+					activeOpacity={0.7}
+					accessibilityRole="button"
+					accessibilityLabel={`Total bookings, ${bookedSeats} ${bookedSeats === 1 ? "seat" : "seats"}`}>
+					<MaterialIcons name="groups" size={22} color={PRIMARY} />
+					<Text style={styles.totalBookingsText}>Total Bookings</Text>
+					<Text style={styles.totalBookingsCount}>{bookedSeats} {bookedSeats === 1 ? "seat" : "seats"}</Text>
+					<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+				</TouchableOpacity>
+			)}
+
+			<ScheduleBookings scheduleId={schedule.id} show="mine" canCancel={showCancel} waiting={beforeBooking} changingStatus={changingStatus} />
 
 			{/* Tags and remarks */}
 			{(tags.length > 0 || !!schedule.remarks) && (
@@ -923,6 +937,23 @@ const styles = StyleSheet.create({
 		borderColor: "#C7D2FE",
 		backgroundColor: "#EEF2FF",
 		marginTop: 14,
+	},
+	totalBookings: {
+		flexDirection: "row",
+		alignItems: "center",
+	},
+	totalBookingsText: {
+		flex: 1,
+		marginLeft: 10,
+		fontSize: 15,
+		fontWeight: "700",
+		color: "#111827",
+	},
+	totalBookingsCount: {
+		marginRight: 4,
+		fontSize: 14,
+		fontWeight: "700",
+		color: PRIMARY,
 	},
 	bookButtonDisabled: {
 		backgroundColor: "#F3F4F6",
