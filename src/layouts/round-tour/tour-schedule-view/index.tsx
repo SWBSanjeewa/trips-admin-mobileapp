@@ -43,6 +43,7 @@ const TourScheduleView = (): React.ReactElement => {
 	// Tour Planned becomes Booking Start at the booking start time.
 	const currentStatus: string = schedule ? scheduleStatusNow(schedule) : "";
 	const opensAt: string = schedule ? bookingOpensAt(schedule) : "";
+	const isAdmin: boolean = appStore.user.isAdmin;
 	const [, redraw] = useState(0);
 	// Shows booking opening while the page stays open.
 	useEffect(() => {
@@ -163,7 +164,7 @@ const TourScheduleView = (): React.ReactElement => {
 	const nextStatus = getNextScheduleStatus(currentStatus);
 	const isCancelled = status.key === CANCELLED_STATUS.key;
 	const isCompleted = status.key === "Tour Completed";
-	const showCancel = canCancelSchedule(currentStatus);
+	const showCancel = isAdmin && canCancelSchedule(currentStatus);
 	const canBook = canBookSchedule(currentStatus);
 	const beforeBooking = status.key === "Tour Planned";
 
@@ -206,7 +207,7 @@ const TourScheduleView = (): React.ReactElement => {
 					</View>
 				) : (
 					<View style={styles.stepper}>
-						<Text style={styles.stepperHint}>Tap a status to move the tour to it</Text>
+						{isAdmin && <Text style={styles.stepperHint}>Tap a status to move the tour to it</Text>}
 						{SCHEDULE_STATUSES.map((step, index) => {
 							const done = index < statusIndex;
 							const current = index === statusIndex;
@@ -216,11 +217,11 @@ const TourScheduleView = (): React.ReactElement => {
 									key={step.key}
 									style={styles.step}
 									onPress={() => onMoveToPress(step)}
-									disabled={current || changingStatus || deleting}
+									disabled={!isAdmin || current || changingStatus || deleting}
 									activeOpacity={0.6}
-									accessibilityRole="button"
+									accessibilityRole={isAdmin ? "button" : "text"}
 									accessibilityState={{ selected: current }}
-									accessibilityLabel={current ? `${step.label}, current status` : `Move to ${step.label}`}>
+									accessibilityLabel={current ? `${step.label}, current status` : !isAdmin ? step.label : `Move to ${step.label}`}>
 									<View style={styles.stepTrack}>
 										<View style={[styles.stepLine, index === 0 && styles.stepLineHidden, reached && index > 0 && { backgroundColor: status.fg }]} />
 										<View style={[
@@ -241,7 +242,7 @@ const TourScheduleView = (): React.ReactElement => {
 					</View>
 				)}
 
-				{nextStatus && (
+				{isAdmin && nextStatus && (
 					<TouchableOpacity
 						style={[styles.advanceButton, { backgroundColor: nextStatus.bg, borderColor: nextStatus.border }, changingStatus && { opacity: 0.6 }]}
 						onPress={() => onMoveToPress(nextStatus)}
@@ -425,11 +426,11 @@ const TourScheduleView = (): React.ReactElement => {
 					</TouchableOpacity>
 				)}
 				{beforeBooking && (
-					<Text style={styles.bookButtonNote}>{opensAt ? `Booking opens ${opensAt}` : "Move the tour to Booking Start to take bookings"}</Text>
+					<Text style={styles.bookButtonNote}>{opensAt ? `Booking opens ${opensAt}` : isAdmin ? "Move the tour to Booking Start to take bookings" : "Booking hasn't started yet"}</Text>
 				)}
 			</View>
 
-			<ScheduleBookings scheduleId={schedule.id} canCancel={showCancel} />
+			<ScheduleBookings scheduleId={schedule.id} canCancel={showCancel} waiting={beforeBooking} changingStatus={changingStatus} />
 
 			{/* Tags and remarks */}
 			{(tags.length > 0 || !!schedule.remarks) && (
@@ -456,6 +457,7 @@ const TourScheduleView = (): React.ReactElement => {
 			)}
 		</ScrollView>
 
+		{isAdmin && (
 		<View style={styles.footer}>
 			<TouchableOpacity
 				style={[styles.deleteButton, deleting && { opacity: 0.6 }]}
@@ -484,6 +486,7 @@ const TourScheduleView = (): React.ReactElement => {
 				<Text style={styles.editButtonText}>Edit Schedule</Text>
 			</TouchableOpacity>
 		</View>
+		)}
 		</View>
 	);
 };

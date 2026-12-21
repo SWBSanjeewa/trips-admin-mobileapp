@@ -506,7 +506,7 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 		const done = selectedIndex === 1;
 		return (
 			<Layout style={{ flex: 1, padding: 2 , margin: 2}}>
-				{!done && (
+				{!done && appStore.user.isAdmin && (
 					<TouchableOpacity
 						style={styles.addScheduleButton}
 						onPress={onScheduleAddPress}

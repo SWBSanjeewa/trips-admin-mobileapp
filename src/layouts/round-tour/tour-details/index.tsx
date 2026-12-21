@@ -161,7 +161,7 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 			style={styles.header}
 			title={HeaderTitle}
 			accessoryLeft={() => <BackButton onPress={navigation.goBack} />}
-			accessoryRight={() => tour ? (
+			accessoryRight={() => tour && appStore.user.isAdmin ? (
 				<TouchableOpacity style={styles.editBtn} activeOpacity={0.8} onPress={() => navigation.navigate("TourEdit")} accessibilityRole="button" accessibilityLabel="Edit tour">
 					<MaterialIcons name="edit" size={16} color={PRIMARY} />
 					<Text style={styles.editText}>Edit</Text>
@@ -417,10 +417,12 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 			</ScrollView>
 
 			<View style={[styles.footer, { paddingBottom: 12 + insets.bottom }]}>
+				{appStore.user.isAdmin ? (
 				<TouchableOpacity style={[styles.btn, styles.secondaryBtn]} activeOpacity={0.85} onPress={onAddSchedulePress} accessibilityRole="button">
 					<MaterialIcons name="add" size={20} color={PRIMARY} />
 					<Text style={[styles.btnText, { color: PRIMARY }]}>Add Schedule</Text>
 				</TouchableOpacity>
+				) : null}
 				<TouchableOpacity style={[styles.btn, styles.primaryBtn]} activeOpacity={0.85} onPress={onSchedulesPress} accessibilityRole="button">
 					<MaterialIcons name="event" size={18} color="#fff" />
 					<Text style={styles.btnText}>Schedules</Text>

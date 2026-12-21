@@ -27,6 +27,11 @@ const User = types.model({
   role: types.optional(types.string, ""),
   defaultTransportServiceId: types.optional(types.string, ""),
 })
+.views((self) => ({
+  get isAdmin(): boolean {
+    return self.role === "admin";
+  },
+}))
 .actions((self) => ({
   setMobileNumber(mobileNumber){
       self.mobileNumber=mobileNumber;

@@ -32,6 +32,7 @@ export const TourListScreen = ({ navigation }): React.ReactElement => {
 			>
 				<MaterialIcons name={search ? "search-off" : "search"} size={20} color={search ? "#FFFFFF" : "#4F46E5"} />
 			</TouchableOpacity>
+			{appStore.user.isAdmin && (
 			<TouchableOpacity
 				style={[styles.headerButton, styles.headerButtonPrimary]}
 				onPress={onBusAddPress}
@@ -41,6 +42,7 @@ export const TourListScreen = ({ navigation }): React.ReactElement => {
 			>
 				<MaterialIcons name="add" size={22} color="#FFFFFF" />
 			</TouchableOpacity>
+			)}
 		</View>
 	);
 
@@ -86,7 +88,7 @@ export const TourListScreen = ({ navigation }): React.ReactElement => {
 				title={() => (
 					<View>
 						<Text style={styles.headerTitle}>Tours</Text>
-						<Text style={styles.headerSubtitle}>Explore & manage your trips</Text>
+						<Text style={styles.headerSubtitle}>{appStore.user.isAdmin ? "Explore & manage your trips" : "Explore & book your trips"}</Text>
 					</View>
 				)}
 				accessoryLeft={renderBackAction}

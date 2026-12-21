@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
@@ -21,10 +21,16 @@ type Props = {
 	scheduleId: string;
 	// Only before the tour starts.
 	canCancel: boolean;
+	// Booking hasn't started: checks every few seconds whether it has, for instance when an admin opens it.
+	waiting: boolean;
+	// The status is being changed on this page.
+	changingStatus: boolean;
 };
 
-/** Who booked seats on a schedule, each person once with all their seats. All of them can be cancelled, or one. Reloads whenever the page is shown. */
-export const ScheduleBookings = ({ scheduleId, canCancel }: Props): React.ReactElement => {
+const CHECK_EVERY = 10000;
+
+/** Who booked seats on a schedule (only their own bookings for users who aren't admins), each person once with all their seats. All of them can be cancelled, or one. Reloads whenever the page is shown. */
+export const ScheduleBookings = ({ scheduleId, canCancel, waiting, changingStatus }: Props): React.ReactElement => {
 	const appStore = useStore(AppStore);
 	const [bookings, setBookings] = useState<Booking[] | null>(null);
 	const [loadError, setLoadError] = useState("");
@@ -34,11 +40,20 @@ export const ScheduleBookings = ({ scheduleId, canCancel }: Props): React.ReactE
 	// Only the newest load counts: an older answer could bring a cancelled booking back.
 	const latestLoad = useRef(0);
 
+	// Goes up when a change of status starts and ends: a status asked for before that may be the old one.
+	const statusVersion = useRef(0);
+	const isChanging = useRef(changingStatus);
+	useEffect(() => {
+		isChanging.current = changingStatus;
+		statusVersion.current++;
+	}, [changingStatus]);
+
 	const config = () => ({ headers: { Accept: "application/json", token: appStore.user.accessToken } });
 
 	const load = async () => {
 		const thisLoad = ++latestLoad.current;
 		const isLatest = () => shown.current && thisLoad === latestLoad.current;
+		const version = statusVersion.current;
 		setLoadError("");
 		try {
 			const { data } = await client.get(`/tourSchedules/${scheduleId}/bookings`, config());
@@ -46,6 +61,12 @@ export const ScheduleBookings = ({ scheduleId, canCancel }: Props): React.ReactE
 			if (!isLatest()) return;
 			setBookings(data.bookings);
 			appStore.tourSchedules.setTourScheduleBookedSeats(scheduleId, countBookedSeats(data.bookings));
+			// May have been changed on another phone.
+			if (isChanging.current || version !== statusVersion.current) return;
+			if (typeof data.status === "string") appStore.tourSchedules.setTourScheduleStatus(scheduleId, data.status);
+			if (typeof data.bookingStartTime === "string") {
+				appStore.tourSchedules.updateTourScheduleFields(scheduleId, { bookingStartTime: data.bookingStartTime });
+			}
 		} catch (err) {
 			console.log(err);
 			if (isLatest()) setLoadError(errorMessage(err));
@@ -57,6 +78,12 @@ export const ScheduleBookings = ({ scheduleId, canCancel }: Props): React.ReactE
 		load();
 		return () => { shown.current = false; };
 	}, [scheduleId]));
+
+	useFocusEffect(useCallback(() => {
+		if (!waiting) return;
+		const timer = setInterval(load, CHECK_EVERY);
+		return () => clearInterval(timer);
+	}, [scheduleId, waiting]));
 
 	// One seat, the seats without a number, or everything the person booked.
 	// They may have booked several times, so this can take several requests.
@@ -187,9 +214,13 @@ export const ScheduleBookings = ({ scheduleId, canCancel }: Props): React.ReactE
 		</View>
 	);
 
+	const isAdmin: boolean = appStore.user.isAdmin;
+	// The server names only the user's own bookings to those who aren't admins.
+	const listed = isAdmin ? bookings : bookings && bookings.filter((b) => !!b.mobileNumber);
+
 	return (
 		<View style={styles.card}>
-			<Text style={styles.title}>Bookings{bookings?.length ? ` · ${plural(countBookedSeats(bookings))}` : ""}</Text>
+			<Text style={styles.title}>{isAdmin ? "Bookings" : "Your bookings"}{listed?.length ? ` · ${plural(countBookedSeats(listed))}` : ""}</Text>
 			{loadError ? (
 				<View style={styles.errorRow}>
 					<Text style={styles.errorText}>Could not load the bookings. {loadError}</Text>
@@ -198,8 +229,8 @@ export const ScheduleBookings = ({ scheduleId, canCancel }: Props): React.ReactE
 					</TouchableOpacity>
 				</View>
 			) : null}
-			{bookings ? (
-				bookings.length ? groupBookings(bookings).map(renderPerson) : <Text style={styles.empty}>No bookings yet</Text>
+			{listed ? (
+				listed.length ? groupBookings(listed).map(renderPerson) : <Text style={styles.empty}>No bookings yet</Text>
 			) : loadError ? null : <ActivityIndicator style={{ marginTop: 12 }} color="#4F46E5" />}
 		</View>
 	);
