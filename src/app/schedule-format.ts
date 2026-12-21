@@ -86,24 +86,15 @@ export const SCHEDULE_STATUSES: ScheduleStatusStyle[] = [
 	{ key: "Tour Completed", label: "Tour Completed", description: "Tour finished", fg: "#1F2937", bg: "#F3F4F6", border: "#D1D5DB", icon: "flag" },
 ];
 
-// Earlier names, still stored on older schedules.
-const OLD_STATUS_NAMES: Record<string, string> = {
-	Payments: "Booking Confirmation",
-	Confirmed: "Tour Confirmation",
-	InProgress: "Tour Start",
-	Completed: "Tour Completed",
-};
-
 export const CANCELLED_STATUS: ScheduleStatusStyle =
 	{ key: "Cancelled", label: "Cancelled", description: "Tour called off", fg: "#B91C1C", bg: "#FEF2F2", border: "#FECACA", icon: "cancel" };
 
 export const DEFAULT_SCHEDULE_STATUS = "Booking Start";
 
-// Maps any stored status to a current one. No status, or the old Open, Draft and Closed, becomes Booking Start.
+// A schedule without a known status is at Booking Start.
 export const normalizeScheduleStatus = (status?: string | null): string => {
-	const current = OLD_STATUS_NAMES[status || ""] || status || "";
-	if (current === CANCELLED_STATUS.key) return current;
-	return SCHEDULE_STATUSES.some(s => s.key === current) ? current : DEFAULT_SCHEDULE_STATUS;
+	if (status === CANCELLED_STATUS.key) return status;
+	return SCHEDULE_STATUSES.some(s => s.key === status) ? (status as string) : DEFAULT_SCHEDULE_STATUS;
 };
 
 export const getScheduleStatus = (status: string): ScheduleStatusStyle => {
