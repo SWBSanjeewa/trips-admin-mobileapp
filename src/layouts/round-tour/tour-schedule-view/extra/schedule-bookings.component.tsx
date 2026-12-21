@@ -7,6 +7,7 @@ import axios from "axios";
 
 import AppStore from "../../../../store/AppStore";
 import { bookingSeats, countBookedSeats, groupBookings, isBookingOf, isConfirmed, PassengerBookings } from "../../../../app/schedule-format";
+import { formatMoney } from "../../../../services/account";
 import { BASE_URL } from "../../../../config";
 
 const client = axios.create({ baseURL: BASE_URL, timeout: 20000 });
@@ -16,6 +17,9 @@ type Booking = { id: string; name?: string; mobileNumber?: string; bookedBy?: st
 const errorMessage = (err: any): string => err?.response?.data?.message || "Please check your connection and try again.";
 
 const plural = (count: number): string => `${count} ${count === 1 ? "seat" : "seats"}`;
+
+// The price of the user's own bookings on this tour, and their account.
+type Payment = { seats: number; price: number; balance: number; currency: string; enough: boolean };
 
 type Props = {
 	scheduleId: string;
@@ -39,6 +43,7 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 	const navigation = useNavigation<any>();
 	const [bookings, setBookings] = useState<Booking[] | null>(null);
 	const [cancelled, setCancelled] = useState<Booking[]>([]);
+	const [payment, setPayment] = useState<Payment | null>(null);
 	const [loadError, setLoadError] = useState("");
 	// The person whose seats are being cancelled.
 	const [cancelling, setCancelling] = useState("");
@@ -68,6 +73,7 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 			if (!isLatest()) return;
 			setBookings(data.bookings);
 			setCancelled(data.cancelledBookings || []);
+			setPayment(data.payment || null);
 			appStore.tourSchedules.setTourScheduleBookedSeats(scheduleId, countBookedSeats(data.bookings));
 			// May have been changed on another phone.
 			if (isChanging.current || version !== statusVersion.current) return;
@@ -113,6 +119,8 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 				if (!onlySeat) setCancelled((list) => [...list, booking]);
 				appStore.tourSchedules.setTourScheduleBookedSeats(scheduleId, data.bookedSeats);
 			}
+			// Their price has changed too.
+			load();
 		} catch (err: any) {
 			console.log(err);
 			Alert.alert("Could not cancel", errorMessage(err));
@@ -131,6 +139,7 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 			// An answer asked for before this would show them as not confirmed.
 			latestLoad.current++;
 			setBookings(data.bookings);
+			setPayment(data.payment || null);
 		} catch (err: any) {
 			console.log(err);
 			Alert.alert("Could not confirm", errorMessage(err));
@@ -284,7 +293,9 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 	);
 
 	const unconfirmed = show === "mine" ? (listed || []).filter((b) => !isConfirmed(b)) : [];
-	const canConfirm = status === "Booking Confirmation";
+	const isConfirmTime = status === "Booking Confirmation";
+	const missing = payment && !payment.enough ? payment.price - payment.balance : 0;
+	const canConfirm = isConfirmTime && !missing;
 	// Greyed out until confirming starts, gone once it is over.
 	const showConfirm = unconfirmed.length > 0 && ["Tour Planned", "Booking Start", "Booking Confirmation"].includes(status);
 	const onConfirmPress = () => {
@@ -316,6 +327,24 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 			) : loadError ? null : <ActivityIndicator style={{ marginTop: 12 }} color="#4F46E5" />}
 			{showConfirm && (
 				<>
+					{payment && (
+						<View style={styles.payment}>
+							<View style={styles.paymentRow}>
+								<Text style={styles.paymentLabel}>Price for {plural(payment.seats)}</Text>
+								<Text style={styles.paymentAmount}>{formatMoney(payment.price, payment.currency)}</Text>
+							</View>
+							<View style={styles.paymentRow}>
+								<Text style={styles.paymentLabel}>Your account balance</Text>
+								<Text style={[styles.paymentAmount, { color: missing ? "#DC2626" : "#047857" }]}>{formatMoney(payment.balance, payment.currency)}</Text>
+							</View>
+							{missing > 0 && (
+								<TouchableOpacity style={styles.topUp} onPress={() => navigation.navigate("Account")} hitSlop={8} accessibilityRole="button">
+									<Text style={styles.topUpText}>Top up {formatMoney(missing, payment.currency)} more to confirm</Text>
+									<MaterialIcons name="chevron-right" size={18} color="#4F46E5" />
+								</TouchableOpacity>
+							)}
+						</View>
+					)}
 					<TouchableOpacity
 						style={[styles.confirmButton, !canConfirm && styles.confirmButtonDisabled]}
 						onPress={onConfirmPress}
@@ -331,7 +360,7 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 							</>
 						)}
 					</TouchableOpacity>
-					{!canConfirm && <Text style={styles.confirmNote}>You can confirm once the tour is at Booking Confirmation</Text>}
+					{!isConfirmTime && <Text style={styles.confirmNote}>You can confirm once the tour is at Booking Confirmation</Text>}
 				</>
 			)}
 			{listedCancelled.length > 0 && <View style={styles.cancelledList}>{listedCancelled.map(renderCancelled)}</View>}
@@ -371,6 +400,12 @@ const styles = StyleSheet.create({
 	cancelledText: { fontSize: 13, fontWeight: "700", color: "#DC2626" },
 	confirmedRow: { flexDirection: "row", alignItems: "center", marginTop: 4 },
 	confirmedText: { marginLeft: 4, fontSize: 13, fontWeight: "600" },
+	payment: { marginTop: 10, padding: 12, borderRadius: 12, backgroundColor: "#F9FAFB" },
+	paymentRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 3 },
+	paymentLabel: { flexShrink: 1, marginRight: 8, fontSize: 13, color: "#6B7280" },
+	paymentAmount: { fontSize: 14, fontWeight: "700", color: "#1E1B4B" },
+	topUp: { flexDirection: "row", alignItems: "center", marginTop: 6 },
+	topUpText: { flexShrink: 1, fontSize: 13, fontWeight: "700", color: "#4F46E5" },
 	confirmButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", minHeight: 46, marginTop: 10, borderRadius: 12, backgroundColor: "#047857" },
 	confirmButtonDisabled: { backgroundColor: "#F3F4F6" },
 	confirmButtonText: { marginLeft: 8, fontSize: 15, fontWeight: "700", color: "#FFFFFF" },
