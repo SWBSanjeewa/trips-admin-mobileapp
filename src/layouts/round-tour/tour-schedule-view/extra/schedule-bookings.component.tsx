@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useStore } from "mobx-store-provider";
 import axios from "axios";
 
 import AppStore from "../../../../store/AppStore";
-import { bookingSeats, countBookedSeats, groupBookings, PassengerBookings } from "../../../../app/schedule-format";
+import { bookingSeats, countBookedSeats, groupBookings, isBookingOf, PassengerBookings } from "../../../../app/schedule-format";
 import { BASE_URL } from "../../../../config";
 
 const client = axios.create({ baseURL: BASE_URL, timeout: 20000 });
@@ -36,6 +36,7 @@ const CHECK_EVERY = 10000;
 /** The signed-in user's bookings on a schedule, or everyone's: each person once with all their seats. All of them can be cancelled, or one. Reloads whenever the page is shown. */
 export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting = false, changingStatus = false }: Props): React.ReactElement => {
 	const appStore = useStore(AppStore);
+	const navigation = useNavigation<any>();
 	const [bookings, setBookings] = useState<Booking[] | null>(null);
 	const [loadError, setLoadError] = useState("");
 	// The person whose seats are being cancelled.
@@ -227,7 +228,13 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 
 	const renderPerson = (person: PassengerBookings, index: number) => (
 		<View key={person.key} style={[styles.row, index > 0 && styles.rowBorder]}>
-			<View style={styles.person}>
+			<TouchableOpacity
+				style={styles.person}
+				onPress={() => navigation.navigate("TourMyBooking", { id: scheduleId })}
+				disabled={show !== "mine"}
+				activeOpacity={0.6}
+				accessibilityRole={show === "mine" ? "button" : undefined}
+				accessibilityHint={show === "mine" ? "Shows the seats on the vehicle" : undefined}>
 				<Text style={styles.name} numberOfLines={1}>{nameOf(person)}</Text>
 				<Text style={styles.number} numberOfLines={1}>
 					<Text style={styles.seatCount}>{plural(person.seatCount)}</Text>
@@ -235,7 +242,13 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 				</Text>
 				{renderSeats(person)}
 				{renderConfirmed(person)}
-			</View>
+				{show === "mine" && (
+					<View style={styles.seeSeats}>
+						<Text style={styles.seeSeatsText}>See on seat map</Text>
+						<MaterialIcons name="chevron-right" size={18} color="#4F46E5" />
+					</View>
+				)}
+			</TouchableOpacity>
 			{canCancel && (
 				<TouchableOpacity
 					style={[styles.cancelButton, !!cancelling && cancelling !== person.key && { opacity: 0.5 }]}
@@ -252,9 +265,8 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 		</View>
 	);
 
-	const me: string = appStore.user.mobileNumber;
 	const listed = show === "all" ? bookings
-		: bookings && bookings.filter((b) => !!me && (b.mobileNumber === me || b.bookedBy === me));
+		: bookings && bookings.filter((b) => isBookingOf(b, appStore.user.mobileNumber));
 
 	const unconfirmed = show === "mine" ? (listed || []).filter((b) => !b.confirmedTime) : [];
 	const canConfirm = status === "Booking Confirmation";
@@ -336,6 +348,8 @@ const styles = StyleSheet.create({
 	number: { marginTop: 2, fontSize: 13, color: "#6B7280" },
 	cancelButton: { minWidth: 72, minHeight: 36, paddingHorizontal: 12, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: "#FEE2E2" },
 	cancelText: { fontSize: 13, fontWeight: "700", color: "#DC2626" },
+	seeSeats: { flexDirection: "row", alignItems: "center", marginTop: 6 },
+	seeSeatsText: { fontSize: 13, fontWeight: "700", color: "#4F46E5" },
 	confirmedRow: { flexDirection: "row", alignItems: "center", marginTop: 4 },
 	confirmedText: { marginLeft: 4, fontSize: 13, fontWeight: "600" },
 	confirmButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", minHeight: 46, marginTop: 10, borderRadius: 12, backgroundColor: "#047857" },

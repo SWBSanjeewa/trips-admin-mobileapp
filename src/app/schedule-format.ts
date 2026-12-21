@@ -37,6 +37,10 @@ export const bookingSeats = (booking: any): number[] => [...(booking?.seatNumber
 export const countBookedSeats = (bookings?: any[] | null): number =>
 	(bookings || []).reduce((sum: number, b: any) => sum + Math.max(bookingSeats(b).length, 1), 0);
 
+// Made by or for the person with this mobile number.
+export const isBookingOf = (booking: any, mobileNumber: string): boolean =>
+	!!mobileNumber && (booking?.mobileNumber === mobileNumber || booking?.bookedBy === mobileNumber);
+
 export type PassengerBookings = { key: string; name: string; mobileNumber: string; bookings: any[]; seats: number[]; seatCount: number };
 
 // Everything one person booked together, in order of their first seat; those without seat numbers come last.

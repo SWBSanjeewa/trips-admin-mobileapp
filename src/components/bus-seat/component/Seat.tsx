@@ -130,7 +130,7 @@ const Seat: React.FC<SeatProps> = ({
         >
           {((seatData.type === 'booked' && seatData.isStatusChange) ||
             (showSeatNumbers &&
-              (seatData.type === 'available' || seatData.type === 'blocked'))) && (
+              (seatData.type === 'available' || seatData.type === 'blocked' || seatData.type === 'booked'))) && (
               <Text style={[bookinmgSeatNumberStyle, numberTextStyle]}>
                 {seatData.seatNo}
               </Text>
