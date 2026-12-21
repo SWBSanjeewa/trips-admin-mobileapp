@@ -11,7 +11,7 @@ import { BASE_URL } from "../../../../config";
 
 const client = axios.create({ baseURL: BASE_URL, timeout: 20000 });
 
-type Booking = { id: string; name?: string; mobileNumber?: string; bookedBy?: string; seatNumbers?: number[] };
+type Booking = { id: string; name?: string; mobileNumber?: string; bookedBy?: string; seatNumbers?: number[]; confirmedTime?: string };
 
 const errorMessage = (err: any): string => err?.response?.data?.message || "Please check your connection and try again.";
 
@@ -21,9 +21,11 @@ type Props = {
 	scheduleId: string;
 	// "mine": made by or for the signed-in user. "all": everyone's, which only admins get.
 	show: "mine" | "all";
+	// The schedule's current status.
+	status: string;
 	// Only before the tour starts.
 	canCancel: boolean;
-	// Booking hasn't started: checks every few seconds whether it has, for instance when an admin opens it.
+	// Checks every few seconds whether the status has changed, for instance when an admin opens booking.
 	waiting?: boolean;
 	// The status is being changed on this page.
 	changingStatus?: boolean;
@@ -32,12 +34,13 @@ type Props = {
 const CHECK_EVERY = 10000;
 
 /** The signed-in user's bookings on a schedule, or everyone's: each person once with all their seats. All of them can be cancelled, or one. Reloads whenever the page is shown. */
-export const ScheduleBookings = ({ scheduleId, show, canCancel, waiting = false, changingStatus = false }: Props): React.ReactElement => {
+export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting = false, changingStatus = false }: Props): React.ReactElement => {
 	const appStore = useStore(AppStore);
 	const [bookings, setBookings] = useState<Booking[] | null>(null);
 	const [loadError, setLoadError] = useState("");
 	// The person whose seats are being cancelled.
 	const [cancelling, setCancelling] = useState("");
+	const [confirming, setConfirming] = useState(false);
 	const shown = useRef(false);
 	// Only the newest load counts: an older answer could bring a cancelled booking back.
 	const latestLoad = useRef(0);
@@ -116,6 +119,24 @@ export const ScheduleBookings = ({ scheduleId, show, canCancel, waiting = false,
 		}
 	};
 
+	const confirmMine = async () => {
+		setConfirming(true);
+		try {
+			const { data } = await client.put(`/tourSchedules/${scheduleId}/bookings/confirm`, {}, config());
+			if (!Array.isArray(data?.bookings)) throw new Error("Unexpected confirm response");
+			// An answer asked for before this would show them as not confirmed.
+			latestLoad.current++;
+			setBookings(data.bookings);
+		} catch (err: any) {
+			console.log(err);
+			Alert.alert("Could not confirm", errorMessage(err));
+			// The status or the bookings changed meanwhile.
+			if (err?.response) load();
+		} finally {
+			setConfirming(false);
+		}
+	};
+
 	const nameOf = (person: PassengerBookings): string => person.name || person.mobileNumber || "this passenger";
 
 	const onCancelPress = (person: PassengerBookings) => {
@@ -190,6 +211,20 @@ export const ScheduleBookings = ({ scheduleId, show, canCancel, waiting = false,
 		);
 	};
 
+	// Shown once confirming has started, or when they confirmed earlier.
+	const renderConfirmed = (person: PassengerBookings) => {
+		const confirmed = countBookedSeats(person.bookings.filter((b) => b.confirmedTime));
+		if (!confirmed && ["Tour Planned", "Booking Start"].includes(status)) return null;
+		const all = confirmed === person.seatCount;
+		const color = all ? "#047857" : "#B45309";
+		return (
+			<View style={styles.confirmedRow}>
+				<MaterialIcons name={all ? "check-circle" : "schedule"} size={14} color={color} />
+				<Text style={[styles.confirmedText, { color }]}>{all ? "Confirmed" : confirmed ? `${confirmed} of ${plural(person.seatCount)} confirmed` : "Not confirmed"}</Text>
+			</View>
+		);
+	};
+
 	const renderPerson = (person: PassengerBookings, index: number) => (
 		<View key={person.key} style={[styles.row, index > 0 && styles.rowBorder]}>
 			<View style={styles.person}>
@@ -199,6 +234,7 @@ export const ScheduleBookings = ({ scheduleId, show, canCancel, waiting = false,
 					{person.name && person.mobileNumber ? ` · ${person.mobileNumber}` : ""}
 				</Text>
 				{renderSeats(person)}
+				{renderConfirmed(person)}
 			</View>
 			{canCancel && (
 				<TouchableOpacity
@@ -220,6 +256,23 @@ export const ScheduleBookings = ({ scheduleId, show, canCancel, waiting = false,
 	const listed = show === "all" ? bookings
 		: bookings && bookings.filter((b) => !!me && (b.mobileNumber === me || b.bookedBy === me));
 
+	const unconfirmed = show === "mine" ? (listed || []).filter((b) => !b.confirmedTime) : [];
+	const canConfirm = status === "Booking Confirmation";
+	// Greyed out until confirming starts, gone once it is over.
+	const showConfirm = unconfirmed.length > 0 && ["Tour Planned", "Booking Start", "Booking Confirmation"].includes(status);
+	const onConfirmPress = () => {
+		const count = countBookedSeats(unconfirmed);
+		const numbers = unconfirmed.flatMap(bookingSeats).sort((a, b) => a - b);
+		Alert.alert(
+			"Confirm your booking?",
+			`You will travel on this tour with ${plural(count)}${numbers.length ? ` (${numbers.join(", ")})` : ""}.`,
+			[
+				{ text: "Not now", style: "cancel" },
+				{ text: "Confirm", onPress: confirmMine },
+			],
+		);
+	};
+
 	return (
 		<View style={styles.card}>
 			<Text style={styles.title}>{show === "all" ? "Bookings" : "My Bookings"}{listed?.length ? ` · ${plural(countBookedSeats(listed))}` : ""}</Text>
@@ -234,6 +287,26 @@ export const ScheduleBookings = ({ scheduleId, show, canCancel, waiting = false,
 			{listed ? (
 				listed.length ? groupBookings(listed).map(renderPerson) : <Text style={styles.empty}>{show === "all" ? "No bookings yet" : "You have no bookings on this tour"}</Text>
 			) : loadError ? null : <ActivityIndicator style={{ marginTop: 12 }} color="#4F46E5" />}
+			{showConfirm && (
+				<>
+					<TouchableOpacity
+						style={[styles.confirmButton, !canConfirm && styles.confirmButtonDisabled]}
+						onPress={onConfirmPress}
+						disabled={!canConfirm || confirming || !!cancelling || changingStatus}
+						activeOpacity={0.85}
+						accessibilityRole="button"
+						accessibilityState={{ disabled: !canConfirm }}
+						accessibilityLabel="Confirm booking">
+						{confirming ? <ActivityIndicator size="small" color="#FFFFFF" /> : (
+							<>
+								<MaterialIcons name="check-circle" size={18} color={canConfirm ? "#FFFFFF" : "#9CA3AF"} />
+								<Text style={[styles.confirmButtonText, !canConfirm && { color: "#9CA3AF" }]}>Confirm Booking</Text>
+							</>
+						)}
+					</TouchableOpacity>
+					{!canConfirm && <Text style={styles.confirmNote}>You can confirm once the tour is at Booking Confirmation</Text>}
+				</>
+			)}
 		</View>
 	);
 };
@@ -263,6 +336,12 @@ const styles = StyleSheet.create({
 	number: { marginTop: 2, fontSize: 13, color: "#6B7280" },
 	cancelButton: { minWidth: 72, minHeight: 36, paddingHorizontal: 12, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: "#FEE2E2" },
 	cancelText: { fontSize: 13, fontWeight: "700", color: "#DC2626" },
+	confirmedRow: { flexDirection: "row", alignItems: "center", marginTop: 4 },
+	confirmedText: { marginLeft: 4, fontSize: 13, fontWeight: "600" },
+	confirmButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", minHeight: 46, marginTop: 10, borderRadius: 12, backgroundColor: "#047857" },
+	confirmButtonDisabled: { backgroundColor: "#F3F4F6" },
+	confirmButtonText: { marginLeft: 8, fontSize: 15, fontWeight: "700", color: "#FFFFFF" },
+	confirmNote: { marginTop: 6, fontSize: 12, textAlign: "center", color: "#6B7280" },
 	errorRow: { marginTop: 4 },
 	errorText: { fontSize: 13, lineHeight: 18, color: "#6B7280" },
 	retry: { marginTop: 8, fontSize: 14, fontWeight: "700", color: "#4F46E5" },

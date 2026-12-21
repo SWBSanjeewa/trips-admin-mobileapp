@@ -444,7 +444,7 @@ const TourScheduleView = (): React.ReactElement => {
 				</TouchableOpacity>
 			)}
 
-			<ScheduleBookings scheduleId={schedule.id} show="mine" canCancel={showCancel} waiting={beforeBooking} changingStatus={changingStatus} />
+			<ScheduleBookings scheduleId={schedule.id} show="mine" status={status.key} canCancel={showCancel} waiting={beforeBooking || status.key === "Booking Start"} changingStatus={changingStatus} />
 
 			{/* Tags and remarks */}
 			{(tags.length > 0 || !!schedule.remarks) && (

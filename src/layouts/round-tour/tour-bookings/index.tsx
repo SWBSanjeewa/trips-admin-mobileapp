@@ -49,7 +49,7 @@ const TourBookings = (): React.ReactElement => {
 				)}
 				{!!note && <Text style={styles.note}>{note}</Text>}
 			</View>
-			<ScheduleBookings scheduleId={schedule.id} show="all" canCancel={canCancelSchedule(scheduleStatusNow(schedule))} />
+			<ScheduleBookings scheduleId={schedule.id} show="all" status={status.key} canCancel={canCancelSchedule(scheduleStatusNow(schedule))} />
 		</ScrollView>
 	);
 };
