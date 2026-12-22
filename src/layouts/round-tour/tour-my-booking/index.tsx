@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { useFocusEffect, useRoute } from "@react-navigation/native";
+import { useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
+import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { format, isValid, parseISO } from "date-fns";
@@ -29,6 +30,7 @@ const plural = (count: number): string => `${count} ${count === 1 ? "seat" : "se
 const TourMyBooking = (): React.ReactElement => {
 	const appStore = useStore(AppStore);
 	const insets = useSafeAreaInsets();
+	const navigation = useNavigation<any>();
 	const scheduleId: string = useRoute<any>().params?.id;
 	const schedule: any = appStore.tourSchedules.tourSchedules.find((s: any) => s.id === scheduleId);
 
@@ -81,6 +83,15 @@ const TourMyBooking = (): React.ReactElement => {
 	const seatCount = countBookedSeats(mine);
 	const withoutNumber = seatCount - mySeats.length;
 	const confirmed = countBookedSeats(mine.filter(isConfirmed));
+	// Every booking of one user shares a pick-up, but older ones may have none: use the first that has a place on the map.
+	const pickups = mine
+		.map((b) => ({ place: String(b.getInPlace || "").trim(), latitude: Number(b.getInLatitude), longitude: Number(b.getInLongitude) }))
+		.filter((p) => p.place && Number.isFinite(p.latitude) && Number.isFinite(p.longitude) && (p.latitude !== 0 || p.longitude !== 0));
+	const pickup = pickups[0];
+	const otherPickups = [...new Set(pickups.map((p) => p.place))].filter((place) => place !== pickup?.place);
+	const openPickup = () => pickup && navigation.navigate("LocationAdd", {
+		readOnly: true, latitude: pickup.latitude, longitude: pickup.longitude, placeName: pickup.place,
+	});
 
 	if (!mine.length) {
 		return (
@@ -121,6 +132,49 @@ const TourMyBooking = (): React.ReactElement => {
 						</Text>
 					</View>
 				</View>
+			</View>
+
+			<View style={styles.card}>
+				<Text style={styles.cardTitle}>Pick-up location</Text>
+				{pickup ? (
+					<>
+						<View style={styles.pickupRow}>
+							<MaterialIcons name="location-on" size={22} color={PRIMARY} />
+							<Text style={styles.pickupPlace}>{pickup.place}</Text>
+						</View>
+						{otherPickups.map((place) => (
+							<View key={place} style={styles.pickupRow}>
+								<MaterialIcons name="location-on" size={22} color="#9CA3AF" />
+								<Text style={styles.pickupPlace}>{place}</Text>
+							</View>
+						))}
+						<TouchableOpacity style={styles.pickupMap} activeOpacity={0.85} onPress={openPickup}
+							accessibilityRole="button" accessibilityLabel={`Open ${pickup.place} on a full map`}>
+							<View pointerEvents="none" style={StyleSheet.absoluteFill}>
+								<MapView
+									key={`${pickup.latitude},${pickup.longitude}`}
+									style={StyleSheet.absoluteFill}
+									provider={PROVIDER_GOOGLE}
+									initialRegion={{ latitude: pickup.latitude, longitude: pickup.longitude, latitudeDelta: 0.01, longitudeDelta: 0.01 }}
+									scrollEnabled={false}
+									zoomEnabled={false}
+									rotateEnabled={false}
+									pitchEnabled={false}
+									toolbarEnabled={false}
+									liteMode
+								>
+									<Marker coordinate={{ latitude: pickup.latitude, longitude: pickup.longitude }} pinColor={PRIMARY} />
+								</MapView>
+							</View>
+							<View style={styles.pickupOpen}>
+								<MaterialIcons name="open-in-full" size={14} color={PRIMARY} />
+								<Text style={styles.pickupOpenText}>Open map</Text>
+							</View>
+						</TouchableOpacity>
+					</>
+				) : (
+					<Text style={styles.note}>No pick-up location yet. You can choose one from My Bookings on the tour page.</Text>
+				)}
 			</View>
 
 			<View style={styles.card}>
@@ -188,5 +242,10 @@ const styles = StyleSheet.create({
 	legendDot: { width: 10, height: 10, borderRadius: 5, marginRight: 6 },
 	legendText: { fontSize: 12, color: "#6B7280" },
 	seatNumber: { fontSize: 12, fontWeight: "700", color: "#1E1B4B" },
+	pickupRow: { flexDirection: "row", alignItems: "center", marginTop: 10 },
+	pickupPlace: { flex: 1, marginLeft: 8, fontSize: 15, fontWeight: "600", color: "#1E1B4B" },
+	pickupMap: { marginTop: 12, height: 160, borderRadius: 12, overflow: "hidden", backgroundColor: "#EEF2FF" },
+	pickupOpen: { position: "absolute", right: 8, bottom: 8, flexDirection: "row", alignItems: "center", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: "#FFFFFF" },
+	pickupOpenText: { marginLeft: 4, fontSize: 12, fontWeight: "700", color: PRIMARY },
 	note: { marginTop: 12, fontSize: 13, lineHeight: 18, color: "#6B7280" },
 });
