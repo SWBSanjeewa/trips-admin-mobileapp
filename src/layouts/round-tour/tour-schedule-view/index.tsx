@@ -447,6 +447,27 @@ const TourScheduleView = (): React.ReactElement => {
 				</View>
 			</View>
 
+			{/* Tour plan: admins change it there; others see it once there is one */}
+			{(isAdmin || (schedule.tourPlan || []).length > 0) && (() => {
+				const plan: any[] = schedule.tourPlan || [];
+				const kinds = [...new Set(plan.map((item) => item.kind))];
+				return (
+					<TouchableOpacity style={[styles.card, styles.planButton]} activeOpacity={0.8}
+						onPress={() => navigation.navigate("TourPlan", { id: schedule.id })} accessibilityRole="button" accessibilityLabel="Tour Plan">
+						<View style={styles.planIcon}>
+							<MaterialIcons name="map" size={20} color="#4F46E5" />
+						</View>
+						<View style={{ flex: 1 }}>
+							<Text style={[styles.sectionTitle, { marginBottom: 2 }]}>Tour Plan</Text>
+							<Text style={styles.prefText} numberOfLines={2}>
+								{plan.length ? `${plan.length} ${plan.length === 1 ? "item" : "items"} · ${kinds.slice(0, 4).join(", ")}${kinds.length > 4 ? "…" : ""}` : "Start time and place, meals, night stays and more"}
+							</Text>
+						</View>
+						<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+					</TouchableOpacity>
+				);
+			})()}
+
 			{/* Comfort class */}
 			<View style={styles.card}>
 				<Text style={styles.sectionTitle}>Comfort Class</Text>
@@ -846,6 +867,8 @@ const styles = StyleSheet.create({
 	prefRank: { width: 26, height: 26, borderRadius: 13, backgroundColor: "#EEF2FF", alignItems: "center", justifyContent: "center" },
 	prefRankText: { fontSize: 12, fontWeight: "800", color: "#4F46E5" },
 	prefTitle: { fontSize: 14, fontWeight: "700", color: "#1E1B4B" },
+	planButton: { flexDirection: "row", alignItems: "center", gap: 12 },
+	planIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: "#EEF2FF", alignItems: "center", justifyContent: "center" },
 	prefText: { marginTop: 1, fontSize: 12, color: "#6B7280" },
 	assignedRow: { flexDirection: "row", alignItems: "center", marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: "#ECFDF5" },
 	assignedLabel: { fontSize: 12, color: "#047857" },
