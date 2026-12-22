@@ -93,6 +93,7 @@ const TourPlan = (): React.ReactElement => {
 		}
 		const added = planFromStops(stops, schedule.startTime || "");
 		const current: PlanItem[] = schedule.tourPlan || [];
+		if (current.length) return;
 		if (current.length + added.length > MAX_PLAN_ITEMS) {
 			Alert.alert("Too many items", `A plan can have at most ${MAX_PLAN_ITEMS} items. Remove some first.`);
 			return;
@@ -101,7 +102,7 @@ const TourPlan = (): React.ReactElement => {
 		const how = roundTrip
 			? `The tour ends where it starts, so its ${stops.length} stops are added to Day 1.`
 			: `The tour ends at ${stops[stops.length - 1].place || "another place"}, so its ${stops.length} stops and the way back, in reverse, are added to Day 1.`;
-		Alert.alert("Copy the tour's stops?", `${how}${current.length ? ` The ${current.length} ${current.length === 1 ? "item" : "items"} already in the plan stay.` : ""} Open each item to set its day and time.`, [
+		Alert.alert("Copy the tour's stops?", `${how} Open each item to set its day and time.`, [
 			{ text: "Cancel", style: "cancel" },
 			{ text: `Add ${added.length} items`, onPress: () => copyStops(added) },
 		]);
@@ -140,14 +141,17 @@ const TourPlan = (): React.ReactElement => {
 			) : null}
 
 			{canEdit ? (
-				<TouchableOpacity style={styles.copy} activeOpacity={0.8} onPress={onCopyStopsPress} disabled={copying}
-					accessibilityRole="button" accessibilityLabel="Copy from the tour's stops">
-					<View style={styles.copyIcon}>
-						{copying ? <ActivityIndicator size="small" color={PRIMARY} /> : <MaterialIcons name="alt-route" size={20} color={PRIMARY} />}
+				// Only to start a plan: once it has items, the button is off.
+				<TouchableOpacity style={[styles.copy, plan.length > 0 && styles.copyOff]} activeOpacity={0.8} onPress={onCopyStopsPress} disabled={copying || plan.length > 0}
+					accessibilityRole="button" accessibilityState={{ disabled: plan.length > 0 }} accessibilityLabel="Copy from the tour's stops">
+					<View style={[styles.copyIcon, plan.length > 0 && { backgroundColor: "#F3F4F6" }]}>
+						{copying ? <ActivityIndicator size="small" color={PRIMARY} /> : <MaterialIcons name="alt-route" size={20} color={plan.length > 0 ? "#9CA3AF" : PRIMARY} />}
 					</View>
 					<View style={{ flex: 1 }}>
-						<Text style={styles.copyTitle}>Copy from Tour Stops</Text>
-						<Text style={styles.copyText}>Adds the tour's stops, and the way back in reverse when it doesn't end where it starts</Text>
+						<Text style={[styles.copyTitle, plan.length > 0 && { color: "#9CA3AF" }]}>Copy from Tour Stops</Text>
+						<Text style={styles.copyText}>{plan.length > 0
+							? "Only for an empty plan. Remove its items to copy the tour's stops again."
+							: "Adds the tour's stops, and the way back in reverse when it doesn't end where it starts"}</Text>
 					</View>
 				</TouchableOpacity>
 			) : null}
@@ -229,6 +233,7 @@ const styles = StyleSheet.create({
 	noticeText: { flex: 1, fontSize: 13, color: "#6B7280" },
 	copy: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 16, padding: 14, borderRadius: 16, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E0E7FF" },
 	copyIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: "#EEF2FF", alignItems: "center", justifyContent: "center" },
+	copyOff: { backgroundColor: "#F9FAFB", borderColor: "#EEF0F5" },
 	copyTitle: { fontSize: 15, fontWeight: "700", color: "#1E1B4B" },
 	copyText: { marginTop: 1, fontSize: 12, lineHeight: 17, color: "#6B7280" },
 	dayBlock: { marginBottom: 16 },

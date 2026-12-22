@@ -11,6 +11,7 @@ import { format } from "date-fns/format";
 import AppStore from "../../../store/AppStore";
 import { PlanItem, dayLabel, formatPlanTimes, planKindOf, planTitleOf } from "../../../app/tour-plan";
 import { scheduleStatusNow } from "../../../app/schedule-format";
+import { RoadRoute, fetchRoadRoute, formatDistance, formatDriveTime, routeKey } from "../../../app/road-route";
 
 const PRIMARY = "#4F46E5";
 // A colour for each day's line and pins, repeating after seven days.
@@ -65,6 +66,36 @@ const TourPlanMap = (): React.ReactElement => {
 	const shown = plan.map((item, i) => ({ item, n: i + 1, point: allPoints[i] })).filter(({ item }) => !day || item.day === day);
 	const points = shown.map((s) => s.point).filter(Boolean) as Point[];
 	const withoutPlace = shown.length - points.length;
+
+	// Each day's places in plan order, joined by Google's road route once it has come.
+	const dayLines = days.map((d) => {
+		const coordinates = (allPoints.filter((p) => p && p.item.day === d) as Point[]).map(({ latitude, longitude }) => ({ latitude, longitude }));
+		return { day: d, coordinates, key: coordinates.length > 1 ? routeKey(coordinates) : "" };
+	});
+	const [roads, setRoads] = useState<Record<string, RoadRoute | "failed">>({});
+	const [roadsAsked, setRoadsAsked] = useState(0);   // bumped to try the failed ones again
+	const lineKeys = dayLines.map((line) => line.key).join("#");
+	useEffect(() => {
+		let active = true;
+		dayLines.forEach((line) => {
+			if (!line.key) return;
+			const known = roads[line.key];
+			if (known && known !== "failed") return;
+			fetchRoadRoute(line.coordinates)
+				.then((road) => active && setRoads((all) => ({ ...all, [line.key]: road })))
+				.catch((err) => {
+					console.log("Road route", err?.response?.data?.error?.message || err?.message);
+					if (active) setRoads((all) => ({ ...all, [line.key]: "failed" }));
+				});
+		});
+		return () => { active = false; };
+	}, [lineKeys, roadsAsked]);
+	const roadOf = (d: number): RoadRoute | null => {
+		const line = dayLines.find((l) => l.day === d);
+		const road = line?.key ? roads[line.key] : undefined;
+		return road && road !== "failed" ? road : null;
+	};
+	const roadsFailed = dayLines.some((line) => line.key && roads[line.key] === "failed" && (!day || line.day === day));
 
 	const fit = (animated = true) => {
 		if (points.length > 1) map.current?.fitToCoordinates(points, { edgePadding: EDGE, animated });
@@ -122,10 +153,8 @@ const TourPlanMap = (): React.ReactElement => {
 	}
 
 	// One line per day, in plan order.
-	const lines = (day ? [day] : days).map((d) => ({
-		day: d,
-		coordinates: (allPoints.filter((p) => p && p.item.day === d) as Point[]).map(({ latitude, longitude }) => ({ latitude, longitude })),
-	})).filter((line) => line.coordinates.length > 1);
+	const lines = dayLines.filter((line) => line.key && (!day || line.day === day))
+		.map((line) => ({ ...line, road: roadOf(line.day) }));
 
 	return (
 		<View style={styles.screen}>
@@ -179,7 +208,12 @@ const TourPlanMap = (): React.ReactElement => {
 					initialRegion={points.length ? { latitude: points[0].latitude, longitude: points[0].longitude, latitudeDelta: 1, longitudeDelta: 1 } : FALLBACK}
 					onMapReady={() => fit(false)}>
 					{lines.map((line) => (
-						<Polyline key={`line_${line.day}`} coordinates={line.coordinates} strokeColor={dayColor(line.day)} strokeWidth={4} lineJoin="round" lineCap="round" />
+						line.road ? (
+							<Polyline key={`road_${line.day}`} coordinates={line.road.coordinates} strokeColor={dayColor(line.day)} strokeWidth={5} lineJoin="round" lineCap="round" />
+						) : (
+							// Straight, dashed, until the road route comes or when it can't be had.
+							<Polyline key={`line_${line.day}`} coordinates={line.coordinates} strokeColor={dayColor(line.day)} strokeWidth={3} lineDashPattern={[8, 8]} lineJoin="round" lineCap="round" />
+						)
 					))}
 					{points.map((point) => {
 						const kind = planKindOf(point.item.kind);
@@ -219,6 +253,12 @@ const TourPlanMap = (): React.ReactElement => {
 
 			{/* The plan, in order; tap one to go to it */}
 			<ScrollView style={styles.list} contentContainerStyle={{ padding: 12, paddingBottom: 12 + insets.bottom }}>
+				{roadsFailed ? (
+					<TouchableOpacity style={styles.roadNote} onPress={() => setRoadsAsked((n) => n + 1)} accessibilityRole="button">
+						<MaterialIcons name="refresh" size={16} color="#B45309" />
+						<Text style={styles.roadNoteText}>Couldn't get the road route, so straight lines are shown. Tap to try again.</Text>
+					</TouchableOpacity>
+				) : null}
 				{withoutPlace > 0 ? (
 					<Text style={styles.note}>{withoutPlace} {withoutPlace === 1 ? "item has" : "items have"} no place on the map.</Text>
 				) : null}
@@ -228,7 +268,15 @@ const TourPlanMap = (): React.ReactElement => {
 					const active = item.id === selected;
 					return (
 						<React.Fragment key={item.id}>
-							{newDay ? <Text style={[styles.listDay, { color: dayColor(item.day) }]}>{dayLabel(schedule.startDate, item.day)}</Text> : null}
+							{newDay ? (() => {
+								const road = roadOf(item.day);
+								return (
+									<View style={styles.listDayRow}>
+										<Text style={[styles.listDay, { color: dayColor(item.day) }]}>{dayLabel(schedule.startDate, item.day)}</Text>
+										{road ? <Text style={styles.listDayRoad}>{formatDistance(road.distanceMeters)} · about {formatDriveTime(road.durationSeconds)} driving</Text> : null}
+									</View>
+								);
+							})() : null}
 							<TouchableOpacity style={[styles.row, active && styles.rowActive]} activeOpacity={0.7} disabled={!point}
 								onPress={() => onItemPress(point, item.id)} accessibilityRole="button">
 								<View style={[styles.rowNumber, { backgroundColor: point ? dayColor(item.day) : "#D1D5DB" }]}>
@@ -284,7 +332,11 @@ const styles = StyleSheet.create({
 	pinText: { fontSize: 12, fontWeight: "800" },
 	list: { flex: 2, backgroundColor: "#F5F7FF", borderTopWidth: 1, borderTopColor: "#E5E7EB" },
 	note: { fontSize: 12, color: "#6B7280", marginBottom: 6, marginLeft: 4 },
-	listDay: { fontSize: 12, fontWeight: "800", letterSpacing: 0.5, textTransform: "uppercase", marginTop: 6, marginBottom: 6, marginLeft: 4 },
+	listDayRow: { flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", columnGap: 8, marginTop: 6, marginBottom: 6, marginLeft: 4 },
+	listDay: { fontSize: 12, fontWeight: "800", letterSpacing: 0.5, textTransform: "uppercase" },
+	listDayRoad: { fontSize: 12, color: "#6B7280" },
+	roadNote: { flexDirection: "row", alignItems: "center", gap: 6, padding: 10, marginBottom: 8, borderRadius: 10, backgroundColor: "#FFFBEB" },
+	roadNoteText: { flex: 1, fontSize: 12, color: "#92400E" },
 	row: { flexDirection: "row", alignItems: "center", gap: 10, padding: 10, marginBottom: 6, borderRadius: 12, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#EEF0F5" },
 	rowActive: { borderColor: PRIMARY, backgroundColor: "#EEF2FF" },
 	rowNumber: { width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center" },
