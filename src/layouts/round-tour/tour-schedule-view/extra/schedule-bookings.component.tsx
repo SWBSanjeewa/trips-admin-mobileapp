@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useStore } from "mobx-store-provider";
 import axios from "axios";
@@ -12,7 +12,7 @@ import { BASE_URL } from "../../../../config";
 
 const client = axios.create({ baseURL: BASE_URL, timeout: 20000 });
 
-type Booking = { id: string; name?: string; mobileNumber?: string; bookedBy?: string; seatNumbers?: number[]; status?: string; confirmedTime?: string; paid?: number; refunded?: number; getInPlace?: string };
+type Booking = { id: string; name?: string; mobileNumber?: string; bookedBy?: string; seatNumbers?: number[]; status?: string; confirmedTime?: string; paid?: number; refunded?: number; getInPlace?: string; getInLatitude?: string; getInLongitude?: string };
 
 // The money paid for the tour and which account transaction each amount came from. Only admins get it.
 type Deposits = {
@@ -48,6 +48,8 @@ const CHECK_EVERY = 10000;
 export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting = false, changingStatus = false }: Props): React.ReactElement => {
 	const appStore = useStore(AppStore);
 	const navigation = useNavigation<any>();
+	const route = useRoute<any>();
+	const [changingPickup, setChangingPickup] = useState(false);
 	const [bookings, setBookings] = useState<Booking[] | null>(null);
 	const [cancelled, setCancelled] = useState<Booking[]>([]);
 	const [payment, setPayment] = useState<Payment | null>(null);
@@ -145,6 +147,40 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 		} finally {
 			setCancelling("");
 		}
+	};
+
+	// The map page comes back with the new pick-up location; it is saved for all of the user's bookings here.
+	const pickupChange = route.params?.pickupChange;
+	useEffect(() => {
+		if (show !== "mine" || !pickupChange?.place) return;
+		navigation.setParams({ pickupChange: undefined });
+		(async () => {
+			setChangingPickup(true);
+			try {
+				const { data } = await client.put(`/tourSchedules/${scheduleId}/bookings/pickup`,
+					{ getInPlace: pickupChange.place, getInLatitude: pickupChange.latitude, getInLongitude: pickupChange.longitude }, config());
+				if (Array.isArray(data?.bookings)) {
+					latestLoad.current++;
+					setBookings(data.bookings);
+				}
+			} catch (err: any) {
+				console.log(err);
+				Alert.alert("Could not change the pick-up location", errorMessage(err));
+			} finally {
+				setChangingPickup(false);
+			}
+		})();
+	}, [pickupChange?.at]);
+
+	const onChangePickupPress = (person: PassengerBookings) => {
+		const current = person.bookings.find((b) => b.getInPlace);
+		navigation.navigate("LocationAdd", {
+			id: "booking-pickup-change",
+			returnroute: "TourScheduleView",
+			placeName: current?.getInPlace || "",
+			latitude: Number(current?.getInLatitude) || undefined,
+			longitude: Number(current?.getInLongitude) || undefined,
+		});
 	};
 
 	const confirmMine = async () => {
@@ -257,14 +293,27 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 	};
 
 	// Every place they chose, once.
+	// In My Bookings it can be changed until the tour starts; canCancel isn't used, as that is only for admins.
+	const canChangePickup = show === "mine" && ["Tour Planned", "Booking Start", "Booking Confirmation", "Tour Ready"].includes(status);
 	const renderPickup = (person: PassengerBookings) => {
 		const places = [...new Set(person.bookings.map((b) => (b.getInPlace || "").trim()).filter(Boolean))];
-		return places.length ? (
+		if (!places.length && !canChangePickup) return null;
+		return (
 			<View style={styles.pickupRow}>
 				<MaterialIcons name="location-on" size={14} color="#047857" />
-				<Text style={styles.pickupText} numberOfLines={2}>Pick-up: {places.join(" · ")}</Text>
+				<Text style={[styles.pickupText, !places.length && { color: "#9CA3AF" }]} numberOfLines={2}>
+					{places.length ? `Pick-up: ${places.join(" · ")}` : "No pick-up location"}
+				</Text>
+				{canChangePickup && (
+					changingPickup ? <ActivityIndicator size="small" color="#4F46E5" style={{ marginLeft: 8 }} /> : (
+						<TouchableOpacity onPress={() => onChangePickupPress(person)} hitSlop={8} accessibilityRole="button"
+							accessibilityLabel={places.length ? "Change the pick-up location" : "Choose a pick-up location"}>
+							<Text style={styles.pickupChange}>{places.length ? "Change" : "Choose"}</Text>
+						</TouchableOpacity>
+					)
+				)}
 			</View>
-		) : null;
+		);
 	};
 
 	const renderConfirmed = (person: PassengerBookings) => {
@@ -489,6 +538,7 @@ const styles = StyleSheet.create({
 	cancelledName: { color: "#6B7280" },
 	cancelledText: { fontSize: 13, fontWeight: "700", color: "#DC2626" },
 	pickupRow: { flexDirection: "row", alignItems: "center", marginTop: 2 },
+	pickupChange: { marginLeft: 8, fontSize: 13, fontWeight: "700", color: "#4F46E5" },
 	pickupText: { flexShrink: 1, marginLeft: 4, fontSize: 13, color: "#374151" },
 	confirmedRow: { flexDirection: "row", alignItems: "center", marginTop: 4 },
 	confirmedText: { flexShrink: 1, marginLeft: 4, fontSize: 13, fontWeight: "600" },
