@@ -31,13 +31,14 @@ const TourPlanItem = (): React.ReactElement => {
 	const navigation = useNavigation<any>();
 	const route = useRoute<any>();
 	const insets = useSafeAreaInsets();
-	const { id: scheduleId, itemId, day: startDay } = route.params || {};
+	const { id: scheduleId, itemId } = route.params || {};
 	const schedule: any = appStore.tourSchedules.tourSchedules.find((s: any) => s.id === scheduleId);
 	const existing: PlanItem | undefined = itemId ? (schedule?.tourPlan || []).find((item: PlanItem) => item.id === itemId) : undefined;
-	const firstOfDay = !existing && !(schedule?.tourPlan || []).some((item: PlanItem) => item.day === (Number(startDay) || 1));
+	const planIsEmpty = !existing && !(schedule?.tourPlan || []).length;
 
-	const [kind, setKind] = useState(existing?.kind || (firstOfDay && (Number(startDay) || 1) === 1 ? "Start" : "Visit"));
-	const [day, setDay] = useState<number>(existing?.day || Number(startDay) || 1);
+	const [kind, setKind] = useState(existing?.kind || (planIsEmpty ? "Start" : "Visit"));
+	// A new item has no day until one is chosen.
+	const [day, setDay] = useState<number>(existing?.day || 0);
 	const [time, setTime] = useState(existing?.time || "");
 	// "Between" two times, or "at" one.
 	const [between, setBetween] = useState(!!existing?.endTime);
@@ -133,6 +134,7 @@ const TourPlanItem = (): React.ReactElement => {
 	};
 
 	const onSavePress = async () => {
+		if (!day) { Alert.alert("Choose a day", "Pick the day of the tour this is on."); return; }
 		if (between && (!time || !endTime)) { Alert.alert("Choose both times", "Pick when it starts and when it ends, or choose At for one time."); return; }
 		if (between && time === endTime) { Alert.alert("Choose a different end time", "It can't start and end at the same time."); return; }
 		const item: PlanItem = {
@@ -187,7 +189,7 @@ const TourPlanItem = (): React.ReactElement => {
 							</TouchableOpacity>
 						))}
 					</ScrollView>
-					<Text style={styles.hint}>{dayLabel(schedule.startDate, day)}</Text>
+					<Text style={styles.hint}>{day ? dayLabel(schedule.startDate, day) : "Choose a day"}</Text>
 
 					<Label>Time</Label>
 					<View style={styles.segment}>
