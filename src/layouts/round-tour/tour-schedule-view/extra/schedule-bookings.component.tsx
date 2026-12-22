@@ -205,20 +205,32 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 		);
 	};
 
+	// What may be cancelled of a person's bookings: in My Bookings only those not confirmed yet. Null when nothing.
+	const cancellableOf = (person: PassengerBookings): PassengerBookings | null => {
+		if (!canCancel) return null;
+		if (show !== "mine") return person;
+		const pending = person.bookings.filter((b) => !isConfirmed(b));
+		return pending.length ? groupBookings(pending)[0] : null;
+	};
+
 	const renderSeats = (person: PassengerBookings) => {
-		const removable = canCancel && person.seatCount > 1;
+		const target = cancellableOf(person);
+		const isRemovable = (seat: number) => !!target && person.seatCount > 1 && target.seats.includes(seat);
 		// Booked without choosing seats on the map.
 		const withoutNumber = person.seatCount - person.seats.length;
 		const unknownText = `${plural(withoutNumber)}, seat ${withoutNumber === 1 ? "number" : "numbers"} unknown`;
+		const removableWithoutNumber = target ? target.seatCount - target.seats.length : 0;
 		// When they have no other seats, Cancel does the same.
-		const withoutNumberRemovable = canCancel && withoutNumber > 0 && person.seats.length > 0;
+		const withoutNumberRemovable = removableWithoutNumber > 0 && person.seats.length > 0;
 		return (
 			<View style={styles.seats}>
-				{person.seats.map((seat) => (
+				{person.seats.map((seat) => {
+					const removable = isRemovable(seat);
+					return (
 					<TouchableOpacity
 						key={seat}
 						style={styles.seat}
-						onPress={() => onSeatPress(person, seat)}
+						onPress={() => target && onSeatPress(target, seat)}
 						disabled={!removable || !!cancelling}
 						accessibilityRole={removable ? "button" : undefined}
 						accessibilityLabel={removable ? `Cancel seat ${seat}` : `Seat ${seat}`}>
@@ -226,11 +238,12 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 						<Text style={styles.seatNumber}>{seat}</Text>
 						{removable && <MaterialIcons name="close" size={13} color="#6B7280" style={{ marginLeft: 4 }} />}
 					</TouchableOpacity>
-				))}
+					);
+				})}
 				{withoutNumber > 0 && (
 					<TouchableOpacity
 						style={[styles.seat, styles.withoutNumber]}
-						onPress={() => onWithoutNumberPress(person, withoutNumber)}
+						onPress={() => target && onWithoutNumberPress(target, removableWithoutNumber)}
 						disabled={!withoutNumberRemovable || !!cancelling}
 						accessibilityRole={withoutNumberRemovable ? "button" : undefined}
 						accessibilityLabel={`${withoutNumberRemovable ? "Cancel " : ""}${unknownText}`}>
@@ -273,7 +286,11 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 		);
 	};
 
-	const renderPerson = (person: PassengerBookings, index: number) => (
+	const renderPerson = (person: PassengerBookings, index: number) => {
+		const target = cancellableOf(person);
+		// Some of their seats are confirmed: only the others are cancelled.
+		const isPartial = !!target && target.seatCount < person.seatCount;
+		return (
 		<View key={person.key} style={[styles.row, index > 0 && styles.rowBorder]}>
 			<TouchableOpacity
 				style={styles.person}
@@ -297,21 +314,22 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 					</View>
 				)}
 			</TouchableOpacity>
-			{canCancel && (
+			{target && (
 				<TouchableOpacity
 					style={[styles.cancelButton, !!cancelling && cancelling !== person.key && { opacity: 0.5 }]}
-					onPress={() => onCancelPress(person)}
+					onPress={() => onCancelPress(target)}
 					disabled={!!cancelling}
 					hitSlop={6}
 					accessibilityRole="button"
-					accessibilityLabel={`Cancel ${plural(person.seatCount)} of ${nameOf(person)}`}>
+					accessibilityLabel={`Cancel ${plural(target.seatCount)}${isPartial ? " not confirmed" : ""} of ${nameOf(person)}`}>
 					{cancelling === person.key
 						? <ActivityIndicator size="small" color="#DC2626" />
-						: <Text style={styles.cancelText}>{person.seatCount > 1 ? "Cancel all" : "Cancel"}</Text>}
+						: <Text style={styles.cancelText}>{isPartial ? "Cancel pending" : target.seatCount > 1 ? "Cancel all" : "Cancel"}</Text>}
 				</TouchableOpacity>
 			)}
 		</View>
-	);
+		);
+	};
 
 	const isListed = (booking: Booking): boolean => show === "all" || isBookingOf(booking, appStore.user.mobileNumber);
 	const listed = bookings && bookings.filter(isListed);
