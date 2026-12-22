@@ -124,6 +124,8 @@ const TourPlan = (): React.ReactElement => {
 	const days = Math.max(Number(schedule.noOfDays) || 1, ...plan.map((item) => item.day), 1);
 
 	const openItem = (itemId?: string) => navigation.navigate("TourPlanItem", { id: scheduleId, itemId });
+	// A new item saved right after this one, on its day.
+	const insertAfter = (afterId: string) => navigation.navigate("TourPlanItem", { id: scheduleId, after: afterId });
 	const openPlace = (item: PlanItem) => item.latitude && navigation.navigate("LocationAdd", {
 		readOnly: true, latitude: Number(item.latitude), longitude: Number(item.longitude), placeName: item.place || planTitleOf(item),
 	});
@@ -162,7 +164,8 @@ const TourPlan = (): React.ReactElement => {
 								const kind = planKindOf(item.kind);
 								const last = index === items.length - 1;
 								return (
-									<TouchableOpacity key={item.id} style={styles.item} activeOpacity={0.7} disabled={!canEdit}
+									<React.Fragment key={item.id}>
+									<TouchableOpacity style={styles.item} activeOpacity={0.7} disabled={!canEdit}
 										onPress={() => openItem(item.id)} accessibilityRole={canEdit ? "button" : "text"}>
 										<View style={styles.timeBox}>
 											<Text style={styles.time}>{formatPlanTime(item.time) || "—"}</Text>
@@ -189,6 +192,16 @@ const TourPlan = (): React.ReactElement => {
 										</View>
 										{canEdit ? <MaterialIcons name="chevron-right" size={20} color="#D1D5DB" /> : null}
 									</TouchableOpacity>
+									{canEdit ? (
+										<TouchableOpacity style={[styles.insert, last && styles.insertLast]} activeOpacity={0.6} hitSlop={{ top: 4, bottom: 4 }} onPress={() => insertAfter(item.id)}
+											accessibilityRole="button" accessibilityLabel={last ? `Add after ${planTitleOf(item)}` : `Add between ${planTitleOf(item)} and ${planTitleOf(items[index + 1])}`}>
+											<View style={styles.insertRail}>
+												<View style={styles.insertDot}><MaterialIcons name="add" size={14} color={PRIMARY} /></View>
+											</View>
+											<Text style={styles.insertText}>Add here</Text>
+										</TouchableOpacity>
+									) : null}
+									</React.Fragment>
 								);
 							})}
 						</View>
@@ -229,6 +242,12 @@ const styles = StyleSheet.create({
 	rail: { width: 32, alignItems: "center", alignSelf: "stretch" },
 	icon: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
 	line: { flex: 1, width: 2, minHeight: 14, backgroundColor: "#E5E7EB", marginVertical: 2 },
+	// Lines up with the rail: the time column is 66 wide, the rail 32.
+	insert: { flexDirection: "row", alignItems: "center", marginTop: -10, marginBottom: 4, marginLeft: 66 },
+	insertLast: { marginBottom: 0 },
+	insertRail: { width: 32, alignItems: "center" },
+	insertDot: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: "#A5B4FC", backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
+	insertText: { marginLeft: 8, fontSize: 12, fontWeight: "700", color: PRIMARY },
 	body: { flex: 1, marginLeft: 8, paddingBottom: 14, paddingTop: 2 },
 	title: { fontSize: 15, fontWeight: "700", color: "#1E1B4B" },
 	kind: { marginTop: 1, fontSize: 12, fontWeight: "600" },

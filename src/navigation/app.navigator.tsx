@@ -105,6 +105,8 @@ import { TourPlanScreen } from "../scenes/round-tour/tour-plan.component";
 import { TourPreferredPlacesScreen } from "../scenes/round-tour/tour-preferred-places.component";
 import { TourPreferredPlaceScreen } from "../scenes/round-tour/tour-preferred-place.component";
 import { TourPlanItemScreen } from "../scenes/round-tour/tour-plan-item.component";
+import { TourPlanMapScreen } from "../scenes/round-tour/tour-plan-map.component";
+import { TourPlanByDayScreen } from "../scenes/round-tour/tour-plan-by-day.component";
 import { TourBookingsScreen } from "../scenes/round-tour/tour-bookings.component";
 import { TourScheduleViewScreen } from "../scenes/round-tour/tour-schedule-view.component";
 import { TourDetailsScreen } from "../scenes/round-tour/tour-details.component";
@@ -235,6 +237,8 @@ export const AppNavigator = (): React.ReactElement => {
 				<Stack.Screen name="TourPreferredPlaces" component={TourPreferredPlacesScreen} />
 				<Stack.Screen name="TourPreferredPlace" component={TourPreferredPlaceScreen} />
 				<Stack.Screen name="TourPlanItem" component={TourPlanItemScreen} />
+				<Stack.Screen name="TourPlanMap" component={TourPlanMapScreen} />
+				<Stack.Screen name="TourPlanByDay" component={TourPlanByDayScreen} />
 				<Stack.Screen name="TourDetails" component={TourDetailsScreen} />
 				<Stack.Screen name="TourEdit" component={TourEditScreen} />
 

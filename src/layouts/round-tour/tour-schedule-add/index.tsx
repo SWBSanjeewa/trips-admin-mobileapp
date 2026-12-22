@@ -677,6 +677,26 @@ const TourScheduleAdd = ({ navigation }): React.ReactElement => {
 				</View>
 			</View>
 
+			{isEdit ? (() => {
+				const plan: any[] = appStore.tourSchedules.tourSchedules.find((s: any) => s.id === editingId)?.tourPlan || [];
+				const kinds = [...new Set(plan.map((item) => item.kind))];
+				return (
+					<TouchableOpacity style={[styles.card, styles.planButton]} activeOpacity={0.8}
+						onPress={() => navigation.navigate("TourPlanByDay", { id: editingId })} accessibilityRole="button" accessibilityLabel="Tour Plan">
+						<View style={styles.sectionIcon}>
+							<MDIcon name="map" size={18} color={PRIMARY} />
+						</View>
+						<View style={{ flex: 1 }}>
+							<RNText style={styles.sectionTitle}>Tour Plan</RNText>
+							<RNText style={styles.sectionSubtitle} numberOfLines={2}>
+								{plan.length ? `${plan.length} ${plan.length === 1 ? "item" : "items"} · ${kinds.slice(0, 4).join(", ")}${kinds.length > 4 ? "…" : ""}` : "Start time and place, meals, night stays and more"}
+							</RNText>
+						</View>
+						<MDIcon name="chevron-right" size={22} color={MUTED} />
+					</TouchableOpacity>
+				);
+			})() : null}
+
 			<View style={styles.card}>
 				<SectionHeader icon="event-note" title="Booking & Confirmation" subtitle="Optional, in this order, before departure" />
 				{deadlines.map(({ field, label, helper }) => {
@@ -980,6 +1000,7 @@ const styles = StyleSheet.create({
 		alignItems: "center",
 		marginBottom: 16,
 	},
+	planButton: { flexDirection: "row", alignItems: "center" },
 	sectionIcon: {
 		width: 34,
 		height: 34,

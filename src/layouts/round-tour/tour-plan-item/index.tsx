@@ -9,7 +9,7 @@ import { observer } from "mobx-react";
 import { useStore } from "mobx-store-provider";
 
 import AppStore from "../../../store/AppStore";
-import { PLAN_KINDS, PlanItem, dayLabel, formatDuration, formatPlanTime, planErrorMessage, saveTourPlan } from "../../../app/tour-plan";
+import { PLAN_KINDS, PlanItem, dayLabel, formatDuration, formatPlanTime, planErrorMessage, planTitleOf, saveTourPlan } from "../../../app/tour-plan";
 import { PreferredPlace, placeNameOf, placeTagOf } from "../../../app/preferred-places";
 import { getComfortClassStyle } from "../../../app/schedule-format";
 import { BASE_URL } from "../../../config";
@@ -31,14 +31,22 @@ const TourPlanItem = (): React.ReactElement => {
 	const navigation = useNavigation<any>();
 	const route = useRoute<any>();
 	const insets = useSafeAreaInsets();
-	const { id: scheduleId, itemId } = route.params || {};
+	// "after": a new item goes right after that one, on its day.
+	// "day": opened from a day's own add button (Edit Schedule's Tour Plan), so that day is chosen.
+	const { id: scheduleId, itemId, after, day: startDay } = route.params || {};
 	const schedule: any = appStore.tourSchedules.tourSchedules.find((s: any) => s.id === scheduleId);
 	const existing: PlanItem | undefined = itemId ? (schedule?.tourPlan || []).find((item: PlanItem) => item.id === itemId) : undefined;
 	const planIsEmpty = !existing && !(schedule?.tourPlan || []).length;
+	const afterItem: PlanItem | undefined = !existing && after ? (schedule?.tourPlan || []).find((item: PlanItem) => item.id === after) : undefined;
+	const beforeItem: PlanItem | undefined = afterItem ? (schedule?.tourPlan || []).find((item: PlanItem, i: number, all: PlanItem[]) =>
+		i > 0 && all[i - 1].id === afterItem.id && item.day === afterItem.day) : undefined;
 
-	const [kind, setKind] = useState(existing?.kind || (planIsEmpty ? "Start" : "Visit"));
-	// A new item has no day until one is chosen.
-	const [day, setDay] = useState<number>(existing?.day || 0);
+	const givenDay = Number(startDay) || 0;
+	const firstOfGivenDay = !existing && givenDay > 0 && !(schedule?.tourPlan || []).some((item: PlanItem) => item.day === givenDay);
+
+	const [kind, setKind] = useState(existing?.kind || (givenDay ? (firstOfGivenDay && givenDay === 1 ? "Start" : "Visit") : planIsEmpty ? "Start" : "Visit"));
+	// Otherwise a new item has no day until one is chosen.
+	const [day, setDay] = useState<number>(existing?.day || afterItem?.day || givenDay);
 	const [time, setTime] = useState(existing?.time || "");
 	// "Between" two times, or "at" one.
 	const [between, setBetween] = useState(!!existing?.endTime);
@@ -142,7 +150,9 @@ const TourPlanItem = (): React.ReactElement => {
 			title: title.trim(), place: place.place, latitude: place.latitude, longitude: place.longitude, note: note.trim(),
 		};
 		const plan: PlanItem[] = (schedule.tourPlan || []).slice();
-		const next = existing ? plan.map((p) => (p.id === existing.id ? item : p)) : [...plan, item];
+		const afterIndex = afterItem ? plan.findIndex((p) => p.id === afterItem.id) : -1;
+		const next = existing ? plan.map((p) => (p.id === existing.id ? item : p))
+			: afterIndex >= 0 ? [...plan.slice(0, afterIndex + 1), item, ...plan.slice(afterIndex + 1)] : [...plan, item];
 		if (await save(next)) navigation.goBack();
 	};
 
@@ -190,6 +200,12 @@ const TourPlanItem = (): React.ReactElement => {
 						))}
 					</ScrollView>
 					<Text style={styles.hint}>{day ? dayLabel(schedule.startDate, day) : "Choose a day"}</Text>
+					{afterItem && day === afterItem.day ? (
+						<Text style={styles.hint}>
+							Goes after {planTitleOf(afterItem)}{beforeItem ? ` and before ${planTitleOf(beforeItem)}` : ""}.
+							{afterItem.time || beforeItem?.time ? ` Times are kept in order, so pick one${afterItem.time ? ` from ${formatPlanTime(afterItem.time)}` : ""}${beforeItem?.time ? ` up to ${formatPlanTime(beforeItem.time)}` : ""}, or leave it without a time.` : ""}
+						</Text>
+					) : null}
 
 					<Label>Time</Label>
 					<View style={styles.segment}>

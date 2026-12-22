@@ -356,7 +356,7 @@ const TourScheduleView = (): React.ReactElement => {
 				const kinds = [...new Set(plan.map((item) => item.kind))];
 				return (
 					<TouchableOpacity style={[styles.card, styles.planButton]} activeOpacity={0.8}
-						onPress={() => navigation.navigate("TourPlan", { id: schedule.id })} accessibilityRole="button" accessibilityLabel="Tour Plan">
+						onPress={() => navigation.navigate("TourPlanMap", { id: schedule.id, only: true })} accessibilityRole="button" accessibilityLabel="Tour Plan map">
 						<View style={styles.planIcon}>
 							<MaterialIcons name="map" size={20} color="#4F46E5" />
 						</View>

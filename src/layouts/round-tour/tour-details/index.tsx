@@ -345,6 +345,26 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 				</View>
 				<View style={[styles.card, styles.padded]}>{renderDepartures()}</View>
 
+				{/* Tour plan on a map, once a schedule has one */}
+				{(() => {
+					const planned = (schedules || []).filter((s) => (s.tourPlan || []).length > 0);
+					if (!planned.length) return null;
+					const next = upcomingOf(planned)[0];
+					return (
+						<TouchableOpacity style={[styles.card, styles.padded, styles.locationsButton, { marginTop: 12 }]} activeOpacity={0.8}
+							onPress={() => navigation.navigate("TourPlanMap", next ? { id: next.id } : {})} accessibilityRole="button" accessibilityLabel="Tour plan map">
+							<View style={styles.locationsIcon}><MaterialIcons name="map" size={22} color={PRIMARY} /></View>
+							<View style={styles.flex}>
+								<Text style={styles.rowTitle}>Tour Plan Map</Text>
+								<Text style={styles.rowText} numberOfLines={1}>
+									{planned.length === 1 ? "The day-by-day plan on the map" : `Plans of ${planned.length} departures on the map`}
+								</Text>
+							</View>
+							<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+						</TouchableOpacity>
+					);
+				})()}
+
 				{/* Itinerary */}
 				{itinerary.length ? (
 					<>
