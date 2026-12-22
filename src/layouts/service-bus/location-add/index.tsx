@@ -163,6 +163,9 @@ const LocationAdd = ({ navigation }): React.ReactElement => {
 		} else if (p.id == "passenger-returnjourneyends") {
 			wipPassenger.updateReturnJourneyEnd(name, region.latitude, region.longitude);
 			returnToPassenger({ id: p.id, name: p.name, mobileNumber: p.mobileNumber, latitude: region.latitude, longitude: region.longitude, placeName: name });
+		} else if (p.id == "booking-pickup") {
+			// Back to the open booking page, which keeps the chosen seats.
+			navigation.popTo(p.returnroute, { pickup: { place: name, latitude: region.latitude, longitude: region.longitude } }, { merge: true });
 		} else if (p.id == "stopping") {
 			returnToStop({ id: p.id, latitude: region.latitude, longitude: region.longitude, index: p.index, place: name, returnRoute: p.parentReturnRoute, journeyType: p.journeyType });
 		} else if (p.id == "stopping-edit") {

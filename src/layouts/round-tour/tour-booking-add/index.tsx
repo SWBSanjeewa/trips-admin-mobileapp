@@ -32,7 +32,10 @@ const TourBookingAdd = (): React.ReactElement => {
 	const appStore = useStore(AppStore);
 	const navigation = useNavigation<any>();
 	const insets = useSafeAreaInsets();
-	const scheduleId: string = useRoute<any>().params?.id;
+	const route = useRoute<any>();
+	const scheduleId: string = route.params?.id;
+	// Set by the map page when a pick-up location is chosen.
+	const pickup: { place: string; latitude: number; longitude: number } | undefined = route.params?.pickup;
 	const schedule: any = appStore.tourSchedules.tourSchedules.find((s: any) => s.id === scheduleId);
 
 	const [data, setData] = useState<Bookings | null>(null);
@@ -88,7 +91,7 @@ const TourBookingAdd = (): React.ReactElement => {
 		setSaving(true);
 		try {
 			const { data: saved } = await client.post(`/tourSchedules/${scheduleId}/bookings`,
-				{ seatNumbers: chosenNumbers }, config());
+				{ seatNumbers: chosenNumbers, ...(pickup ? { getInPlace: pickup.place, getInLatitude: pickup.latitude, getInLongitude: pickup.longitude } : {}) }, config());
 			const bookedFor = saved?.booking?.name || saved?.booking?.mobileNumber;
 			// An older server ignores the seats and books one without a number.
 			const savedSeats: number[] = bookingSeats(saved?.booking);
@@ -133,6 +136,19 @@ const TourBookingAdd = (): React.ReactElement => {
 			</View>
 		);
 	}
+
+	// The map opens at the chosen place, or else at the tour's first stop.
+	const onPickupPress = () => {
+		const tour: any = appStore.tour?.id === schedule?.tourId ? appStore.tour : null;
+		const first: any = tour?.stoppingsPlaces?.[0];
+		navigation.navigate("LocationAdd", {
+			id: "booking-pickup",
+			returnroute: "TourBookingAdd",
+			placeName: pickup?.place || "",
+			latitude: pickup ? pickup.latitude : Number(first?.latitude) || undefined,
+			longitude: pickup ? pickup.longitude : Number(first?.longitude) || undefined,
+		});
+	};
 
 	const date = parseISO(schedule?.startDate || "");
 	const canBook = chosen.length > 0 && !saving;
@@ -195,6 +211,19 @@ const TourBookingAdd = (): React.ReactElement => {
 						<Text style={styles.centerText}>This schedule has no seat layout. Choose one in Edit Schedule first.</Text>
 					)}
 				</View>
+
+				<TouchableOpacity style={[styles.card, styles.pickup]} onPress={onPickupPress} disabled={saving} activeOpacity={0.7} accessibilityRole="button"
+					accessibilityLabel={pickup ? `Pick-up location, ${pickup.place}. Change` : "Choose a pick-up location"}>
+					<View style={styles.pickupIcon}>
+						<MaterialIcons name="location-on" size={20} color="#047857" />
+					</View>
+					<View style={{ flex: 1 }}>
+						<Text style={styles.pickupLabel}>Pick-up location</Text>
+						<Text style={[styles.pickupPlace, !pickup && styles.pickupEmpty]} numberOfLines={2}>{pickup ? pickup.place : "Choose where to be picked up"}</Text>
+					</View>
+					<Text style={styles.pickupAction}>{pickup ? "Change" : "Choose"}</Text>
+					<MaterialIcons name="chevron-right" size={20} color="#9CA3AF" />
+				</TouchableOpacity>
 			</ScrollView>
 
 			<View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
@@ -253,6 +282,12 @@ const styles = StyleSheet.create({
 	seatNumber: { fontSize: 12, fontWeight: "700", color: "#1E1B4B" },
 	notice: { flexDirection: "row", marginTop: 12, padding: 10, borderRadius: 12, backgroundColor: "#FEF3C7" },
 	noticeText: { flex: 1, marginLeft: 8, fontSize: 13, lineHeight: 18, color: "#B45309" },
+	pickup: { flexDirection: "row", alignItems: "center" },
+	pickupIcon: { width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center", marginRight: 12, backgroundColor: "#D1FAE5" },
+	pickupLabel: { fontSize: 12, fontWeight: "700", color: "#6B7280" },
+	pickupPlace: { marginTop: 2, fontSize: 15, fontWeight: "600", color: "#1E1B4B" },
+	pickupEmpty: { color: "#9CA3AF", fontWeight: "500" },
+	pickupAction: { marginLeft: 8, fontSize: 13, fontWeight: "700", color: PRIMARY },
 	footer: {
 		flexDirection: "row",
 		alignItems: "center",

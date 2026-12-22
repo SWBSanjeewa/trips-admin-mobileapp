@@ -12,7 +12,7 @@ import { BASE_URL } from "../../../../config";
 
 const client = axios.create({ baseURL: BASE_URL, timeout: 20000 });
 
-type Booking = { id: string; name?: string; mobileNumber?: string; bookedBy?: string; seatNumbers?: number[]; status?: string; confirmedTime?: string; paid?: number; refunded?: number };
+type Booking = { id: string; name?: string; mobileNumber?: string; bookedBy?: string; seatNumbers?: number[]; status?: string; confirmedTime?: string; paid?: number; refunded?: number; getInPlace?: string };
 
 // The money paid for the tour and which account transaction each amount came from. Only admins get it.
 type Deposits = {
@@ -256,6 +256,17 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 		);
 	};
 
+	// Every place they chose, once.
+	const renderPickup = (person: PassengerBookings) => {
+		const places = [...new Set(person.bookings.map((b) => (b.getInPlace || "").trim()).filter(Boolean))];
+		return places.length ? (
+			<View style={styles.pickupRow}>
+				<MaterialIcons name="location-on" size={14} color="#047857" />
+				<Text style={styles.pickupText} numberOfLines={2}>Pick-up: {places.join(" · ")}</Text>
+			</View>
+		) : null;
+	};
+
 	const renderConfirmed = (person: PassengerBookings) => {
 		const confirmed = countBookedSeats(person.bookings.filter(isConfirmed));
 		const all = confirmed === person.seatCount;
@@ -305,6 +316,7 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 					{person.name && person.mobileNumber ? ` · ${person.mobileNumber}` : ""}
 				</Text>
 				{renderSeats(person)}
+				{renderPickup(person)}
 				{renderConfirmed(person)}
 				{show === "all" && renderPaid(person)}
 				{show === "mine" && (
@@ -476,6 +488,8 @@ const styles = StyleSheet.create({
 	cancelledList: { marginTop: 10 },
 	cancelledName: { color: "#6B7280" },
 	cancelledText: { fontSize: 13, fontWeight: "700", color: "#DC2626" },
+	pickupRow: { flexDirection: "row", alignItems: "center", marginTop: 2 },
+	pickupText: { flexShrink: 1, marginLeft: 4, fontSize: 13, color: "#374151" },
 	confirmedRow: { flexDirection: "row", alignItems: "center", marginTop: 4 },
 	confirmedText: { flexShrink: 1, marginLeft: 4, fontSize: 13, fontWeight: "600" },
 	paidRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", marginTop: 6 },
