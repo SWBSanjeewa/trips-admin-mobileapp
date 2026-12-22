@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator } from "react-native";
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator, Modal, TextInput, KeyboardAvoidingView, Platform } from "react-native";
 import { useRoute, useNavigation } from "@react-navigation/native";
 import axios from "axios";
 import { observer } from "mobx-react";
@@ -38,6 +38,9 @@ const TourScheduleView = (): React.ReactElement => {
 	const navigation = useNavigation<any>();
 	const [deleting, setDeleting] = useState(false);
 	const [changingStatus, setChangingStatus] = useState(false);
+	// The box for the reason, shown while cancelling the tour.
+	const [cancelling, setCancelling] = useState(false);
+	const [cancelReason, setCancelReason] = useState("");
 	const schedule: any = appStore.tourSchedules.tourSchedules.find((s: any) => s.id === route.params?.id);
 
 	// Tour Planned becomes Booking Start at the booking start time.
@@ -74,10 +77,11 @@ const TourScheduleView = (): React.ReactElement => {
 		}
 	};
 
-	const changeStatus = async (nextStatus: string) => {
+	// Returns whether it was changed.
+	const changeStatus = async (nextStatus: string, reason?: string): Promise<boolean> => {
 		setChangingStatus(true);
 		try {
-			const { data } = await axios.put(BASE_URL + "/tourSchedules/" + schedule.id + "/status", { status: nextStatus }, {
+			const { data } = await axios.put(BASE_URL + "/tourSchedules/" + schedule.id + "/status", { status: nextStatus, reason }, {
 				headers: { "Accept": "application/json", "token": appStore.user.accessToken },
 			});
 			appStore.tourSchedules.setTourScheduleStatus(schedule.id, nextStatus);
@@ -85,9 +89,16 @@ const TourScheduleView = (): React.ReactElement => {
 			if (typeof data?.bookingStartTime === "string") {
 				appStore.tourSchedules.updateTourScheduleFields(schedule.id, { bookingStartTime: data.bookingStartTime });
 			}
+			if (typeof data?.cancelReason === "string") {
+				appStore.tourSchedules.updateTourScheduleFields(schedule.id, {
+					cancelReason: data.cancelReason, cancelledTime: data.cancelledTime || "", cancelledBy: data.cancelledBy || "",
+				});
+			}
+			return true;
 		} catch (err: any) {
 			console.log(err);
 			Alert.alert("Could not change status", err?.response?.data?.message || "Please check your connection and try again.");
+			return false;
 		} finally {
 			setChangingStatus(false);
 		}
@@ -108,14 +119,12 @@ const TourScheduleView = (): React.ReactElement => {
 	};
 
 	const onCancelTourPress = () => {
-		Alert.alert(
-			"Cancel this tour?",
-			"Everyone who paid gets their money back in their account. The tour will take no more bookings, and its bookings can't be changed. This can't be undone.",
-			[
-				{ text: "Keep tour", style: "cancel" },
-				{ text: "Cancel tour", style: "destructive", onPress: () => changeStatus(CANCELLED_STATUS.key) },
-			]
-		);
+		setCancelReason("");
+		setCancelling(true);
+	};
+
+	const onConfirmCancelPress = async () => {
+		if (await changeStatus(CANCELLED_STATUS.key, cancelReason.trim())) setCancelling(false);
 	};
 
 	const onAddBookingPress = () => navigation.navigate("TourBookingAdd", { id: schedule.id });
@@ -203,7 +212,19 @@ const TourScheduleView = (): React.ReactElement => {
 				{isCancelled ? (
 					<View style={[styles.cancelledBanner, { backgroundColor: status.bg, borderColor: status.border }]}>
 						<MaterialIcons name="block" size={16} color={status.fg} />
-						<Text style={[styles.cancelledBannerText, { color: status.fg }]}>This tour was cancelled and will not run. Payments were returned to the passengers' accounts.</Text>
+						<View style={{ flex: 1 }}>
+							<Text style={[styles.cancelledBannerText, { color: status.fg }]}>This tour was cancelled and will not run. Payments were returned to the passengers' accounts.</Text>
+							{!!schedule.cancelReason && (
+								<Text style={styles.cancelReasonText}>
+									<Text style={{ fontWeight: "700" }}>Reason: </Text>{schedule.cancelReason}
+								</Text>
+							)}
+							{!!schedule.cancelledTime && (
+								<Text style={styles.cancelReasonMeta}>
+									Cancelled {format(new Date(schedule.cancelledTime), "d MMM yyyy, h:mm a")}{isAdmin && schedule.cancelledBy ? ` by ${schedule.cancelledBy}` : ""}
+								</Text>
+							)}
+						</View>
 					</View>
 				) : (
 					<View style={styles.stepper}>
@@ -471,6 +492,42 @@ const TourScheduleView = (): React.ReactElement => {
 			)}
 		</ScrollView>
 
+		<Modal visible={cancelling} transparent animationType="fade" onRequestClose={() => !changingStatus && setCancelling(false)}>
+			<KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+				<View style={styles.modalCard}>
+					<Text style={styles.modalTitle}>Cancel this tour?</Text>
+					<Text style={styles.modalText}>Everyone who paid gets their money back in their account. The tour will take no more bookings, and its bookings can't be changed. This can't be undone.</Text>
+					<Text style={styles.modalLabel}>Reason for cancelling</Text>
+					<TextInput
+						style={styles.modalInput}
+						value={cancelReason}
+						onChangeText={setCancelReason}
+						placeholder="For example, not enough bookings"
+						placeholderTextColor="#9CA3AF"
+						multiline
+						maxLength={300}
+						autoFocus
+						editable={!changingStatus}
+						accessibilityLabel="Reason for cancelling"
+					/>
+					<Text style={styles.modalHint}>Passengers see this on the tour. {cancelReason.trim().length}/300</Text>
+					<View style={styles.modalButtons}>
+						<TouchableOpacity style={styles.modalKeep} onPress={() => setCancelling(false)} disabled={changingStatus} accessibilityRole="button">
+							<Text style={styles.modalKeepText}>Keep tour</Text>
+						</TouchableOpacity>
+						<TouchableOpacity
+							style={[styles.modalCancel, (!cancelReason.trim() || changingStatus) && { opacity: 0.5 }]}
+							onPress={onConfirmCancelPress}
+							disabled={!cancelReason.trim() || changingStatus}
+							accessibilityRole="button"
+							accessibilityState={{ disabled: !cancelReason.trim() }}>
+							{changingStatus ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text style={styles.modalCancelText}>Cancel tour</Text>}
+						</TouchableOpacity>
+					</View>
+				</View>
+			</KeyboardAvoidingView>
+		</Modal>
+
 		{isAdmin && (
 		<View style={styles.footer}>
 			<TouchableOpacity
@@ -579,6 +636,20 @@ const styles = StyleSheet.create({
 		color: "#6B7280",
 		marginTop: 2,
 	},
+	cancelReasonText: { marginTop: 6, fontSize: 13, lineHeight: 18, color: "#1F2937" },
+	cancelReasonMeta: { marginTop: 4, fontSize: 12, color: "#6B7280" },
+	modalBackdrop: { flex: 1, justifyContent: "center", padding: 24, backgroundColor: "rgba(17, 24, 39, 0.5)" },
+	modalCard: { borderRadius: 18, padding: 20, backgroundColor: "#FFFFFF" },
+	modalTitle: { fontSize: 18, fontWeight: "700", color: "#1E1B4B" },
+	modalText: { marginTop: 8, fontSize: 14, lineHeight: 20, color: "#4B5563" },
+	modalLabel: { marginTop: 16, marginBottom: 6, fontSize: 12, fontWeight: "700", color: "#6B7280" },
+	modalInput: { minHeight: 84, maxHeight: 160, borderWidth: 1, borderColor: "#E5E7EB", borderRadius: 12, padding: 12, fontSize: 15, color: "#1E1B4B", backgroundColor: "#F9FAFB", textAlignVertical: "top" },
+	modalHint: { marginTop: 6, fontSize: 12, color: "#6B7280" },
+	modalButtons: { flexDirection: "row", marginTop: 18 },
+	modalKeep: { flex: 1, minHeight: 46, marginRight: 8, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "#F3F4F6" },
+	modalKeepText: { fontSize: 15, fontWeight: "700", color: "#374151" },
+	modalCancel: { flex: 1, minHeight: 46, marginLeft: 8, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "#DC2626" },
+	modalCancelText: { fontSize: 15, fontWeight: "700", color: "#FFFFFF" },
 	cancelledBanner: {
 		flexDirection: "row",
 		alignItems: "center",

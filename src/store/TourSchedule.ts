@@ -39,6 +39,10 @@ const TourSchedule = types.model({
   confirmationStartTime: types.optional(types.string, ""), 
   confirmationEndTime: types.optional(types.string, ""),  
   vehicleId: types.optional(types.string, ""),  
+  // Only once Cancelled.
+  cancelReason: types.optional(types.string, ""),
+  cancelledTime: types.optional(types.string, ""),
+  cancelledBy: types.optional(types.string, ""),
   driverMobileNumber: types.optional(types.string, ""), 
   bookings: types.array(Booking),
   bookedSeats: types.optional(types.number, 0),     // seats in all bookings together
