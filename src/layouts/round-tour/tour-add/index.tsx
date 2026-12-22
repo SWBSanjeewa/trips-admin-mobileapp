@@ -31,7 +31,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Datepicker, RangeDatepicker } from '@ui-kitten/components';
 import { TransportServicesSuggestions}  from "./extra/transportservices-auto-suggestions";
-import { VehicleLayoutSuggestions}  from "./extra/vehicle-layout-auto-suggestions";
 import { BASE_URL } from "../../../config";
 
 
@@ -99,7 +98,6 @@ const BusAdd = ({ navigation }): React.ReactElement => {
 	const selectedDays = days[selectedDaysIndex.row];
 
 
-	const vehicleSeatLayoutDropdownControllerRef = useRef(null);
 	
 	const [selectedTagsIndex, setSelectedTagsIndex] = useState<IndexPath[]>([]);
 	
@@ -470,15 +468,6 @@ const BusAdd = ({ navigation }): React.ReactElement => {
 						onSelect={(index: IndexPath) => onNoOfDaysSelect(index)}>
 						{days.map(renderOptionDays)}
 					</Select>
-				</View>
-				</View>
-			</View>
-
-			<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-				<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-					<Text style={{ padding: 5, paddingLeft: 10}}>Seat Layout</Text>
-					<View style={{ margin: 10}}>
-					<VehicleLayoutSuggestions vehicleSeatLayoutDropdownControllerRef={vehicleSeatLayoutDropdownControllerRef}/>
 				</View>
 				</View>
 			</View>

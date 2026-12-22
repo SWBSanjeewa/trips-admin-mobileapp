@@ -79,8 +79,6 @@ const TourStore = types
     confirmationFinishBefore: types.optional(types.string, "2 Days"),
     vehicleId: types.optional(types.string, ""),  
     driverMobileNumber: types.optional(types.string, ""),
-    vehicleSeatLayoutId: types.optional(types.string, ""),
-    vehicleSeatLayoutTitle: types.optional(types.string, "")
   })
   .actions((self) => ({
     reset() {
@@ -91,8 +89,6 @@ const TourStore = types
       self.stoppingsPlaces=String[0];
       self.stoppings= String[0];
       self.schedules= TourSchedule[0];
-      self.vehicleSeatLayoutId = "";
-      self.vehicleSeatLayoutTitle = "";
       self.tags = String[0];
       self.photos = String[0];
     },
@@ -104,8 +100,6 @@ const TourStore = types
       self.tags = tour.tags;
       self.noOfDays = tour.noOfDays;
       //self.stoppingsPlaces = tour.stoppingsPlaces;
-      self.vehicleSeatLayoutId = tour.vehicleSeatLayoutId;
-      self.vehicleSeatLayoutTitle = tour.vehicleSeatLayoutTitle;
     },
     setId(id) {
       self.id = id;
@@ -127,12 +121,6 @@ const TourStore = types
     },
     setTags(tags) {
       self.tags = tags;
-    },
-    setVehicleSeatLayoutId(vehicleSeatLayoutId) {
-      self.vehicleSeatLayoutId = vehicleSeatLayoutId;
-    },
-    setVehicleSeatLayoutTitle(vehicleSeatLayoutTitle) {
-      self.vehicleSeatLayoutTitle = vehicleSeatLayoutTitle;
     },
     addPhoto(photo){
       self.photos.push(photo);

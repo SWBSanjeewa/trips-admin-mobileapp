@@ -13,8 +13,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import AppStore from "../../../store/AppStore";
 import { tourTags } from "../../../app/routes-common";
-import { getSeatLayoutCapacity } from "../../../app/seat-layout-capacity";
-import { SeatLayoutSelectDropdown, seatLayoutKey } from "../../../components/seat-layout-select-dropdown.component";
 import { BASE_URL } from "../../../config";
 
 const PRIMARY = "#4F46E5";
@@ -23,7 +21,7 @@ const PHOTO_UPLOAD_TIMEOUT = 120000;
 const DAY_OPTIONS = Array.from({ length: 10 }, (_, i) => String(i + 1));
 const client = axios.create({ baseURL: BASE_URL, timeout: 30000 });
 
-type Field = "title" | "noOfDays" | "tags" | "seatLayout" | "places" | "photos";
+type Field = "title" | "noOfDays" | "tags" | "places" | "photos";
 
 const errorMessage = (err: any): string => {
 	if (err?.response) return err.response.data?.message || `The server returned an error (${err.response.status}).`;
@@ -43,8 +41,6 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 	const isSameTour = () => tour.id === tourId;
 
 	const [states, setStates] = useState<Partial<Record<Field, "saving" | "saved">>>({});
-	const [layouts, setLayouts] = useState<any[] | null>(null);
-	const [layoutsFailed, setLayoutsFailed] = useState(false);
 	const [selectedPlace, setSelectedPlace] = useState(-1);
 	// Photos just uploaded are shown from the phone: the server may still be writing the file.
 	const [localPhotos, setLocalPhotos] = useState<Record<string, string>>({});
@@ -109,35 +105,6 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 	const onTagPress = (tag: string) => {
 		const next = tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag];
 		save("tags", () => put("tags", { tags: next }), () => tour.setTags(next));
-	};
-
-	// ---------- vehicle ----------
-
-	const loadLayouts = async () => {
-		setLayoutsFailed(false);
-		try {
-			const { data } = await client.get("/vehicleSeatLayouts/getAll", config());
-			if (!Array.isArray(data)) throw new Error(data?.message || "Unexpected seat layouts response");
-			// Layouts that belong to one transport service aren't for tours, unless this tour already uses one.
-			setLayouts(data.filter((l) => !l.transportServiceId || seatLayoutKey(l) === tour.vehicleSeatLayoutId));
-		} catch (err) {
-			console.log(err);
-			setLayoutsFailed(true);
-		}
-	};
-	useEffect(() => { if (tourId) loadLayouts(); }, []);
-
-	const layout = (layouts || []).find((l) => seatLayoutKey(l) === tour.vehicleSeatLayoutId);
-
-	const onLayoutChange = async (layoutId: string) => {
-		// Clearing the field only starts a new search: the server has no way to remove a tour's layout.
-		const next = (layouts || []).find((l) => seatLayoutKey(l) === layoutId);
-		if (!next) return;
-		const title = next.title || "";
-		await save("seatLayout", () => put(`vehicleSeatLayoutId/${encodeURIComponent(layoutId)}`, { vehicleSeatLayoutTitle: title }), () => {
-			tour.setVehicleSeatLayoutId(layoutId);
-			tour.setVehicleSeatLayoutTitle(title);
-		});
 	};
 
 	// ---------- places ----------
@@ -395,32 +362,6 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 							);
 						})}
 					</View>
-				</View>
-
-				{/* Vehicle */}
-				{renderSection("VEHICLE", "seatLayout")}
-				<View style={[styles.card, { zIndex: 20 }]}>
-					<Text style={[styles.fieldLabel, { marginBottom: 8 }]}>Seat layout</Text>
-					{layouts ? (
-						<SeatLayoutSelectDropdown layouts={layouts} value={tour.vehicleSeatLayoutId} onChange={onLayoutChange} />
-					) : layoutsFailed ? (
-						<TouchableOpacity style={styles.row} onPress={loadLayouts} accessibilityRole="button">
-							<MaterialIcons name="refresh" size={18} color="#DC2626" />
-							<Text style={styles.retryText}>Couldn't load seat layouts. Tap to retry.</Text>
-						</TouchableOpacity>
-					) : <ActivityIndicator color={PRIMARY} />}
-					{tour.vehicleSeatLayoutId ? (
-						<View style={styles.facts}>
-							<View style={{ flex: 2 }}>
-								<Text style={styles.factLabel}>Current layout</Text>
-								<Text style={styles.factValue} numberOfLines={1}>{layout?.title || tour.vehicleSeatLayoutTitle || "Untitled layout"}</Text>
-							</View>
-							<View style={{ flex: 1 }}>
-								<Text style={styles.factLabel}>Seats</Text>
-								<Text style={styles.factValue}>{getSeatLayoutCapacity(layout) || "–"}</Text>
-							</View>
-						</View>
-					) : null}
 				</View>
 
 				{/* Route */}

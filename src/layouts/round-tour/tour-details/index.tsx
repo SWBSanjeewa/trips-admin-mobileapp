@@ -82,7 +82,6 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 	const [loading, setLoading] = useState(true);
 	const [refreshing, setRefreshing] = useState(false);
 	const [failedPhotos, setFailedPhotos] = useState<string[]>([]);
-	const [seatLayoutFailed, setSeatLayoutFailed] = useState(false);
 
 	// Edit Tour and the schedule pages work on the store, so it is kept in step with what is shown here.
 	const loadTour = async (isActive: () => boolean) => {
@@ -137,7 +136,6 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 	const onRefresh = async () => {
 		setRefreshing(true);
 		setFailedPhotos([]);
-		setSeatLayoutFailed(false);
 		await load();
 		setRefreshing(false);
 	};
@@ -364,26 +362,6 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 					</>
 				) : null}
 
-				{/* Vehicle */}
-				<Text style={[styles.sectionTitle, styles.sectionGap]}>VEHICLE</Text>
-				<View style={[styles.card, styles.padded, styles.vehicle]}>
-					{tour.vehicleSeatLayoutId && !seatLayoutFailed ? (
-						<Image
-							source={`${BASE_URL}/vehicleSeatLayouts/${tour.vehicleSeatLayoutId}/photos`}
-							contentFit="contain"
-							style={styles.vehicleImage}
-							onError={() => setSeatLayoutFailed(true)} />
-					) : (
-						<View style={[styles.vehicleImage, styles.vehicleEmpty]}>
-							<MaterialIcons name="directions-bus" size={32} color="#A5B4FC" />
-						</View>
-					)}
-					<View style={styles.flex}>
-						<Text style={styles.rowText}>Seat layout</Text>
-						<Text style={styles.rowTitle}>{tour.vehicleSeatLayoutTitle || (tour.vehicleSeatLayoutId ? "Untitled layout" : "Not chosen yet")}</Text>
-					</View>
-				</View>
-
 				{/* Notes and contacts */}
 				{tour.remarks ? (
 					<>
@@ -493,9 +471,6 @@ const styles = StyleSheet.create({
 	itineraryRow: { flexDirection: "row", gap: 12, paddingVertical: 7 },
 	itineraryTime: { width: 70, fontSize: 13, fontWeight: "700", color: "#4B5563", marginTop: 1 },
 
-	vehicle: { flexDirection: "row", alignItems: "center", gap: 14 },
-	vehicleImage: { width: 92, height: 76, borderRadius: 12, backgroundColor: "#F5F7FF" },
-	vehicleEmpty: { alignItems: "center", justifyContent: "center" },
 	remarks: { fontSize: 14, lineHeight: 21, color: "#374151" },
 	contact: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 6 },
 

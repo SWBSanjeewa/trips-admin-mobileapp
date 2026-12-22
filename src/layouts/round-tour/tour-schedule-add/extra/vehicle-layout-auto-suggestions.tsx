@@ -77,7 +77,6 @@ export const VehicleLayoutSuggestions = memo(({ onSeatCapacityChange, initialLay
      if(onLayoutChange){
        onLayoutChange("", null);
      }else{
-       appStore.tour.setVehicleSeatLayoutId("");
        appStore.tourSchedule.setVehicleSeatLayoutId("");
      }
      onSeatCapacityChange && onSeatCapacityChange(0);
