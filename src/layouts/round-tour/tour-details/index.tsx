@@ -36,7 +36,11 @@ const parseDate = (value?: string): Date | null => {
 };
 const displayTime = (value?: string): string => {
 	const match = /^(\d{1,2}):(\d{2})$/.exec(value || "");
-	return match ? format(new Date(2000, 0, 1, Number(match[1]), Number(match[2])), "h:mm a") : value || "";
+	if (!match) return value || "";
+	// Today, not an old date: Sri Lanka's clock was half an hour different before 2006.
+	const date = new Date();
+	date.setHours(Number(match[1]), Number(match[2]), 0, 0);
+	return format(date, "h:mm a");
 };
 
 // Running tours, then those still to leave, soonest first.

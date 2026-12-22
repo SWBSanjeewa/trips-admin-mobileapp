@@ -58,9 +58,13 @@ const TourPlanItem = (): React.ReactElement => {
 	}
 
 	const days = Math.max(Number(schedule.noOfDays) || 1, day);
+	// Today at that time. Not an old date: Sri Lanka's clock was half an hour different before 2006,
+	// and the phone's picker and the app would then read the same time differently.
 	const timeDate = (value: string, fallback: number) => {
 		const match = /^(\d{2}):(\d{2})$/.exec(value);
-		return match ? new Date(2000, 0, 1, Number(match[1]), Number(match[2])) : new Date(2000, 0, 1, fallback, 0);
+		const date = new Date();
+		date.setHours(match ? Number(match[1]) : fallback, match ? Number(match[2]) : 0, 0, 0);
+		return date;
 	};
 
 	const onPlacePress = () => {

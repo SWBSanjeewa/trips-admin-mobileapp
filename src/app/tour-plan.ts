@@ -34,7 +34,11 @@ export const planKindOf = (kind: string) => PLAN_KINDS.find((k) => k.kind === ki
 
 export const formatPlanTime = (time: string): string => {
 	const match = /^(\d{2}):(\d{2})$/.exec(time || "");
-	return match ? format(new Date(2000, 0, 1, Number(match[1]), Number(match[2])), "h:mm a") : "";
+	if (!match) return "";
+	// Today, not an old date: Sri Lanka's clock was half an hour different before 2006.
+	const date = new Date();
+	date.setHours(Number(match[1]), Number(match[2]), 0, 0);
+	return format(date, "h:mm a");
 };
 
 // "12:30 PM – 1:30 PM" when between two times, else the one time.
