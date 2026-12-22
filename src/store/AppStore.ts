@@ -1198,7 +1198,8 @@ const TourSchedules = types.model({
       "cancelReason": typeof extra?.cancelReason === "string" ? extra.cancelReason : "",
       "cancelledTime": extra?.cancelledTime ? String(extra.cancelledTime) : "",
       "cancelledBy": typeof extra?.cancelledBy === "string" ? extra.cancelledBy : "",
-      "assignedVehicle": extra?.assignedVehicle || null
+      "assignedVehicle": extra?.assignedVehicle || null,
+      "tourPlan": Array.isArray(extra?.tourPlan) ? extra.tourPlan : []
      });
 
      if(tags != null){

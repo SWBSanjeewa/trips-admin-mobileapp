@@ -42,6 +42,8 @@ const TourSchedule = types.model({
   // Chosen by an admin from the tour's preferred vehicles; null until then.
   // { transportServiceId, transportServiceName, vehicleId, vehicleTitle, vehicleType, regNumber, assignedTime, assignedBy (admins only) }
   assignedVehicle: types.optional(types.maybeNull(types.frozen<any>()), null),
+  // What happens when and where, sorted by day and time; see app/tour-plan.ts.
+  tourPlan: types.optional(types.frozen<any[]>(), []),
   // Only once Cancelled.
   cancelReason: types.optional(types.string, ""),
   cancelledTime: types.optional(types.string, ""),

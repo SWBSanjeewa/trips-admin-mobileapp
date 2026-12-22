@@ -1,0 +1,254 @@
+import React, { useEffect, useState } from "react";
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useNavigation, useRoute } from "@react-navigation/native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import DateTimePickerModal from "react-native-modal-datetime-picker";
+import { format } from "date-fns/format";
+import { observer } from "mobx-react";
+import { useStore } from "mobx-store-provider";
+
+import AppStore from "../../../store/AppStore";
+import { PLAN_KINDS, PlanItem, dayLabel, formatDuration, formatPlanTime, planErrorMessage, saveTourPlan } from "../../../app/tour-plan";
+
+const PRIMARY = "#4F46E5";
+const DURATIONS = [30, 60, 90, 120, 180, 240, 720];
+const STEP = 15;
+const MAX_DURATION = 24 * 60;
+
+/** Adds one thing to a tour schedule's plan, or changes or removes one. Saved with the Save button. */
+const TourPlanItem = (): React.ReactElement => {
+	const appStore = useStore(AppStore);
+	const navigation = useNavigation<any>();
+	const route = useRoute<any>();
+	const insets = useSafeAreaInsets();
+	const { id: scheduleId, itemId, day: startDay } = route.params || {};
+	const schedule: any = appStore.tourSchedules.tourSchedules.find((s: any) => s.id === scheduleId);
+	const existing: PlanItem | undefined = itemId ? (schedule?.tourPlan || []).find((item: PlanItem) => item.id === itemId) : undefined;
+	const firstOfDay = !existing && !(schedule?.tourPlan || []).some((item: PlanItem) => item.day === (Number(startDay) || 1));
+
+	const [kind, setKind] = useState(existing?.kind || (firstOfDay && (Number(startDay) || 1) === 1 ? "Start" : "Visit"));
+	const [day, setDay] = useState<number>(existing?.day || Number(startDay) || 1);
+	const [time, setTime] = useState(existing?.time || "");
+	const [duration, setDuration] = useState<number>(existing?.durationMinutes || 0);
+	const [title, setTitle] = useState(existing?.title || "");
+	const [place, setPlace] = useState({ place: existing?.place || "", latitude: existing?.latitude || "", longitude: existing?.longitude || "" });
+	const [note, setNote] = useState(existing?.note || "");
+	const [pickingTime, setPickingTime] = useState(false);
+	const [saving, setSaving] = useState(false);
+
+	// Back from the map with a place.
+	const planPlace = route.params?.planPlace;
+	useEffect(() => {
+		if (!planPlace) return;
+		setPlace({ place: planPlace.place || "", latitude: String(planPlace.latitude), longitude: String(planPlace.longitude) });
+		navigation.setParams({ planPlace: undefined });
+	}, [planPlace?.at]);
+
+	if (!schedule || (itemId && !existing)) {
+		return (
+			<View style={styles.center}>
+				<MaterialIcons name="event-busy" size={36} color="#9CA3AF" />
+				<Text style={styles.centerText}>{schedule ? "This item is no longer in the plan." : "Schedule not found."} Go back and open it again.</Text>
+			</View>
+		);
+	}
+
+	const days = Math.max(Number(schedule.noOfDays) || 1, day);
+	const timeDate = () => {
+		const match = /^(\d{2}):(\d{2})$/.exec(time);
+		return match ? new Date(2000, 0, 1, Number(match[1]), Number(match[2])) : new Date(2000, 0, 1, 8, 0);
+	};
+
+	const onPlacePress = () => {
+		const tour: any = appStore.tour?.id === schedule.tourId ? appStore.tour : null;
+		const first: any = tour?.stoppingsPlaces?.[0];
+		navigation.navigate("LocationAdd", {
+			id: "tour-plan-place",
+			returnroute: "TourPlanItem",
+			placeName: place.place,
+			latitude: place.latitude ? Number(place.latitude) : Number(first?.latitude) || undefined,
+			longitude: place.longitude ? Number(place.longitude) : Number(first?.longitude) || undefined,
+		});
+	};
+
+	const save = async (next: PlanItem[]): Promise<boolean> => {
+		setSaving(true);
+		try {
+			const saved = await saveTourPlan(scheduleId, next, appStore.user.accessToken);
+			appStore.tourSchedules.updateTourScheduleFields(scheduleId, { tourPlan: saved });
+			return true;
+		} catch (err) {
+			console.log(err);
+			Alert.alert("Not saved", planErrorMessage(err));
+			return false;
+		} finally {
+			setSaving(false);
+		}
+	};
+
+	const onSavePress = async () => {
+		const item: PlanItem = {
+			id: existing?.id || "", kind, day, time, durationMinutes: duration,
+			title: title.trim(), place: place.place, latitude: place.latitude, longitude: place.longitude, note: note.trim(),
+		};
+		const plan: PlanItem[] = (schedule.tourPlan || []).slice();
+		const next = existing ? plan.map((p) => (p.id === existing.id ? item : p)) : [...plan, item];
+		if (await save(next)) navigation.goBack();
+	};
+
+	const onDeletePress = () => existing && Alert.alert("Remove from the plan?", `${existing.title || existing.kind} will be taken off ${dayLabel(schedule.startDate, existing.day)}.`, [
+		{ text: "Keep", style: "cancel" },
+		{ text: "Remove", style: "destructive", onPress: async () => {
+			if (await save((schedule.tourPlan || []).filter((p: PlanItem) => p.id !== existing.id))) navigation.goBack();
+		} },
+	]);
+
+	const Label = ({ children }: { children: string }) => <Text style={styles.label}>{children}</Text>;
+
+	return (
+		<KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+			<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+				<View style={styles.card}>
+					<Label>What</Label>
+					<View style={styles.chips}>
+						{PLAN_KINDS.map((k) => {
+							const active = k.kind === kind;
+							return (
+								<TouchableOpacity key={k.kind} style={[styles.chip, active && { backgroundColor: k.bg, borderColor: k.color }]} activeOpacity={0.8}
+									onPress={() => setKind(k.kind)} accessibilityRole="radio" accessibilityState={{ selected: active }}>
+									<MaterialIcons name={k.icon} size={16} color={active ? k.color : "#9CA3AF"} />
+									<Text style={[styles.chipText, active && { color: k.color }]}>{k.kind}</Text>
+								</TouchableOpacity>
+							);
+						})}
+					</View>
+
+					<Label>Name (optional)</Label>
+					<TextInput style={styles.input} value={title} onChangeText={setTitle} maxLength={100}
+						placeholder={kind === "Night stay" ? "Hotel name" : kind === "Visit" ? "Temple of the Tooth" : `${kind} at …`}
+						placeholderTextColor="#9CA3AF" selectionColor={PRIMARY} cursorColor={PRIMARY} />
+				</View>
+
+				<View style={styles.card}>
+					<Label>Day</Label>
+					<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+						{Array.from({ length: days }, (_, i) => i + 1).map((d) => (
+							<TouchableOpacity key={d} style={[styles.dayChip, d === day && styles.dayChipActive]} onPress={() => setDay(d)}
+								accessibilityRole="radio" accessibilityState={{ selected: d === day }}>
+								<Text style={[styles.dayChipText, d === day && { color: "#FFFFFF" }]}>{d}</Text>
+							</TouchableOpacity>
+						))}
+					</ScrollView>
+					<Text style={styles.hint}>{dayLabel(schedule.startDate, day)}</Text>
+
+					<Label>Time</Label>
+					<View style={styles.row}>
+						<TouchableOpacity style={[styles.input, styles.pickField]} onPress={() => setPickingTime(true)} accessibilityRole="button">
+							<MaterialIcons name="schedule" size={18} color={PRIMARY} />
+							<Text style={[styles.pickText, !time && { color: "#9CA3AF" }]}>{formatPlanTime(time) || "Choose a time"}</Text>
+						</TouchableOpacity>
+						{time ? (
+							<TouchableOpacity hitSlop={8} onPress={() => setTime("")} accessibilityRole="button" accessibilityLabel="Clear the time">
+								<MaterialIcons name="close" size={20} color="#9CA3AF" />
+							</TouchableOpacity>
+						) : null}
+					</View>
+
+					<Label>How long</Label>
+					<View style={styles.row}>
+						<TouchableOpacity style={styles.step} disabled={duration <= 0} onPress={() => setDuration(Math.max(0, duration - STEP))} accessibilityRole="button" accessibilityLabel="Shorter">
+							<MaterialIcons name="remove" size={20} color={duration <= 0 ? "#D1D5DB" : PRIMARY} />
+						</TouchableOpacity>
+						<Text style={styles.durationText}>{formatDuration(duration) || "Not set"}</Text>
+						<TouchableOpacity style={styles.step} disabled={duration >= MAX_DURATION} onPress={() => setDuration(Math.min(MAX_DURATION, duration + STEP))} accessibilityRole="button" accessibilityLabel="Longer">
+							<MaterialIcons name="add" size={20} color={duration >= MAX_DURATION ? "#D1D5DB" : PRIMARY} />
+						</TouchableOpacity>
+					</View>
+					<View style={[styles.chips, { marginTop: 8 }]}>
+						{DURATIONS.map((m) => (
+							<TouchableOpacity key={m} style={[styles.smallChip, m === duration && styles.smallChipActive]} onPress={() => setDuration(m === duration ? 0 : m)}>
+								<Text style={[styles.smallChipText, m === duration && { color: PRIMARY }]}>{formatDuration(m)}</Text>
+							</TouchableOpacity>
+						))}
+					</View>
+				</View>
+
+				<View style={styles.card}>
+					<Label>Place</Label>
+					<TouchableOpacity style={[styles.input, styles.pickField]} onPress={onPlacePress} accessibilityRole="button">
+						<MaterialIcons name="add-location-alt" size={18} color={PRIMARY} />
+						<Text style={[styles.pickText, !place.place && { color: "#9CA3AF" }]} numberOfLines={2}>{place.place || "Choose on the map"}</Text>
+						{place.place ? (
+							<TouchableOpacity hitSlop={8} onPress={() => setPlace({ place: "", latitude: "", longitude: "" })} accessibilityRole="button" accessibilityLabel="Clear the place">
+								<MaterialIcons name="close" size={18} color="#9CA3AF" />
+							</TouchableOpacity>
+						) : null}
+					</TouchableOpacity>
+
+					<Label>Note (optional)</Label>
+					<TextInput style={[styles.input, styles.noteInput]} value={note} onChangeText={setNote} maxLength={500} multiline
+						placeholder="Anything passengers should know" placeholderTextColor="#9CA3AF" selectionColor={PRIMARY} cursorColor={PRIMARY} />
+				</View>
+			</ScrollView>
+
+			<View style={[styles.footer, { paddingBottom: 12 + insets.bottom }]}>
+				{existing ? (
+					<TouchableOpacity style={[styles.btn, styles.deleteBtn]} disabled={saving} onPress={onDeletePress} accessibilityRole="button">
+						<MaterialIcons name="delete-outline" size={18} color="#DC2626" />
+						<Text style={styles.deleteText}>Remove</Text>
+					</TouchableOpacity>
+				) : null}
+				<TouchableOpacity style={[styles.btn, styles.saveBtn, { flex: 2 }, saving && { opacity: 0.7 }]} disabled={saving} onPress={onSavePress} accessibilityRole="button">
+					{saving ? <ActivityIndicator color="#FFFFFF" /> : (
+						<>
+							<MaterialIcons name="check" size={18} color="#FFFFFF" />
+							<Text style={styles.saveText}>{existing ? "Save" : "Add to plan"}</Text>
+						</>
+					)}
+				</TouchableOpacity>
+			</View>
+
+			<DateTimePickerModal
+				isVisible={pickingTime}
+				mode="time"
+				date={timeDate()}
+				onConfirm={(date) => { setPickingTime(false); setTime(format(date, "HH:mm")); }}
+				onCancel={() => setPickingTime(false)} />
+		</KeyboardAvoidingView>
+	);
+};
+
+export default observer(TourPlanItem);
+
+const styles = StyleSheet.create({
+	screen: { flex: 1, backgroundColor: "#F5F7FF" },
+	content: { padding: 16, paddingBottom: 24 },
+	center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32, gap: 10, backgroundColor: "#F5F7FF" },
+	centerText: { fontSize: 14, color: "#6B7280", textAlign: "center" },
+	card: { backgroundColor: "#FFFFFF", borderRadius: 16, padding: 16, paddingTop: 4, marginBottom: 14, borderWidth: 1, borderColor: "#EEF0F5" },
+	label: { marginTop: 12, marginBottom: 8, fontSize: 13, fontWeight: "700", color: "#374151" },
+	chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+	chip: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: "#E4E9F2", backgroundColor: "#F7F9FC" },
+	chipText: { fontSize: 13, fontWeight: "600", color: "#374151" },
+	input: { minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: "#E4E9F2", backgroundColor: "#F7F9FC", paddingHorizontal: 12, fontSize: 15, color: "#111827" },
+	noteInput: { minHeight: 80, paddingTop: 12, textAlignVertical: "top" },
+	row: { flexDirection: "row", alignItems: "center", gap: 10 },
+	pickField: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8 },
+	pickText: { flex: 1, fontSize: 15, color: "#111827" },
+	dayChip: { minWidth: 42, height: 42, borderRadius: 12, borderWidth: 1, borderColor: "#E4E9F2", backgroundColor: "#F7F9FC", alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
+	dayChipActive: { backgroundColor: PRIMARY, borderColor: PRIMARY },
+	dayChipText: { fontSize: 14, fontWeight: "700", color: "#374151" },
+	hint: { marginTop: 6, fontSize: 12, color: "#6B7280" },
+	step: { width: 42, height: 42, borderRadius: 12, backgroundColor: "#EEF2FF", alignItems: "center", justifyContent: "center" },
+	durationText: { flex: 1, textAlign: "center", fontSize: 16, fontWeight: "700", color: "#1E1B4B" },
+	smallChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: "#E4E9F2", backgroundColor: "#F7F9FC" },
+	smallChipActive: { borderColor: PRIMARY, backgroundColor: "#EEF2FF" },
+	smallChipText: { fontSize: 12, fontWeight: "600", color: "#374151" },
+	footer: { flexDirection: "row", gap: 10, paddingHorizontal: 16, paddingTop: 12, backgroundColor: "#F5F7FF", borderTopWidth: 1, borderTopColor: "#E5E7EB" },
+	btn: { flex: 1, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", borderRadius: 14, paddingVertical: 14 },
+	saveBtn: { backgroundColor: PRIMARY },
+	saveText: { fontSize: 15, fontWeight: "700", color: "#FFFFFF" },
+	deleteBtn: { backgroundColor: "#FEE2E2" },
+	deleteText: { fontSize: 15, fontWeight: "700", color: "#DC2626" },
+});

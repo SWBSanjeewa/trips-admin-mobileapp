@@ -169,6 +169,9 @@ const LocationAdd = ({ navigation }): React.ReactElement => {
 		} else if (p.id == "booking-pickup-change") {
 			// Back to the open schedule page, which saves it.
 			navigation.popTo(p.returnroute, { pickupChange: { place: name, latitude: region.latitude, longitude: region.longitude, at: Date.now() } }, { merge: true });
+		} else if (p.id == "tour-plan-place") {
+			// Back to the open plan item, which keeps what was typed.
+			navigation.popTo(p.returnroute, { planPlace: { place: name, latitude: region.latitude, longitude: region.longitude, at: Date.now() } }, { merge: true });
 		} else if (p.id == "stopping") {
 			returnToStop({ id: p.id, latitude: region.latitude, longitude: region.longitude, index: p.index, place: name, returnRoute: p.parentReturnRoute, journeyType: p.journeyType });
 		} else if (p.id == "stopping-edit") {
