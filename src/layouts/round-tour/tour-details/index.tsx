@@ -391,6 +391,25 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 							})}
 						</View>
 
+						<Text style={[styles.sectionTitle, styles.sectionGap]}>VEHICLES FOR SCHEDULES</Text>
+						{(() => {
+							const open = (schedules || []).filter((s) => !["Tour Completed", "Cancelled"].includes(scheduleStatusNow(s)));
+							const missing = open.filter((s) => !s.assignedVehicle?.vehicleId).length;
+							return (
+								<TouchableOpacity style={[styles.card, styles.padded, styles.locationsButton]} activeOpacity={0.8}
+									onPress={() => navigation.navigate("TourScheduleVehicles")} accessibilityRole="button" accessibilityLabel="Assign vehicles to schedules">
+									<View style={styles.locationsIcon}><MaterialIcons name="directions-bus" size={22} color={PRIMARY} /></View>
+									<View style={styles.flex}>
+										<Text style={styles.rowTitle}>Assign Vehicles</Text>
+										<Text style={[styles.rowText, missing ? { color: "#B45309" } : null]} numberOfLines={1}>
+											{!schedules ? "Each schedule's vehicle" : !open.length ? "No open schedules" : missing ? `${missing} of ${open.length} ${open.length === 1 ? "schedule needs" : "schedules need"} a vehicle` : "Every open schedule has its vehicle"}
+										</Text>
+									</View>
+									<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+								</TouchableOpacity>
+							);
+						})()}
+
 						<Text style={[styles.sectionTitle, styles.sectionGap]}>PREFERRED LOCATIONS</Text>
 						{(() => {
 							const locations: any[] = tour.preferredPlaces || [];
