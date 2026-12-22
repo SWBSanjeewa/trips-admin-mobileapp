@@ -55,6 +55,29 @@ const TourScheduleView = (): React.ReactElement => {
 		return () => clearInterval(timer);
 	}, [opensAt]);
 
+	// For admins: the tour's preferred vehicles. From the open tour when it is this one, else asked for.
+	const tourId: string = schedule?.tourId || "";
+	const tourInStore = !!tourId && appStore.tour.id === tourId;
+	const [fetchedPreferred, setFetchedPreferred] = useState<{ tourId: string; list: any[] } | null>(null);
+	const [preferredError, setPreferredError] = useState(false);
+	const loadPreferred = async (isActive: () => boolean = () => true) => {
+		setPreferredError(false);
+		try {
+			const { data } = await axios.get(`${BASE_URL}/tours/${tourId}`, { headers: { Accept: "application/json", token: appStore.user.accessToken }, timeout: 20000 });
+			if (!data?.id) throw new Error(data?.message || "Tour not found");
+			if (isActive()) setFetchedPreferred({ tourId, list: Array.isArray(data.preferredVehicles) ? data.preferredVehicles : [] });
+		} catch (err) {
+			console.log(err);
+			if (isActive()) setPreferredError(true);
+		}
+	};
+	useEffect(() => {
+		if (!isAdmin || !tourId || tourInStore) return;
+		let active = true;
+		loadPreferred(() => active);
+		return () => { active = false; };
+	}, [isAdmin, tourId, tourInStore]);
+
 	const onEditPress = () => {
 		// Load this schedule into the form, then open it in edit mode.
 		appStore.tourSchedule.populate(schedule);
@@ -177,8 +200,19 @@ const TourScheduleView = (): React.ReactElement => {
 	const canBook = canBookSchedule(currentStatus);
 	const beforeBooking = status.key === "Tour Planned";
 	// For admins: the tour's preferred vehicles for this schedule's comfort class.
-	const preferredVehicles = isAdmin && comfortClass && appStore.tour.id === schedule.tourId
-		? appStore.tour.preferredVehicles.filter((v: any) => v.comfortClass === comfortClass) : null;
+	const allPreferred: any[] | null = tourInStore ? appStore.tour.preferredVehicles.slice()
+		: fetchedPreferred?.tourId === tourId ? fetchedPreferred.list : null;
+	const preferredVehicles = allPreferred ? allPreferred.filter((v: any) => v.comfortClass === comfortClass) : null;
+	// By transport service, in order of preference; each keeps its number within the class.
+	const preferredGroups: { id: string; name: string; entries: { rank: number; v: any }[] }[] = [];
+	(preferredVehicles || []).forEach((v: any, i: number) => {
+		let group = preferredGroups.find((g) => g.id === v.transportServiceId);
+		if (!group) {
+			group = { id: v.transportServiceId, name: v.transportServiceName || "Transport service", entries: [] };
+			preferredGroups.push(group);
+		}
+		group.entries.push({ rank: i + 1, v });
+	});
 
 	return (
 		<View style={styles.screen}>
@@ -371,22 +405,46 @@ const TourScheduleView = (): React.ReactElement => {
 				)}
 			</View>
 
-			{/* Preferred vehicles, for admins */}
-			{preferredVehicles && (
+			{/* Preferred vehicles for this schedule's comfort class, for admins */}
+			{isAdmin && (
 				<View style={styles.card}>
-					<Text style={styles.sectionTitle}>Preferred Vehicles</Text>
-					{preferredVehicles.length ? preferredVehicles.map((v: any, i: number) => (
-						<View key={`${v.transportServiceId}_${v.vehicleId}`} style={[styles.prefRow, i > 0 && styles.prefRowBorder]}>
-							<View style={styles.prefRank}><Text style={styles.prefRankText}>{i + 1}</Text></View>
-							<View style={{ flex: 1, marginLeft: 10 }}>
-								<Text style={styles.prefTitle} numberOfLines={1}>{v.vehicleId ? (v.vehicleTitle || v.regNumber || "Unnamed vehicle") : "Any vehicle"}</Text>
-								<Text style={styles.mutedText} numberOfLines={1}>
-									{[v.transportServiceName || "Transport service", v.vehicleId ? v.regNumber : "", v.vehicleType].filter(Boolean).join(" · ")}
-								</Text>
+					<View style={styles.prefHeader}>
+						<Text style={[styles.sectionTitle, { flex: 1, marginBottom: 0 }]}>Preferred Vehicles</Text>
+						{!!comfortClass && tourInStore && (
+							<TouchableOpacity hitSlop={10} onPress={() => navigation.navigate("TourPreferredVehicles", { comfortClass })} accessibilityRole="button">
+								<Text style={styles.prefLink}>Open</Text>
+							</TouchableOpacity>
+						)}
+					</View>
+					{!comfortClass ? (
+						<Text style={styles.prefNote}>This schedule has no comfort class. Set one with Edit to see its preferred vehicles.</Text>
+					) : preferredError ? (
+						<TouchableOpacity style={styles.prefRetry} onPress={() => loadPreferred()} accessibilityRole="button">
+							<MaterialIcons name="refresh" size={18} color="#DC2626" />
+							<Text style={styles.prefRetryText}>Couldn't load the preferred vehicles. Tap to retry.</Text>
+						</TouchableOpacity>
+					) : !preferredVehicles ? (
+						<ActivityIndicator color="#4F46E5" style={{ marginVertical: 8 }} />
+					) : preferredGroups.length ? preferredGroups.map((group, g) => (
+						<View key={group.id} style={g > 0 && { marginTop: 10 }}>
+							<View style={styles.prefService}>
+								<MaterialIcons name="business" size={16} color="#4F46E5" />
+								<Text style={styles.prefServiceName} numberOfLines={1}>{group.name}</Text>
 							</View>
+							{group.entries.map(({ rank, v }) => (
+								<View key={`${rank}_${v.vehicleId}`} style={[styles.prefRow, styles.prefRowBorder]}>
+									<View style={styles.prefRank}><Text style={styles.prefRankText}>{rank}</Text></View>
+									<View style={{ flex: 1, marginLeft: 10 }}>
+										<Text style={styles.prefTitle} numberOfLines={1}>{v.vehicleId ? (v.vehicleTitle || v.regNumber || "Unnamed vehicle") : "Any vehicle"}</Text>
+										<Text style={styles.prefText} numberOfLines={1}>
+											{v.vehicleId ? [v.regNumber, v.vehicleType].filter(Boolean).join(" · ") || " " : "Whichever vehicle the service sends"}
+										</Text>
+									</View>
+								</View>
+							))}
 						</View>
 					)) : (
-						<Text style={styles.mutedText}>None for {comfortClass} yet. Add them on Edit Tour.</Text>
+						<Text style={styles.prefNote}>None for {comfortClass} yet. Add them on Edit Tour.</Text>
 					)}
 				</View>
 			)}
@@ -628,6 +686,14 @@ const styles = StyleSheet.create({
 	prefRank: { width: 26, height: 26, borderRadius: 13, backgroundColor: "#EEF2FF", alignItems: "center", justifyContent: "center" },
 	prefRankText: { fontSize: 12, fontWeight: "800", color: "#4F46E5" },
 	prefTitle: { fontSize: 14, fontWeight: "700", color: "#1E1B4B" },
+	prefText: { marginTop: 1, fontSize: 12, color: "#6B7280" },
+	prefHeader: { flexDirection: "row", alignItems: "center", marginBottom: 10 },
+	prefLink: { fontSize: 13, fontWeight: "700", color: "#4F46E5" },
+	prefNote: { fontSize: 13, lineHeight: 19, color: "#6B7280" },
+	prefService: { flexDirection: "row", alignItems: "center", gap: 6, paddingBottom: 6 },
+	prefServiceName: { flex: 1, fontSize: 14, fontWeight: "800", color: "#1E1B4B" },
+	prefRetry: { flexDirection: "row", alignItems: "center", gap: 8 },
+	prefRetryText: { flex: 1, fontSize: 13, fontWeight: "600", color: "#DC2626" },
 	card: {
 		backgroundColor: "#FFFFFF",
 		borderRadius: 16,
