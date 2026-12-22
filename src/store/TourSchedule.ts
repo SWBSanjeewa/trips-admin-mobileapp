@@ -39,6 +39,9 @@ const TourSchedule = types.model({
   confirmationStartTime: types.optional(types.string, ""), 
   confirmationEndTime: types.optional(types.string, ""),  
   vehicleId: types.optional(types.string, ""),  
+  // Chosen by an admin from the tour's preferred vehicles; null until then.
+  // { transportServiceId, transportServiceName, vehicleId, vehicleTitle, vehicleType, regNumber, assignedTime, assignedBy (admins only) }
+  assignedVehicle: types.optional(types.maybeNull(types.frozen<any>()), null),
   // Only once Cancelled.
   cancelReason: types.optional(types.string, ""),
   cancelledTime: types.optional(types.string, ""),

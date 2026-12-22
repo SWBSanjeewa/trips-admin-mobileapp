@@ -78,6 +78,67 @@ const TourScheduleView = (): React.ReactElement => {
 		return () => { active = false; };
 	}, [isAdmin, tourId, tourInStore]);
 
+	// ---------- assigned vehicle ----------
+	const [assigning, setAssigning] = useState("");   // the key of the vehicle being assigned, "remove" while taking it away
+	// "Any vehicle" of a service: its vehicles to choose from.
+	const [anyService, setAnyService] = useState<{ id: string; name: string } | null>(null);
+	const [anyVehicles, setAnyVehicles] = useState<any[] | null>(null);
+	const [anyError, setAnyError] = useState(false);
+
+	const saveAssigned = async (key: string, transportServiceId: string, vehicleId: string): Promise<boolean> => {
+		setAssigning(key);
+		try {
+			const { data } = await axios.put(`${BASE_URL}/tourSchedules/${schedule.id}/assignedVehicle`, { transportServiceId, vehicleId }, {
+				headers: { Accept: "application/json", token: appStore.user.accessToken }, timeout: 20000,
+			});
+			if (data?.success !== "true") throw new Error(data?.message || "The server refused the change");
+			appStore.tourSchedules.updateTourScheduleFields(schedule.id, { assignedVehicle: data.assignedVehicle || null });
+			setAnyService(null);
+			return true;
+		} catch (err: any) {
+			console.log(err);
+			Alert.alert("Not saved", err?.response?.data?.message || err?.message || "Please check your connection and try again.");
+			return false;
+		} finally {
+			setAssigning("");
+		}
+	};
+
+	const onAssignPress = (transportServiceId: string, vehicleId: string, label: string) => {
+		const current = schedule.assignedVehicle;
+		if (current?.transportServiceId === transportServiceId && current?.vehicleId === vehicleId) return;
+		const assign = () => saveAssigned(`${transportServiceId}_${vehicleId}`, transportServiceId, vehicleId);
+		if (!current) { assign(); return; }
+		Alert.alert("Change the vehicle?", `${label} will be assigned in place of ${current.vehicleTitle || current.regNumber || "the current vehicle"}.`, [
+			{ text: "Keep current", style: "cancel" },
+			{ text: "Change", onPress: assign },
+		]);
+	};
+
+	const onRemoveAssignedPress = () => Alert.alert("Remove the assigned vehicle?", "The schedule will have no vehicle until one is assigned again.", [
+		{ text: "Keep", style: "cancel" },
+		{ text: "Remove", style: "destructive", onPress: () => saveAssigned("remove", "", "") },
+	]);
+
+	const loadAnyVehicles = async (service: { id: string; name: string }) => {
+		setAnyVehicles(null);
+		setAnyError(false);
+		try {
+			const { data } = await axios.get(`${BASE_URL}/transportServices/${service.id}/vehicles`, {
+				headers: { Accept: "application/json", token: appStore.user.accessToken }, timeout: 20000,
+			});
+			if (!data || !Array.isArray(data.vehicles || [])) throw new Error("Unexpected vehicles response");
+			setAnyVehicles((data.vehicles || []).filter((v: any) => v.id));
+		} catch (err) {
+			console.log(err);
+			setAnyError(true);
+		}
+	};
+	const onChooseFromServicePress = (service: { id: string; name: string }) => {
+		setAnyService(service);
+		loadAnyVehicles(service);
+	};
+
 	const onEditPress = () => {
 		// Load this schedule into the form, then open it in edit mode.
 		appStore.tourSchedule.populate(schedule);
@@ -203,6 +264,8 @@ const TourScheduleView = (): React.ReactElement => {
 	const allPreferred: any[] | null = tourInStore ? appStore.tour.preferredVehicles.slice()
 		: fetchedPreferred?.tourId === tourId ? fetchedPreferred.list : null;
 	const preferredVehicles = allPreferred ? allPreferred.filter((v: any) => v.comfortClass === comfortClass) : null;
+	const vehicleFixed = isCancelled || isCompleted;
+	const assigned = schedule.assignedVehicle;
 	// By transport service, in order of preference; each keeps its number within the class.
 	const preferredGroups: { id: string; name: string; entries: { rank: number; v: any }[] }[] = [];
 	(preferredVehicles || []).forEach((v: any, i: number) => {
@@ -403,6 +466,20 @@ const TourScheduleView = (): React.ReactElement => {
 				) : (
 					<Text style={styles.mutedText}>Not set</Text>
 				)}
+				{schedule.assignedVehicle ? (
+					<View style={styles.assignedRow}>
+						<MaterialIcons name="directions-bus" size={20} color="#047857" />
+						<View style={{ flex: 1, marginLeft: 10 }}>
+							<Text style={styles.assignedLabel}>Vehicle</Text>
+							<Text style={styles.assignedTitle} numberOfLines={1}>{schedule.assignedVehicle.vehicleTitle || schedule.assignedVehicle.regNumber || "Assigned vehicle"}</Text>
+							<Text style={styles.prefText} numberOfLines={1}>
+								{[schedule.assignedVehicle.regNumber, schedule.assignedVehicle.vehicleType, schedule.assignedVehicle.transportServiceName].filter(Boolean).join(" · ")}
+							</Text>
+						</View>
+					</View>
+				) : isAdmin ? (
+					<Text style={[styles.prefNote, { marginTop: 10 }]}>No vehicle assigned yet. Choose one from the preferred vehicles below.</Text>
+				) : null}
 			</View>
 
 			{/* Price & seats */}
@@ -539,6 +616,22 @@ const TourScheduleView = (): React.ReactElement => {
 							</TouchableOpacity>
 						)}
 					</View>
+					{assigned && (
+						<View style={[styles.assignedRow, { marginTop: 0, marginBottom: 12 }]}>
+							<MaterialIcons name="directions-bus" size={20} color="#047857" />
+							<View style={{ flex: 1, marginLeft: 10 }}>
+								<Text style={styles.assignedLabel}>Assigned</Text>
+								<Text style={styles.assignedTitle} numberOfLines={1}>{assigned.vehicleTitle || assigned.regNumber || "Assigned vehicle"}</Text>
+								<Text style={styles.prefText} numberOfLines={1}>{[assigned.regNumber, assigned.transportServiceName].filter(Boolean).join(" · ")}</Text>
+							</View>
+							{vehicleFixed ? null : assigning === "remove" ? <ActivityIndicator size="small" color="#DC2626" /> : (
+								<TouchableOpacity hitSlop={8} disabled={!!assigning} onPress={onRemoveAssignedPress} accessibilityRole="button" accessibilityLabel="Remove the assigned vehicle">
+									<Text style={styles.removeAssignedText}>Remove</Text>
+								</TouchableOpacity>
+							)}
+						</View>
+					)}
+					{vehicleFixed && <Text style={[styles.prefNote, { marginBottom: 8 }]}>The vehicle can't be changed once the tour is {isCancelled ? "cancelled" : "completed"}.</Text>}
 					{!comfortClass ? (
 						<Text style={styles.prefNote}>This schedule has no comfort class. Set one with Edit to see its preferred vehicles.</Text>
 					) : preferredError ? (
@@ -554,17 +647,36 @@ const TourScheduleView = (): React.ReactElement => {
 								<MaterialIcons name="business" size={16} color="#4F46E5" />
 								<Text style={styles.prefServiceName} numberOfLines={1}>{group.name}</Text>
 							</View>
-							{group.entries.map(({ rank, v }) => (
-								<View key={`${rank}_${v.vehicleId}`} style={[styles.prefRow, styles.prefRowBorder]}>
-									<View style={styles.prefRank}><Text style={styles.prefRankText}>{rank}</Text></View>
-									<View style={{ flex: 1, marginLeft: 10 }}>
-										<Text style={styles.prefTitle} numberOfLines={1}>{v.vehicleId ? (v.vehicleTitle || v.regNumber || "Unnamed vehicle") : "Any vehicle"}</Text>
-										<Text style={styles.prefText} numberOfLines={1}>
-											{v.vehicleId ? [v.regNumber, v.vehicleType].filter(Boolean).join(" · ") || " " : "Whichever vehicle the service sends"}
-										</Text>
+							{group.entries.map(({ rank, v }) => {
+								const label = v.vehicleId ? (v.vehicleTitle || v.regNumber || "Unnamed vehicle") : "Any vehicle";
+								const isAssigned = !!v.vehicleId && assigned?.transportServiceId === v.transportServiceId && assigned?.vehicleId === v.vehicleId;
+								const key = `${v.transportServiceId}_${v.vehicleId}`;
+								return (
+									<View key={`${rank}_${v.vehicleId}`} style={[styles.prefRow, styles.prefRowBorder]}>
+										<View style={styles.prefRank}><Text style={styles.prefRankText}>{rank}</Text></View>
+										<View style={{ flex: 1, marginLeft: 10 }}>
+											<Text style={styles.prefTitle} numberOfLines={1}>{label}</Text>
+											<Text style={styles.prefText} numberOfLines={1}>
+												{v.vehicleId ? [v.regNumber, v.vehicleType].filter(Boolean).join(" · ") || " " : "Choose one of the service's vehicles"}
+											</Text>
+										</View>
+										{isAssigned ? (
+											<View style={styles.assignedBadge}>
+												<MaterialIcons name="check" size={12} color="#047857" />
+												<Text style={styles.assignedBadgeText}>Assigned</Text>
+											</View>
+										) : vehicleFixed ? null : assigning === key ? (
+											<ActivityIndicator size="small" color="#4F46E5" />
+										) : (
+											<TouchableOpacity style={styles.assignBtn} disabled={!!assigning} activeOpacity={0.8}
+												onPress={() => v.vehicleId ? onAssignPress(v.transportServiceId, v.vehicleId, label) : onChooseFromServicePress({ id: v.transportServiceId, name: group.name })}
+												accessibilityRole="button" accessibilityLabel={v.vehicleId ? `Assign ${label}` : `Choose a vehicle of ${group.name}`}>
+												<Text style={styles.assignBtnText}>{v.vehicleId ? "Assign" : "Choose"}</Text>
+											</TouchableOpacity>
+										)}
 									</View>
-								</View>
-							))}
+								);
+							})}
 						</View>
 					)) : (
 						<Text style={styles.prefNote}>None for {comfortClass} yet. Add them on Edit Tour.</Text>
@@ -572,6 +684,47 @@ const TourScheduleView = (): React.ReactElement => {
 				</View>
 			)}
 		</ScrollView>
+
+		<Modal visible={!!anyService} transparent animationType="fade" onRequestClose={() => setAnyService(null)}>
+			<View style={styles.anyBackdrop}>
+				<View style={styles.anyBox}>
+					<View style={styles.prefHeader}>
+						<Text style={[styles.sectionTitle, { flex: 1, marginBottom: 0 }]} numberOfLines={1}>{anyService?.name || "Transport service"}</Text>
+						<TouchableOpacity hitSlop={10} onPress={() => setAnyService(null)} accessibilityRole="button" accessibilityLabel="Close">
+							<MaterialIcons name="close" size={22} color="#6B7280" />
+						</TouchableOpacity>
+					</View>
+					<ScrollView style={{ maxHeight: 360 }}>
+						{(anyVehicles || []).map((vehicle: any) => {
+							const label = vehicle.title || vehicle.regNumber || vehicle.regNo || "Unnamed vehicle";
+							const key = `${anyService?.id}_${vehicle.id}`;
+							const isAssigned = assigned?.transportServiceId === anyService?.id && assigned?.vehicleId === vehicle.id;
+							return (
+								<TouchableOpacity key={vehicle.id} style={[styles.prefRow, styles.prefRowBorder]} disabled={isAssigned || !!assigning} activeOpacity={0.7}
+									onPress={() => anyService && onAssignPress(anyService.id, vehicle.id, label)} accessibilityRole="button">
+									<MaterialIcons name="directions-bus" size={20} color="#4F46E5" />
+									<View style={{ flex: 1, marginLeft: 10 }}>
+										<Text style={styles.prefTitle} numberOfLines={1}>{label}</Text>
+										<Text style={styles.prefText} numberOfLines={1}>{[vehicle.regNumber || vehicle.regNo, vehicle.vehicleType].filter(Boolean).join(" · ") || " "}</Text>
+									</View>
+									{isAssigned ? <Text style={styles.assignedBadgeText}>Assigned</Text>
+										: assigning === key ? <ActivityIndicator size="small" color="#4F46E5" /> : <Text style={styles.assignBtnText}>Assign</Text>}
+								</TouchableOpacity>
+							);
+						})}
+						{!anyVehicles && !anyError ? <ActivityIndicator color="#4F46E5" style={{ marginVertical: 12 }} /> : null}
+						{anyError ? (
+							<TouchableOpacity style={styles.prefRetry} onPress={() => anyService && loadAnyVehicles(anyService)} accessibilityRole="button">
+								<MaterialIcons name="refresh" size={18} color="#DC2626" />
+								<Text style={styles.prefRetryText}>Couldn't load the vehicles. Tap to retry.</Text>
+							</TouchableOpacity>
+						) : anyVehicles && anyVehicles.length === 0 ? (
+							<Text style={styles.prefNote}>This transport service has no vehicles yet.</Text>
+						) : null}
+					</ScrollView>
+				</View>
+			</View>
+		</Modal>
 
 		<Modal visible={cancelling} transparent animationType="fade" onRequestClose={() => !changingStatus && setCancelling(false)}>
 			<KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === "ios" ? "padding" : undefined}>
@@ -687,6 +840,16 @@ const styles = StyleSheet.create({
 	prefRankText: { fontSize: 12, fontWeight: "800", color: "#4F46E5" },
 	prefTitle: { fontSize: 14, fontWeight: "700", color: "#1E1B4B" },
 	prefText: { marginTop: 1, fontSize: 12, color: "#6B7280" },
+	assignedRow: { flexDirection: "row", alignItems: "center", marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: "#ECFDF5" },
+	assignedLabel: { fontSize: 12, color: "#047857" },
+	assignedTitle: { marginTop: 1, fontSize: 15, fontWeight: "800", color: "#065F46" },
+	assignedBadge: { flexDirection: "row", alignItems: "center", gap: 2, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: "#D1FAE5" },
+	assignedBadgeText: { fontSize: 11, fontWeight: "800", color: "#047857" },
+	assignBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, backgroundColor: "#EEF2FF" },
+	assignBtnText: { fontSize: 13, fontWeight: "700", color: "#4F46E5" },
+	removeAssignedText: { fontSize: 13, fontWeight: "700", color: "#DC2626" },
+	anyBackdrop: { flex: 1, backgroundColor: "rgba(17,24,39,0.45)", justifyContent: "center", padding: 24 },
+	anyBox: { backgroundColor: "#FFFFFF", borderRadius: 18, padding: 18 },
 	prefHeader: { flexDirection: "row", alignItems: "center", marginBottom: 10 },
 	prefLink: { fontSize: 13, fontWeight: "700", color: "#4F46E5" },
 	prefNote: { fontSize: 13, lineHeight: 19, color: "#6B7280" },

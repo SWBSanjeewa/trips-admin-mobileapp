@@ -1175,7 +1175,8 @@ const TourSchedules = types.model({
 })
 .actions((self) => ({
   
-  addTourSchedule(id,tourId,vehicleSeatLayoutId,remarks,noOfDays,startDate,startTime,tags,price?,minimumSeats?,maximumSeats?,comfortClass?,status?,bookedSeats?,bookingStartTime?,bookingConfirmStartTime?,tourConfirmEndTime?){
+  // extra: the parts newer than this list of arguments, as the server sends them.
+  addTourSchedule(id,tourId,vehicleSeatLayoutId,remarks,noOfDays,startDate,startTime,tags,price?,minimumSeats?,maximumSeats?,comfortClass?,status?,bookedSeats?,bookingStartTime?,bookingConfirmStartTime?,tourConfirmEndTime?,extra?: any){
    
     const tourSchedule =  TourSchedule.create({
       "id":id,
@@ -1193,7 +1194,11 @@ const TourSchedules = types.model({
       "bookedSeats": Number(bookedSeats) || 0,
       "bookingStartTime": bookingStartTime || "",
       "bookingConfirmStartTime": bookingConfirmStartTime || "",
-      "tourConfirmEndTime": tourConfirmEndTime || ""
+      "tourConfirmEndTime": tourConfirmEndTime || "",
+      "cancelReason": typeof extra?.cancelReason === "string" ? extra.cancelReason : "",
+      "cancelledTime": extra?.cancelledTime ? String(extra.cancelledTime) : "",
+      "cancelledBy": typeof extra?.cancelledBy === "string" ? extra.cancelledBy : "",
+      "assignedVehicle": extra?.assignedVehicle || null
      });
 
      if(tags != null){

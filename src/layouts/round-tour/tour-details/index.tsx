@@ -113,7 +113,7 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 				data.forEach((s) => appStore.tourSchedules.addTourSchedule(
 					s.id, s.tourId, s.vehicleSeatLayoutId, s.remarks, s.noOfDays, s.startDate, s.startTime, s.tags, s.price,
 					s.minimumSeats, s.maximumSeats, s.comfortClass, s.status, countBookedSeats(s.bookings),
-					s.bookingStartTime, s.bookingConfirmStartTime, s.tourConfirmEndTime));
+					s.bookingStartTime, s.bookingConfirmStartTime, s.tourConfirmEndTime, s));
 			});
 			setSchedules(data);
 		} catch (err) {

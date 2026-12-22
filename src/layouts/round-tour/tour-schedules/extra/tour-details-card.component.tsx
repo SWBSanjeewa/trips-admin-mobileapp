@@ -250,7 +250,7 @@ export const TourDetailsCard = React.forwardRef(({navigation},refStandard) => {
 			appStore.tourSchedules.reset();	        
 			
 			
-			response.data.forEach((element) => appStore.tourSchedules.addTourSchedule(element.id,element.tourId,element.vehicleSeatLayoutId,element.remarks,element.noOfDays,element.startDate,element.startTime,element.tags,element.price,element.minimumSeats,element.maximumSeats,element.comfortClass,element.status,countBookedSeats(element.bookings),element.bookingStartTime,element.bookingConfirmStartTime,element.tourConfirmEndTime));
+			response.data.forEach((element) => appStore.tourSchedules.addTourSchedule(element.id,element.tourId,element.vehicleSeatLayoutId,element.remarks,element.noOfDays,element.startDate,element.startTime,element.tags,element.price,element.minimumSeats,element.maximumSeats,element.comfortClass,element.status,countBookedSeats(element.bookings),element.bookingStartTime,element.bookingConfirmStartTime,element.tourConfirmEndTime,element));
 			console.log(">>>"+appStore.tourSchedules.tourSchedules.length);
 			console.log(JSON.stringify(toJS(appStore.tourSchedules)));
 		  } catch(err) {
