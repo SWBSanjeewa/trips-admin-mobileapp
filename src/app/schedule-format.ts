@@ -90,7 +90,7 @@ export const SCHEDULE_STATUSES: ScheduleStatusStyle[] = [
 	{ key: "Tour Planned", label: "Tour Planned", description: "Not open for booking yet", fg: "#4338CA", bg: "#EEF2FF", border: "#C7D2FE", icon: "edit-calendar" },
 	{ key: "Booking Start", label: "Booking Start", description: "Accepting bookings", fg: "#047857", bg: "#ECFDF5", border: "#A7F3D0", icon: "event-available" },
 	{ key: "Booking Confirmation", label: "Booking Confirmation", description: "Confirming bookings and collecting payments", fg: "#B45309", bg: "#FFFBEB", border: "#FDE68A", icon: "payments" },
-	{ key: "Tour Confirmation", label: "Tour Confirmation", description: "The tour is confirmed and will run", fg: "#0E7490", bg: "#ECFEFF", border: "#A5F3FC", icon: "verified" },
+	{ key: "Tour Ready", label: "Tour Ready", description: "The tour is confirmed and ready to run", fg: "#0E7490", bg: "#ECFEFF", border: "#A5F3FC", icon: "verified" },
 	{ key: "Tour Start", label: "Tour Start", description: "Tour is running", fg: "#6D28D9", bg: "#F5F3FF", border: "#DDD6FE", icon: "directions-bus" },
 	{ key: "Tour Completed", label: "Tour Completed", description: "Tour finished", fg: "#1F2937", bg: "#F3F4F6", border: "#D1D5DB", icon: "flag" },
 ];
@@ -137,11 +137,11 @@ export const getNextScheduleStatus = (status: string): ScheduleStatusStyle | nul
 
 // A tour can be cancelled any time before it starts running.
 export const canCancelSchedule = (status: string): boolean =>
-	["Tour Planned", "Booking Start", "Booking Confirmation", "Tour Confirmation"].includes(getScheduleStatus(status).key);
+	["Tour Planned", "Booking Start", "Booking Confirmation", "Tour Ready"].includes(getScheduleStatus(status).key);
 
 // Seats can be booked from Booking Start until the tour starts.
 export const canBookSchedule = (status: string): boolean =>
-	["Booking Start", "Booking Confirmation", "Tour Confirmation"].includes(getScheduleStatus(status).key);
+	["Booking Start", "Booking Confirmation", "Tour Ready"].includes(getScheduleStatus(status).key);
 
 export type ScheduleTimes = { startDate?: string; startTime?: string; bookingStartTime?: string; bookingConfirmStartTime?: string; tourConfirmEndTime?: string };
 type ScheduleTimeKey = "bookingStartTime" | "bookingConfirmStartTime" | "tourConfirmEndTime" | "departure";
