@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
 import { useStore } from "mobx-store-provider";
 import axios from "axios";
 
@@ -22,6 +23,31 @@ type Deposits = {
 };
 
 const errorMessage = (err: any): string => err?.response?.data?.message || "Please check your connection and try again.";
+
+// Where a person is picked up: the first of their bookings with a place on the map.
+type Pickup = { place: string; latitude: number; longitude: number };
+const pickupOf = (person: PassengerBookings): Pickup | null => {
+	for (const b of person.bookings as Booking[]) {
+		const place = (b.getInPlace || "").trim();
+		const latitude = Number(b.getInLatitude);
+		const longitude = Number(b.getInLongitude);
+		if (place && b.getInLatitude && b.getInLongitude && Number.isFinite(latitude) && Number.isFinite(longitude)) return { place, latitude, longitude };
+	}
+	return null;
+};
+
+// A map area that shows every pick-up, with some room around them.
+const regionOf = (pickups: Pickup[]) => {
+	const lats = pickups.map((p) => p.latitude);
+	const lngs = pickups.map((p) => p.longitude);
+	const [minLat, maxLat, minLng, maxLng] = [Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs)];
+	return {
+		latitude: (minLat + maxLat) / 2,
+		longitude: (minLng + maxLng) / 2,
+		latitudeDelta: Math.max((maxLat - minLat) * 1.6, 0.02),
+		longitudeDelta: Math.max((maxLng - minLng) * 1.6, 0.02),
+	};
+};
 
 const plural = (count: number): string => `${count} ${count === 1 ? "seat" : "seats"}`;
 
@@ -297,13 +323,20 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 	const canChangePickup = show === "mine" && ["Tour Planned", "Booking Start", "Booking Confirmation", "Tour Ready"].includes(status);
 	const renderPickup = (person: PassengerBookings) => {
 		const places = [...new Set(person.bookings.map((b) => (b.getInPlace || "").trim()).filter(Boolean))];
-		if (!places.length && !canChangePickup) return null;
+		if (!places.length && !canChangePickup && show !== "all") return null;
+		const onMap = show === "all" ? pickupOf(person) : null;
 		return (
 			<View style={styles.pickupRow}>
-				<MaterialIcons name="location-on" size={14} color="#047857" />
+				<MaterialIcons name="location-on" size={14} color={places.length ? "#047857" : "#9CA3AF"} />
 				<Text style={[styles.pickupText, !places.length && { color: "#9CA3AF" }]} numberOfLines={2}>
 					{places.length ? `Pick-up: ${places.join(" · ")}` : "No pick-up location"}
 				</Text>
+				{onMap && (
+					<TouchableOpacity onPress={() => openPickup(onMap)} hitSlop={8} accessibilityRole="button"
+						accessibilityLabel={`Show ${onMap.place} on the map`}>
+						<Text style={styles.pickupChange}>Map</Text>
+					</TouchableOpacity>
+				)}
 				{canChangePickup && (
 					changingPickup ? <ActivityIndicator size="small" color="#4F46E5" style={{ marginLeft: 8 }} /> : (
 						<TouchableOpacity onPress={() => onChangePickupPress(person)} hitSlop={8} accessibilityRole="button"
@@ -315,6 +348,10 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 			</View>
 		);
 	};
+
+	const openPickup = (pickup: Pickup) => navigation.navigate("LocationAdd", {
+		readOnly: true, latitude: pickup.latitude, longitude: pickup.longitude, placeName: pickup.place,
+	});
 
 	const renderConfirmed = (person: PassengerBookings) => {
 		const confirmed = countBookedSeats(person.bookings.filter(isConfirmed));
@@ -430,7 +467,46 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 		);
 	};
 
+	// For admins: everyone's pick-up on one map.
+	const people = show === "all" && listed ? groupBookings(listed) : [];
+	const pickupPins = people.map((person) => ({ person, pickup: pickupOf(person) })).filter((pin) => pin.pickup) as { person: PassengerBookings; pickup: Pickup }[];
+	const pickupMap = people.length > 0 && (
+		<View style={styles.card}>
+			<Text style={styles.title}>Pick-up locations</Text>
+			<Text style={styles.pickupSummary}>
+				{pickupPins.length === people.length
+					? (people.length === 1 ? "The passenger has chosen a pick-up" : `All ${people.length} passengers have chosen a pick-up`)
+					: `${pickupPins.length} of ${people.length} passengers have chosen a pick-up`}
+			</Text>
+			{pickupPins.length > 0 && (
+				<View style={styles.pickupMap}>
+					<MapView
+						key={pickupPins.map((pin) => `${pin.pickup.latitude},${pin.pickup.longitude}`).join("|")}
+						style={StyleSheet.absoluteFill}
+						provider={PROVIDER_GOOGLE}
+						initialRegion={regionOf(pickupPins.map((pin) => pin.pickup))}
+						rotateEnabled={false}
+						pitchEnabled={false}
+						toolbarEnabled={false}
+					>
+						{pickupPins.map(({ person, pickup }) => (
+							<Marker
+								key={person.key}
+								coordinate={{ latitude: pickup.latitude, longitude: pickup.longitude }}
+								title={nameOf(person)}
+								description={`${pickup.place} · ${plural(person.seatCount)}`}
+								pinColor="#4F46E5"
+							/>
+						))}
+					</MapView>
+				</View>
+			)}
+		</View>
+	);
+
 	return (
+		<>
+		{pickupMap}
 		<View style={styles.card}>
 			<Text style={styles.title}>{show === "all" ? "Bookings" : "My Bookings"}{listed?.length ? ` · ${plural(countBookedSeats(listed))}` : ""}</Text>
 			{loadError ? (
@@ -504,6 +580,7 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 				</View>
 			)}
 		</View>
+		</>
 	);
 };
 
@@ -537,6 +614,8 @@ const styles = StyleSheet.create({
 	cancelledList: { marginTop: 10 },
 	cancelledName: { color: "#6B7280" },
 	cancelledText: { fontSize: 13, fontWeight: "700", color: "#DC2626" },
+	pickupSummary: { fontSize: 13, color: "#6B7280" },
+	pickupMap: { marginTop: 12, height: 220, borderRadius: 12, overflow: "hidden", backgroundColor: "#EEF2FF" },
 	pickupRow: { flexDirection: "row", alignItems: "center", marginTop: 2 },
 	pickupChange: { marginLeft: 8, fontSize: 13, fontWeight: "700", color: "#4F46E5" },
 	pickupText: { flexShrink: 1, marginLeft: 4, fontSize: 13, color: "#374151" },
