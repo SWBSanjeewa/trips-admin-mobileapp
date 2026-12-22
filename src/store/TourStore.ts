@@ -60,8 +60,10 @@ const StoppingPlace = types.model({
 
 
 
-// A transport service and one of its vehicles, or any of them (vehicleId ""), that the tour would like to use.
+// A transport service and one of its vehicles, or any of them (vehicleId ""), that the tour would like to use
+// for its schedules of one comfort class ("" for entries saved before there were classes).
 export const PreferredVehicle = types.model({
+  comfortClass: types.optional(types.string, ""),
   transportServiceId: types.optional(types.string, ""),
   transportServiceName: types.optional(types.string, ""),
   vehicleId: types.optional(types.string, ""),
@@ -70,7 +72,7 @@ export const PreferredVehicle = types.model({
   regNumber: types.optional(types.string, ""),
 });
 export type PreferredVehicleData = {
-  transportServiceId: string; transportServiceName: string; vehicleId: string;
+  comfortClass: string; transportServiceId: string; transportServiceName: string; vehicleId: string;
   vehicleTitle: string; vehicleType: string; regNumber: string;
 };
 
@@ -93,7 +95,7 @@ const TourStore = types
     confirmationFinishBefore: types.optional(types.string, "2 Days"),
     vehicleId: types.optional(types.string, ""),  
     driverMobileNumber: types.optional(types.string, ""),
-    // In order of preference; only admins get it.
+    // In order of preference within each comfort class; only admins get it.
     preferredVehicles: types.array(PreferredVehicle),
   })
   .actions((self) => ({
@@ -118,6 +120,7 @@ const TourStore = types
       self.noOfDays = tour.noOfDays;
       //self.stoppingsPlaces = tour.stoppingsPlaces;
       self.preferredVehicles.replace(Array.isArray(tour.preferredVehicles) ? tour.preferredVehicles.map((v) => ({
+        comfortClass: String(v.comfortClass || ""),
         transportServiceId: String(v.transportServiceId || ""),
         transportServiceName: String(v.transportServiceName || ""),
         vehicleId: String(v.vehicleId || ""),

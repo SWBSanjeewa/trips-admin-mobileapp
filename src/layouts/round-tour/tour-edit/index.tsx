@@ -12,7 +12,8 @@ import { GooglePlacesAutocomplete } from "react-native-google-places-autocomplet
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import AppStore from "../../../store/AppStore";
-import { tourTags } from "../../../app/routes-common";
+import { routeBusTypes, tourTags } from "../../../app/routes-common";
+import { getComfortClassStyle } from "../../../app/schedule-format";
 import type { PreferredVehicleData } from "../../../store/TourStore";
 import { BASE_URL } from "../../../config";
 
@@ -25,8 +26,10 @@ const client = axios.create({ baseURL: BASE_URL, timeout: 30000 });
 type Field = "title" | "noOfDays" | "tags" | "vehicles" | "places" | "photos";
 
 const MAX_PREFERRED_VEHICLES = 20;
-const sameVehicle = (a: { transportServiceId: string; vehicleId: string }, b: { transportServiceId: string; vehicleId: string }) =>
-	a.transportServiceId === b.transportServiceId && a.vehicleId === b.vehicleId;
+type VehicleKey = { comfortClass: string; transportServiceId: string; vehicleId: string };
+const sameVehicle = (a: VehicleKey, b: VehicleKey) =>
+	a.comfortClass === b.comfortClass && a.transportServiceId === b.transportServiceId && a.vehicleId === b.vehicleId;
+const COMFORT_CLASSES = routeBusTypes.map((t) => t.name);
 const vehicleName = (v: PreferredVehicleData): string =>
 	v.vehicleId ? (v.vehicleTitle || v.regNumber || "Unnamed vehicle") : "Any vehicle";
 
@@ -60,6 +63,7 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 	const [serviceQuery, setServiceQuery] = useState("");
 	const [services, setServices] = useState<any[] | null>(null);
 	const [servicesError, setServicesError] = useState("");
+	const [pickingClass, setPickingClass] = useState("");
 	const [pickedService, setPickedService] = useState<any>(null);
 	const [serviceVehicles, setServiceVehicles] = useState<any[] | null>(null);
 	const [vehiclesError, setVehiclesError] = useState("");
@@ -128,12 +132,19 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 
 	// The server gets the whole list in its new order, and only the ids.
 	const savePreferred = (next: PreferredVehicleData[]) => save("vehicles",
-		() => put("preferredVehicles", { preferredVehicles: next.map(({ transportServiceId, vehicleId }) => ({ transportServiceId, vehicleId })) }),
+		() => put("preferredVehicles", { preferredVehicles: next.map(({ comfortClass, transportServiceId, vehicleId }) => ({ comfortClass, transportServiceId, vehicleId })) }),
 		() => tour.setPreferredVehicles(next));
 
+	// Moves past the next entry of the same class: each class has its own order.
+	const neighbourOf = (index: number, by: -1 | 1): number => {
+		for (let i = index + by; i >= 0 && i < preferred.length; i += by) {
+			if (preferred[i].comfortClass === preferred[index].comfortClass) return i;
+		}
+		return -1;
+	};
 	const onMovePreferred = (index: number, by: -1 | 1) => {
-		const to = index + by;
-		if (to < 0 || to >= preferred.length) return;
+		const to = neighbourOf(index, by);
+		if (to < 0) return;
 		const next = preferred.slice();
 		[next[index], next[to]] = [next[to], next[index]];
 		savePreferred(next);
@@ -160,11 +171,12 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 		return () => clearTimeout(timer);
 	}, [serviceQuery, pickedService]);
 
-	const onAddVehiclePress = () => {
+	const onAddVehiclePress = (comfortClass: string) => {
 		if (preferred.length >= MAX_PREFERRED_VEHICLES) {
 			Alert.alert("List is full", `A tour can have at most ${MAX_PREFERRED_VEHICLES} preferred vehicles.`);
 			return;
 		}
+		setPickingClass(comfortClass);
 		setPickedService(null);
 		setServiceVehicles(null);
 		refVehicleSheet.current?.open();
@@ -186,6 +198,7 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 
 	const onVehiclePick = async (vehicle: any | null) => {
 		const entry: PreferredVehicleData = {
+			comfortClass: pickingClass,
 			transportServiceId: String(pickedService._id),
 			transportServiceName: pickedService.name || "",
 			vehicleId: vehicle?.id || "",
@@ -454,42 +467,59 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 					</View>
 				</View>
 
-				{/* Preferred vehicles */}
+				{/* Preferred vehicles, one list per comfort class */}
 				{renderSection("PREFERRED VEHICLES", "vehicles", preferred.length)}
 				<View style={styles.card}>
-					{preferred.length === 0 ? (
-						<View style={styles.placesEmpty}>
-							<MaterialIcons name="directions-bus" size={22} color="#A5B4FC" />
-							<Text style={styles.placesEmptyText}>Add the transport services and vehicles you'd like for this tour, most wanted first.</Text>
-						</View>
-					) : preferred.map((v, index) => (
-						<View key={`${v.transportServiceId}_${v.vehicleId}`} style={[styles.prefRow, index > 0 && styles.prefRowBorder]}>
-							<View style={styles.prefRank}><Text style={styles.prefRankText}>{index + 1}</Text></View>
-							<View style={styles.rowBody}>
-								<Text style={styles.prefTitle} numberOfLines={1}>{vehicleName(v)}</Text>
-								<Text style={styles.rowLabel} numberOfLines={1}>
-									{[v.transportServiceName || "Transport service", v.vehicleId ? v.regNumber : "", v.vehicleType].filter(Boolean).join(" · ")}
-								</Text>
+					<Text style={[styles.hint, { marginTop: 0, marginBottom: 4 }]}>Each schedule uses the list of its comfort class, most wanted first.</Text>
+					{[...COMFORT_CLASSES, ...(preferred.some((v) => !COMFORT_CLASSES.includes(v.comfortClass)) ? [""] : [])].map((comfortClass) => {
+						const known = COMFORT_CLASSES.includes(comfortClass);
+						const classStyle = known ? getComfortClassStyle(comfortClass) : null;
+						const entries = preferred.map((v, index) => ({ v, index })).filter(({ v }) => known ? v.comfortClass === comfortClass : !COMFORT_CLASSES.includes(v.comfortClass));
+						return (
+							<View key={comfortClass || "none"} style={styles.prefClass}>
+								<View style={styles.row}>
+									{classStyle ? <MaterialIcons name={classStyle.icon} size={18} color={classStyle.fg} /> : <MaterialIcons name="help-outline" size={18} color="#9CA3AF" />}
+									<Text style={[styles.prefClassTitle, classStyle && { color: classStyle.fg }]}>{known ? comfortClass : "No comfort class"}</Text>
+									{entries.length ? <Text style={styles.sectionCount}>{entries.length}</Text> : null}
+								</View>
+								{!known ? <Text style={styles.hint}>Saved before lists had classes. Add them again under a class, then remove them here.</Text> : null}
+								{entries.map(({ v, index }, position) => (
+									<View key={`${v.comfortClass}_${v.transportServiceId}_${v.vehicleId}`} style={[styles.prefRow, position > 0 && styles.prefRowBorder]}>
+										<View style={styles.prefRank}><Text style={styles.prefRankText}>{position + 1}</Text></View>
+										<View style={styles.rowBody}>
+											<Text style={styles.prefTitle} numberOfLines={1}>{vehicleName(v)}</Text>
+											<Text style={styles.rowLabel} numberOfLines={1}>
+												{[v.transportServiceName || "Transport service", v.vehicleId ? v.regNumber : "", v.vehicleType].filter(Boolean).join(" · ")}
+											</Text>
+										</View>
+										{known ? (
+											<>
+												<TouchableOpacity hitSlop={6} style={styles.prefMove} disabled={position === 0 || states.vehicles === "saving"}
+													onPress={() => onMovePreferred(index, -1)} accessibilityRole="button" accessibilityLabel={`Move ${vehicleName(v)} up`}>
+													<MaterialIcons name="keyboard-arrow-up" size={22} color={position === 0 ? "#E5E7EB" : PRIMARY} />
+												</TouchableOpacity>
+												<TouchableOpacity hitSlop={6} style={styles.prefMove} disabled={position === entries.length - 1 || states.vehicles === "saving"}
+													onPress={() => onMovePreferred(index, 1)} accessibilityRole="button" accessibilityLabel={`Move ${vehicleName(v)} down`}>
+													<MaterialIcons name="keyboard-arrow-down" size={22} color={position === entries.length - 1 ? "#E5E7EB" : PRIMARY} />
+												</TouchableOpacity>
+											</>
+										) : null}
+										<TouchableOpacity hitSlop={8} style={styles.removeBtn} disabled={states.vehicles === "saving"}
+											onPress={() => onRemovePreferred(index)} accessibilityRole="button" accessibilityLabel={`Remove ${vehicleName(v)}`}>
+											<MaterialIcons name="close" size={16} color="#9CA3AF" />
+										</TouchableOpacity>
+									</View>
+								))}
+								{known ? (
+									<TouchableOpacity style={styles.prefAdd} activeOpacity={0.8} disabled={states.vehicles === "saving"}
+										onPress={() => onAddVehiclePress(comfortClass)} accessibilityRole="button" accessibilityLabel={`Add a ${comfortClass} vehicle`}>
+										<MaterialIcons name="add" size={18} color={PRIMARY} />
+										<Text style={styles.prefAddText}>Add a vehicle</Text>
+									</TouchableOpacity>
+								) : null}
 							</View>
-							<TouchableOpacity hitSlop={6} style={styles.prefMove} disabled={index === 0 || states.vehicles === "saving"}
-								onPress={() => onMovePreferred(index, -1)} accessibilityRole="button" accessibilityLabel={`Move ${vehicleName(v)} up`}>
-								<MaterialIcons name="keyboard-arrow-up" size={22} color={index === 0 ? "#E5E7EB" : PRIMARY} />
-							</TouchableOpacity>
-							<TouchableOpacity hitSlop={6} style={styles.prefMove} disabled={index === preferred.length - 1 || states.vehicles === "saving"}
-								onPress={() => onMovePreferred(index, 1)} accessibilityRole="button" accessibilityLabel={`Move ${vehicleName(v)} down`}>
-								<MaterialIcons name="keyboard-arrow-down" size={22} color={index === preferred.length - 1 ? "#E5E7EB" : PRIMARY} />
-							</TouchableOpacity>
-							<TouchableOpacity hitSlop={8} style={styles.removeBtn} disabled={states.vehicles === "saving"}
-								onPress={() => onRemovePreferred(index)} accessibilityRole="button" accessibilityLabel={`Remove ${vehicleName(v)}`}>
-								<MaterialIcons name="close" size={16} color="#9CA3AF" />
-							</TouchableOpacity>
-						</View>
-					))}
-					<TouchableOpacity style={styles.prefAdd} activeOpacity={0.8} disabled={states.vehicles === "saving"} onPress={onAddVehiclePress} accessibilityRole="button">
-						<MaterialIcons name="add" size={18} color={PRIMARY} />
-						<Text style={styles.prefAddText}>Add a vehicle</Text>
-					</TouchableOpacity>
-					{preferred.length > 1 ? <Text style={styles.hint}>Use the arrows to change the order.</Text> : null}
+						);
+					})}
 				</View>
 
 				{/* Route */}
@@ -615,7 +645,7 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 							</View>
 							<ScrollView style={{ marginTop: 12 }} keyboardShouldPersistTaps="handled">
 								{[null, ...(serviceVehicles || [])].map((vehicle: any) => {
-									const added = preferred.some((v) => sameVehicle(v, { transportServiceId: String(pickedService._id), vehicleId: vehicle?.id || "" }));
+									const added = preferred.some((v) => sameVehicle(v, { comfortClass: pickingClass, transportServiceId: String(pickedService._id), vehicleId: vehicle?.id || "" }));
 									return (
 										<TouchableOpacity key={vehicle?.id || "any"} style={[styles.pickRow, added && styles.dimmed]} activeOpacity={0.7}
 											disabled={added || states.vehicles === "saving"} onPress={() => onVehiclePick(vehicle)} accessibilityRole="button">
@@ -643,7 +673,8 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 						</>
 					) : (
 						<>
-							<Text style={styles.sheetTitle}>Choose a transport service</Text>
+							<Text style={[styles.sheetTitle, { marginBottom: 2 }]}>Choose a transport service</Text>
+							<Text style={[styles.hint, { textAlign: "center", marginTop: 0, marginBottom: 12 }]}>For {pickingClass} schedules</Text>
 							<View style={styles.inputBox}>
 								<MaterialIcons name="search" size={18} color={PRIMARY} />
 								<TextInput
@@ -764,6 +795,8 @@ const styles = StyleSheet.create({
 	factLabel: { fontSize: 12, color: "#6B7280", marginBottom: 2 },
 	factValue: { fontSize: 14, fontWeight: "700", color: "#1E1B4B" },
 
+	prefClass: { marginTop: 14 },
+	prefClassTitle: { flex: 1, marginLeft: 6, fontSize: 14, fontWeight: "800", color: "#374151" },
 	prefRow: { flexDirection: "row", alignItems: "center", paddingVertical: 10 },
 	prefRowBorder: { borderTopWidth: 1, borderTopColor: "#F3F4F6" },
 	prefRank: { width: 26, height: 26, borderRadius: 13, backgroundColor: "#EEF2FF", alignItems: "center", justifyContent: "center" },

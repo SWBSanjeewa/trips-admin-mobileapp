@@ -176,6 +176,9 @@ const TourScheduleView = (): React.ReactElement => {
 	const showCancel = isAdmin && canCancelSchedule(currentStatus);
 	const canBook = canBookSchedule(currentStatus);
 	const beforeBooking = status.key === "Tour Planned";
+	// For admins: the tour's preferred vehicles for this schedule's comfort class.
+	const preferredVehicles = isAdmin && comfortClass && appStore.tour.id === schedule.tourId
+		? appStore.tour.preferredVehicles.filter((v: any) => v.comfortClass === comfortClass) : null;
 
 	return (
 		<View style={styles.screen}>
@@ -367,6 +370,26 @@ const TourScheduleView = (): React.ReactElement => {
 					<Text style={styles.mutedText}>Not set</Text>
 				)}
 			</View>
+
+			{/* Preferred vehicles, for admins */}
+			{preferredVehicles && (
+				<View style={styles.card}>
+					<Text style={styles.sectionTitle}>Preferred Vehicles</Text>
+					{preferredVehicles.length ? preferredVehicles.map((v: any, i: number) => (
+						<View key={`${v.transportServiceId}_${v.vehicleId}`} style={[styles.prefRow, i > 0 && styles.prefRowBorder]}>
+							<View style={styles.prefRank}><Text style={styles.prefRankText}>{i + 1}</Text></View>
+							<View style={{ flex: 1, marginLeft: 10 }}>
+								<Text style={styles.prefTitle} numberOfLines={1}>{v.vehicleId ? (v.vehicleTitle || v.regNumber || "Unnamed vehicle") : "Any vehicle"}</Text>
+								<Text style={styles.mutedText} numberOfLines={1}>
+									{[v.transportServiceName || "Transport service", v.vehicleId ? v.regNumber : "", v.vehicleType].filter(Boolean).join(" · ")}
+								</Text>
+							</View>
+						</View>
+					)) : (
+						<Text style={styles.mutedText}>None for {comfortClass} yet. Add them on Edit Tour.</Text>
+					)}
+				</View>
+			)}
 
 			{/* Price & seats */}
 			<View style={styles.card}>
@@ -600,6 +623,11 @@ const styles = StyleSheet.create({
 		fontWeight: "800",
 		marginLeft: 4,
 	},
+	prefRow: { flexDirection: "row", alignItems: "center", paddingVertical: 8 },
+	prefRowBorder: { borderTopWidth: 1, borderTopColor: "#F3F4F6" },
+	prefRank: { width: 26, height: 26, borderRadius: 13, backgroundColor: "#EEF2FF", alignItems: "center", justifyContent: "center" },
+	prefRankText: { fontSize: 12, fontWeight: "800", color: "#4F46E5" },
+	prefTitle: { fontSize: 14, fontWeight: "700", color: "#1E1B4B" },
 	card: {
 		backgroundColor: "#FFFFFF",
 		borderRadius: 16,
