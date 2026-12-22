@@ -7,24 +7,28 @@ import { observer } from "mobx-react";
 import { useStore } from "mobx-store-provider";
 
 import AppStore from "../../../store/AppStore";
-import { PreferredPlace, newPlaceId, placeErrorMessage, placeKindOf, placeNameOf, savePreferredPlaces } from "../../../app/preferred-places";
+import { routeBusTypes } from "../../../app/routes-common";
+import { getComfortClassStyle } from "../../../app/schedule-format";
+import { PLACE_TAGS, PreferredPlace, newPlaceId, placeErrorMessage, savePreferredPlaces } from "../../../app/preferred-places";
 
 const PRIMARY = "#4F46E5";
+const CLASSES = routeBusTypes.map((t) => t.name);
 
-/** Adds a preferred place to stay or eat for one comfort class, or changes one. Saved with the Save button. */
+/** Adds a preferred location or changes one: where it is, its name, the comfort classes it suits and its tags. Saved with the Save button. */
 const TourPreferredPlace = (): React.ReactElement => {
 	const appStore = useStore(AppStore);
 	const navigation = useNavigation<any>();
 	const route = useRoute<any>();
 	const insets = useSafeAreaInsets();
-	const { kind, comfortClass, placeId } = route.params || {};
+	const placeId: string | undefined = route.params?.placeId;
 	const tour = appStore.tour;
-	const kindInfo = placeKindOf(kind);
 	const all: PreferredPlace[] = (tour.preferredPlaces || []).slice();
 	const existing = placeId ? all.find((p) => p.id === placeId) : undefined;
 
-	const [name, setName] = useState(existing?.name || "");
 	const [spot, setSpot] = useState({ place: existing?.place || "", latitude: existing?.latitude || "", longitude: existing?.longitude || "" });
+	const [name, setName] = useState(existing?.name || "");
+	const [classes, setClasses] = useState<string[]>(existing?.comfortClasses || []);
+	const [tags, setTags] = useState<string[]>(existing?.tags || []);
 	const [note, setNote] = useState(existing?.note || "");
 	const [saving, setSaving] = useState(false);
 
@@ -40,10 +44,13 @@ const TourPreferredPlace = (): React.ReactElement => {
 		return (
 			<View style={styles.center}>
 				<MaterialIcons name="place" size={36} color="#9CA3AF" />
-				<Text style={styles.centerText}>{tour.id ? "This place is no longer in the list." : "The tour isn't loaded."} Go back and open it again.</Text>
+				<Text style={styles.centerText}>{tour.id ? "This location is no longer in the list." : "The tour isn't loaded."} Go back and open it again.</Text>
 			</View>
 		);
 	}
+
+	const toggle = (list: string[], value: string, set: (next: string[]) => void) =>
+		set(list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
 
 	const onMapPress = () => {
 		const first: any = tour.stoppingsPlaces?.[0];
@@ -57,10 +64,12 @@ const TourPreferredPlace = (): React.ReactElement => {
 	};
 
 	const onSavePress = async () => {
-		if (!spot.latitude) { Alert.alert("Choose the place", "Pick where it is on the map."); return; }
+		if (!spot.latitude) { Alert.alert("Choose the location", "Pick where it is on the map."); return; }
 		const item: PreferredPlace = {
-			id: existing?.id || newPlaceId(), kind, comfortClass,
+			id: existing?.id || newPlaceId(),
 			name: name.trim(), place: spot.place, latitude: spot.latitude, longitude: spot.longitude, note: note.trim(),
+			comfortClasses: CLASSES.filter((c) => classes.includes(c)),
+			tags: PLACE_TAGS.map((t) => t.tag).filter((t) => tags.includes(t)),
 		};
 		const next = existing ? all.map((p) => (p.id === existing.id ? item : p)) : [...all, item];
 		setSaving(true);
@@ -76,28 +85,60 @@ const TourPreferredPlace = (): React.ReactElement => {
 		}
 	};
 
+	const chosen = !!spot.latitude;
+
 	return (
 		<KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
 			<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-				<View style={styles.banner}>
-					<MaterialIcons name={kindInfo.icon} size={18} color={PRIMARY} />
-					<Text style={styles.bannerText}>{kindInfo.title} for {comfortClass} schedules</Text>
-				</View>
 				<View style={styles.card}>
-					<Text style={styles.label}>Place</Text>
-					<TouchableOpacity style={[styles.input, styles.pickField]} onPress={onMapPress} accessibilityRole="button">
+					<Text style={styles.label}>Location</Text>
+					<TouchableOpacity style={[styles.input, styles.pickField, !chosen && styles.pickFieldEmpty]} onPress={onMapPress} accessibilityRole="button">
 						<MaterialIcons name="add-location-alt" size={18} color={PRIMARY} />
-						<Text style={[styles.pickText, !spot.place && !spot.latitude && { color: "#9CA3AF" }]} numberOfLines={2}>
-							{spot.place || (spot.latitude ? "Chosen on the map" : "Choose on the map")}
+						<Text style={[styles.pickText, !chosen && { color: PRIMARY, fontWeight: "700" }]} numberOfLines={2}>
+							{spot.place || (chosen ? "Chosen on the map" : "Choose on the map")}
 						</Text>
 						<MaterialIcons name="chevron-right" size={20} color="#9CA3AF" />
 					</TouchableOpacity>
 
 					<Text style={styles.label}>Name</Text>
 					<TextInput style={styles.input} value={name} onChangeText={setName} maxLength={100}
-						placeholder={kind === "Night stay" ? "Hotel or guest house" : "Restaurant"} placeholderTextColor="#9CA3AF" selectionColor={PRIMARY} cursorColor={PRIMARY} />
-					<Text style={styles.hint}>{spot.place && !name.trim() ? `Shown as "${spot.place}" when left empty.` : " "}</Text>
+						placeholder="Hotel, restaurant or place" placeholderTextColor="#9CA3AF" selectionColor={PRIMARY} cursorColor={PRIMARY} />
+					{spot.place && !name.trim() ? <Text style={styles.hint}>Shown as "{spot.place}" when left empty.</Text> : null}
+				</View>
 
+				<View style={styles.card}>
+					<Text style={styles.label}>Good for</Text>
+					<View style={styles.chips}>
+						{PLACE_TAGS.map((t) => {
+							const on = tags.includes(t.tag);
+							return (
+								<TouchableOpacity key={t.tag} style={[styles.chip, on && { backgroundColor: t.bg, borderColor: t.color }]} activeOpacity={0.8}
+									onPress={() => toggle(tags, t.tag, setTags)} accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
+									<MaterialIcons name={on ? "check" : t.icon} size={16} color={on ? t.color : "#9CA3AF"} />
+									<Text style={[styles.chipText, on && { color: t.color }]}>{t.tag}</Text>
+								</TouchableOpacity>
+							);
+						})}
+					</View>
+
+					<Text style={styles.label}>Comfort class</Text>
+					<View style={styles.chips}>
+						{CLASSES.map((c) => {
+							const on = classes.includes(c);
+							const cs = getComfortClassStyle(c);
+							return (
+								<TouchableOpacity key={c} style={[styles.chip, on && { backgroundColor: cs.bg, borderColor: cs.fg }]} activeOpacity={0.8}
+									onPress={() => toggle(classes, c, setClasses)} accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
+									<MaterialIcons name={on ? "check" : cs.icon} size={16} color={on ? cs.fg : "#9CA3AF"} />
+									<Text style={[styles.chipText, on && { color: cs.fg }]}>{c}</Text>
+								</TouchableOpacity>
+							);
+						})}
+					</View>
+					<Text style={styles.hint}>Choose all that apply.</Text>
+				</View>
+
+				<View style={styles.card}>
 					<Text style={styles.label}>Note (optional)</Text>
 					<TextInput style={[styles.input, styles.noteInput]} value={note} onChangeText={setNote} maxLength={300} multiline
 						placeholder="Contact, price, rooms, menu…" placeholderTextColor="#9CA3AF" selectionColor={PRIMARY} cursorColor={PRIMARY} />
@@ -108,7 +149,7 @@ const TourPreferredPlace = (): React.ReactElement => {
 					{saving ? <ActivityIndicator color="#FFFFFF" /> : (
 						<>
 							<MaterialIcons name="check" size={18} color="#FFFFFF" />
-							<Text style={styles.saveText}>{existing ? "Save" : "Add place"}</Text>
+							<Text style={styles.saveText}>{existing ? "Save" : "Add location"}</Text>
 						</>
 					)}
 				</TouchableOpacity>
@@ -124,15 +165,17 @@ const styles = StyleSheet.create({
 	content: { padding: 16, paddingBottom: 24 },
 	center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32, gap: 10, backgroundColor: "#F5F7FF" },
 	centerText: { fontSize: 14, color: "#6B7280", textAlign: "center" },
-	banner: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12, marginLeft: 4 },
-	bannerText: { fontSize: 13, fontWeight: "700", color: "#4B5563" },
-	card: { backgroundColor: "#FFFFFF", borderRadius: 16, padding: 16, paddingTop: 4, borderWidth: 1, borderColor: "#EEF0F5" },
+	card: { backgroundColor: "#FFFFFF", borderRadius: 16, padding: 16, paddingTop: 4, marginBottom: 14, borderWidth: 1, borderColor: "#EEF0F5" },
 	label: { marginTop: 12, marginBottom: 8, fontSize: 13, fontWeight: "700", color: "#374151" },
 	input: { minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: "#E4E9F2", backgroundColor: "#F7F9FC", paddingHorizontal: 12, fontSize: 15, color: "#111827" },
 	noteInput: { minHeight: 80, paddingTop: 12, textAlignVertical: "top" },
 	pickField: { flexDirection: "row", alignItems: "center", gap: 8 },
+	pickFieldEmpty: { borderStyle: "dashed", borderColor: "#A5B4FC", backgroundColor: "#F5F7FF" },
 	pickText: { flex: 1, fontSize: 15, color: "#111827" },
-	hint: { marginTop: 4, fontSize: 12, color: "#6B7280" },
+	hint: { marginTop: 6, fontSize: 12, color: "#6B7280" },
+	chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+	chip: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: "#E4E9F2", backgroundColor: "#F7F9FC" },
+	chipText: { fontSize: 13, fontWeight: "600", color: "#374151" },
 	footer: { paddingHorizontal: 16, paddingTop: 12, backgroundColor: "#F5F7FF", borderTopWidth: 1, borderTopColor: "#E5E7EB" },
 	saveBtn: { flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", borderRadius: 14, paddingVertical: 14, backgroundColor: PRIMARY },
 	saveText: { fontSize: 15, fontWeight: "700", color: "#FFFFFF" },

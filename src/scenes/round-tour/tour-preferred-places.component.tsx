@@ -5,12 +5,11 @@ import { StyleSheet, Text } from "react-native";
 import { SafeAreaLayout } from "../../components/safe-area-layout.component";
 import { BackButton } from "../../components/back-button.component";
 import ContentView from "../../layouts/round-tour/tour-preferred-places";
-import { placeKindOf } from "../../app/preferred-places";
 
-export const TourPreferredPlacesScreen = ({ navigation, route }: any): React.ReactElement => (
+export const TourPreferredPlacesScreen = ({ navigation }: any): React.ReactElement => (
 	<SafeAreaLayout style={styles.container} insets="top">
 		<TopNavigation
-			title={props => <Text {...props} style={styles.title} numberOfLines={1}>{`${route.params?.comfortClass || ""} ${placeKindOf(route.params?.kind).title}`.trim()}</Text>}
+			title={props => <Text {...props} style={styles.title} numberOfLines={1}>Preferred Locations</Text>}
 			accessoryLeft={() => <BackButton onPress={navigation.goBack} />}
 		/>
 		<ContentView />

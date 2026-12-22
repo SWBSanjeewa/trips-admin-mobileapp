@@ -17,7 +17,7 @@ import { BackButton } from "../../../components/back-button.component";
 import { MarqueeText } from "../../../components/marquee-text.component";
 import { RouteLine } from "../../../components/route-line.component";
 import { getTagColor, routeBusTypes } from "../../../app/routes-common";
-import { PLACE_KINDS } from "../../../app/preferred-places";
+import { PLACE_TAGS } from "../../../app/preferred-places";
 import { countBookedSeats, formatAmount, getComfortClassStyle, getScheduleStatus, scheduleStatusNow } from "../../../app/schedule-format";
 import { BASE_URL } from "../../../config";
 
@@ -364,36 +364,49 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 				) : null}
 
 				{/* Preferred vehicles and places: a button per comfort class, for admins */}
-				{appStore.user.isAdmin ? [
-					{ section: "PREFERRED VEHICLES", noun: ["vehicle", "vehicles"], list: tour.preferredVehicles || [], open: (name: string) => navigation.navigate("TourPreferredVehicles", { comfortClass: name }) },
-					...PLACE_KINDS.map((k) => ({
-						section: k.section, noun: ["place", "places"], list: (tour.preferredPlaces || []).filter((p: any) => p.kind === k.kind),
-						open: (name: string) => navigation.navigate("TourPreferredPlaces", { kind: k.kind, comfortClass: name }),
-					})),
-				].map(({ section, noun, list, open }) => (
-					<React.Fragment key={section}>
-						<Text style={[styles.sectionTitle, styles.sectionGap]}>{section}</Text>
+				{appStore.user.isAdmin ? (
+					<>
+						<Text style={[styles.sectionTitle, styles.sectionGap]}>PREFERRED VEHICLES</Text>
 						<View style={styles.classButtons}>
 							{routeBusTypes.map(({ name }) => {
 								const classStyle = getComfortClassStyle(name);
-								const count = list.filter((v: any) => v.comfortClass === name).length;
+								const count = (tour.preferredVehicles || []).filter((v: any) => v.comfortClass === name).length;
 								return (
 									<TouchableOpacity
 										key={name}
 										style={[styles.classButton, { backgroundColor: classStyle.bg, borderColor: classStyle.border }]}
 										activeOpacity={0.8}
-										onPress={() => open(name)}
+										onPress={() => navigation.navigate("TourPreferredVehicles", { comfortClass: name })}
 										accessibilityRole="button"
-										accessibilityLabel={`${section.toLowerCase()}, ${name}, ${count}`}>
+										accessibilityLabel={`${name} preferred vehicles, ${count}`}>
 										<MaterialIcons name={classStyle.icon} size={20} color={classStyle.fg} />
 										<Text style={[styles.classButtonText, { color: classStyle.fg }]} numberOfLines={1}>{name}</Text>
-										<Text style={styles.classButtonCount}>{count} {count === 1 ? noun[0] : noun[1]}</Text>
+										<Text style={styles.classButtonCount}>{count} {count === 1 ? "vehicle" : "vehicles"}</Text>
 									</TouchableOpacity>
 								);
 							})}
 						</View>
-					</React.Fragment>
-				)) : null}
+
+						<Text style={[styles.sectionTitle, styles.sectionGap]}>PREFERRED LOCATIONS</Text>
+						{(() => {
+							const locations: any[] = tour.preferredPlaces || [];
+							const tags = PLACE_TAGS.filter((t) => locations.some((l) => (l.tags || []).includes(t.tag)));
+							return (
+								<TouchableOpacity style={[styles.card, styles.padded, styles.locationsButton]} activeOpacity={0.8}
+									onPress={() => navigation.navigate("TourPreferredPlaces")} accessibilityRole="button" accessibilityLabel={`Preferred locations, ${locations.length}`}>
+									<View style={styles.locationsIcon}><MaterialIcons name="place" size={22} color={PRIMARY} /></View>
+									<View style={styles.flex}>
+										<Text style={styles.rowTitle}>Preferred Locations</Text>
+										<Text style={styles.rowText} numberOfLines={1}>
+											{locations.length ? `${locations.length} ${locations.length === 1 ? "location" : "locations"}${tags.length ? ` · ${tags.map((t) => t.tag).join(", ")}` : ""}` : "Places to stay, eat and visit"}
+										</Text>
+									</View>
+									<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+								</TouchableOpacity>
+							);
+						})()}
+					</>
+				) : null}
 
 				{/* Notes and contacts */}
 				{tour.remarks ? (
@@ -508,6 +521,8 @@ const styles = StyleSheet.create({
 	classButton: { flex: 1, alignItems: "center", gap: 4, paddingVertical: 14, paddingHorizontal: 6, borderRadius: 16, borderWidth: 1 },
 	classButtonText: { fontSize: 13, fontWeight: "800" },
 	classButtonCount: { fontSize: 11, color: "#6B7280" },
+	locationsButton: { flexDirection: "row", alignItems: "center", gap: 12 },
+	locationsIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: "#EEF2FF", alignItems: "center", justifyContent: "center" },
 
 	remarks: { fontSize: 14, lineHeight: 21, color: "#374151" },
 	contact: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 6 },

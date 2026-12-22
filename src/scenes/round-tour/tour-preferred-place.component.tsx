@@ -9,7 +9,7 @@ import ContentView from "../../layouts/round-tour/tour-preferred-place";
 export const TourPreferredPlaceScreen = ({ navigation, route }: any): React.ReactElement => (
 	<SafeAreaLayout style={styles.container} insets="top">
 		<TopNavigation
-			title={props => <Text {...props} style={styles.title} numberOfLines={1}>{route.params?.placeId ? "Edit Place" : "Add Place"}</Text>}
+			title={props => <Text {...props} style={styles.title} numberOfLines={1}>{route.params?.placeId ? "Edit Location" : "Add Location"}</Text>}
 			accessoryLeft={() => <BackButton onPress={navigation.goBack} />}
 		/>
 		<ContentView />
