@@ -16,8 +16,8 @@ import AppStore from "../../../store/AppStore";
 import { BackButton } from "../../../components/back-button.component";
 import { MarqueeText } from "../../../components/marquee-text.component";
 import { RouteLine } from "../../../components/route-line.component";
-import { getTagColor } from "../../../app/routes-common";
-import { countBookedSeats, formatAmount, getScheduleStatus, scheduleStatusNow } from "../../../app/schedule-format";
+import { getTagColor, routeBusTypes } from "../../../app/routes-common";
+import { countBookedSeats, formatAmount, getComfortClassStyle, getScheduleStatus, scheduleStatusNow } from "../../../app/schedule-format";
 import { BASE_URL } from "../../../config";
 
 const PRIMARY = "#4F46E5";
@@ -362,6 +362,32 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 					</>
 				) : null}
 
+				{/* Preferred vehicles: a button per comfort class, for admins */}
+				{appStore.user.isAdmin ? (
+					<>
+						<Text style={[styles.sectionTitle, styles.sectionGap]}>PREFERRED VEHICLES</Text>
+						<View style={styles.classButtons}>
+							{routeBusTypes.map(({ name }) => {
+								const classStyle = getComfortClassStyle(name);
+								const count = (tour.preferredVehicles || []).filter((v: any) => v.comfortClass === name).length;
+								return (
+									<TouchableOpacity
+										key={name}
+										style={[styles.classButton, { backgroundColor: classStyle.bg, borderColor: classStyle.border }]}
+										activeOpacity={0.8}
+										onPress={() => navigation.navigate("TourPreferredVehicles", { comfortClass: name })}
+										accessibilityRole="button"
+										accessibilityLabel={`${name} preferred vehicles, ${count}`}>
+										<MaterialIcons name={classStyle.icon} size={20} color={classStyle.fg} />
+										<Text style={[styles.classButtonText, { color: classStyle.fg }]} numberOfLines={1}>{name}</Text>
+										<Text style={styles.classButtonCount}>{count} {count === 1 ? "vehicle" : "vehicles"}</Text>
+									</TouchableOpacity>
+								);
+							})}
+						</View>
+					</>
+				) : null}
+
 				{/* Notes and contacts */}
 				{tour.remarks ? (
 					<>
@@ -470,6 +496,11 @@ const styles = StyleSheet.create({
 	dayTitle: { fontSize: 13, fontWeight: "800", color: PRIMARY, marginBottom: 6 },
 	itineraryRow: { flexDirection: "row", gap: 12, paddingVertical: 7 },
 	itineraryTime: { width: 70, fontSize: 13, fontWeight: "700", color: "#4B5563", marginTop: 1 },
+
+	classButtons: { flexDirection: "row", gap: 10 },
+	classButton: { flex: 1, alignItems: "center", gap: 4, paddingVertical: 14, paddingHorizontal: 6, borderRadius: 16, borderWidth: 1 },
+	classButtonText: { fontSize: 13, fontWeight: "800" },
+	classButtonCount: { fontSize: 11, color: "#6B7280" },
 
 	remarks: { fontSize: 14, lineHeight: 21, color: "#374151" },
 	contact: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 6 },
