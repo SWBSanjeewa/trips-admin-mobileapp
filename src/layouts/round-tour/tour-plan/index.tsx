@@ -63,7 +63,10 @@ const TourPlan = (): React.ReactElement => {
 								return (
 									<TouchableOpacity key={item.id} style={styles.item} activeOpacity={0.7} disabled={!canEdit}
 										onPress={() => openItem(day, item.id)} accessibilityRole={canEdit ? "button" : "text"}>
-										<Text style={styles.time}>{formatPlanTime(item.time) || "—"}</Text>
+										<View style={styles.timeBox}>
+											<Text style={styles.time}>{formatPlanTime(item.time) || "—"}</Text>
+											{item.endTime ? <Text style={styles.endTime}>to {formatPlanTime(item.endTime)}</Text> : null}
+										</View>
 										<View style={styles.rail}>
 											<View style={[styles.icon, { backgroundColor: kind.bg }]}>
 												<MaterialIcons name={kind.icon} size={16} color={kind.color} />
@@ -115,7 +118,9 @@ const styles = StyleSheet.create({
 	card: { backgroundColor: "#FFFFFF", borderRadius: 16, padding: 14, borderWidth: 1, borderColor: "#EEF0F5" },
 	empty: { fontSize: 13, color: "#9CA3AF", paddingVertical: 4 },
 	item: { flexDirection: "row", alignItems: "flex-start" },
-	time: { width: 66, paddingTop: 6, fontSize: 12, fontWeight: "700", color: "#4B5563" },
+	timeBox: { width: 66, paddingTop: 6 },
+	time: { fontSize: 12, fontWeight: "700", color: "#4B5563" },
+	endTime: { marginTop: 1, fontSize: 11, color: "#6B7280" },
 	rail: { width: 32, alignItems: "center", alignSelf: "stretch" },
 	icon: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
 	line: { flex: 1, width: 2, minHeight: 14, backgroundColor: "#E5E7EB", marginVertical: 2 },

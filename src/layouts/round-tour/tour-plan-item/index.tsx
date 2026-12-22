@@ -30,11 +30,14 @@ const TourPlanItem = (): React.ReactElement => {
 	const [kind, setKind] = useState(existing?.kind || (firstOfDay && (Number(startDay) || 1) === 1 ? "Start" : "Visit"));
 	const [day, setDay] = useState<number>(existing?.day || Number(startDay) || 1);
 	const [time, setTime] = useState(existing?.time || "");
+	// "Between" two times, or "at" one.
+	const [between, setBetween] = useState(!!existing?.endTime);
+	const [endTime, setEndTime] = useState(existing?.endTime || "");
 	const [duration, setDuration] = useState<number>(existing?.durationMinutes || 0);
 	const [title, setTitle] = useState(existing?.title || "");
 	const [place, setPlace] = useState({ place: existing?.place || "", latitude: existing?.latitude || "", longitude: existing?.longitude || "" });
 	const [note, setNote] = useState(existing?.note || "");
-	const [pickingTime, setPickingTime] = useState(false);
+	const [pickingTime, setPickingTime] = useState<"" | "start" | "end">("");
 	const [saving, setSaving] = useState(false);
 
 	// Back from the map with a place.
@@ -55,9 +58,9 @@ const TourPlanItem = (): React.ReactElement => {
 	}
 
 	const days = Math.max(Number(schedule.noOfDays) || 1, day);
-	const timeDate = () => {
-		const match = /^(\d{2}):(\d{2})$/.exec(time);
-		return match ? new Date(2000, 0, 1, Number(match[1]), Number(match[2])) : new Date(2000, 0, 1, 8, 0);
+	const timeDate = (value: string, fallback: number) => {
+		const match = /^(\d{2}):(\d{2})$/.exec(value);
+		return match ? new Date(2000, 0, 1, Number(match[1]), Number(match[2])) : new Date(2000, 0, 1, fallback, 0);
 	};
 
 	const onPlacePress = () => {
@@ -88,8 +91,10 @@ const TourPlanItem = (): React.ReactElement => {
 	};
 
 	const onSavePress = async () => {
+		if (between && (!time || !endTime)) { Alert.alert("Choose both times", "Pick when it starts and when it ends, or choose At for one time."); return; }
+		if (between && time === endTime) { Alert.alert("Choose a different end time", "It can't start and end at the same time."); return; }
 		const item: PlanItem = {
-			id: existing?.id || "", kind, day, time, durationMinutes: duration,
+			id: existing?.id || "", kind, day, time, endTime: between ? endTime : "", durationMinutes: between ? 0 : duration,
 			title: title.trim(), place: place.place, latitude: place.latitude, longitude: place.longitude, note: note.trim(),
 		};
 		const plan: PlanItem[] = (schedule.tourPlan || []).slice();
@@ -143,18 +148,37 @@ const TourPlanItem = (): React.ReactElement => {
 					<Text style={styles.hint}>{dayLabel(schedule.startDate, day)}</Text>
 
 					<Label>Time</Label>
-					<View style={styles.row}>
-						<TouchableOpacity style={[styles.input, styles.pickField]} onPress={() => setPickingTime(true)} accessibilityRole="button">
+					<View style={styles.segment}>
+						{[["At", false], ["Between", true]].map(([label, value]) => (
+							<TouchableOpacity key={String(label)} style={[styles.segmentItem, between === value && styles.segmentItemActive]}
+								onPress={() => setBetween(value as boolean)} accessibilityRole="radio" accessibilityState={{ selected: between === value }}>
+								<Text style={[styles.segmentText, between === value && styles.segmentTextActive]}>{label as string}</Text>
+							</TouchableOpacity>
+						))}
+					</View>
+					<View style={[styles.row, { marginTop: 8 }]}>
+						<TouchableOpacity style={[styles.input, styles.pickField]} onPress={() => setPickingTime("start")} accessibilityRole="button" accessibilityLabel={between ? "Start time" : "Time"}>
 							<MaterialIcons name="schedule" size={18} color={PRIMARY} />
-							<Text style={[styles.pickText, !time && { color: "#9CA3AF" }]}>{formatPlanTime(time) || "Choose a time"}</Text>
+							<Text style={[styles.pickText, !time && { color: "#9CA3AF" }]}>{formatPlanTime(time) || (between ? "From" : "Choose a time")}</Text>
 						</TouchableOpacity>
-						{time ? (
-							<TouchableOpacity hitSlop={8} onPress={() => setTime("")} accessibilityRole="button" accessibilityLabel="Clear the time">
+						{between ? (
+							<>
+								<Text style={styles.to}>to</Text>
+								<TouchableOpacity style={[styles.input, styles.pickField]} onPress={() => setPickingTime("end")} accessibilityRole="button" accessibilityLabel="End time">
+									<MaterialIcons name="schedule" size={18} color={PRIMARY} />
+									<Text style={[styles.pickText, !endTime && { color: "#9CA3AF" }]}>{formatPlanTime(endTime) || "Until"}</Text>
+								</TouchableOpacity>
+							</>
+						) : null}
+						{time || endTime ? (
+							<TouchableOpacity hitSlop={8} onPress={() => { setTime(""); setEndTime(""); }} accessibilityRole="button" accessibilityLabel="Clear the time">
 								<MaterialIcons name="close" size={20} color="#9CA3AF" />
 							</TouchableOpacity>
 						) : null}
 					</View>
+					{between && time && endTime && endTime < time ? <Text style={styles.hint}>Ends the next day.</Text> : null}
 
+					{!between ? <>
 					<Label>How long</Label>
 					<View style={styles.row}>
 						<TouchableOpacity style={styles.step} disabled={duration <= 0} onPress={() => setDuration(Math.max(0, duration - STEP))} accessibilityRole="button" accessibilityLabel="Shorter">
@@ -172,6 +196,7 @@ const TourPlanItem = (): React.ReactElement => {
 							</TouchableOpacity>
 						))}
 					</View>
+					</> : null}
 				</View>
 
 				<View style={styles.card}>
@@ -210,11 +235,15 @@ const TourPlanItem = (): React.ReactElement => {
 			</View>
 
 			<DateTimePickerModal
-				isVisible={pickingTime}
+				isVisible={!!pickingTime}
 				mode="time"
-				date={timeDate()}
-				onConfirm={(date) => { setPickingTime(false); setTime(format(date, "HH:mm")); }}
-				onCancel={() => setPickingTime(false)} />
+				date={pickingTime === "end" ? timeDate(endTime || time, 9) : timeDate(time, 8)}
+				onConfirm={(date) => {
+					const value = format(date, "HH:mm");
+					if (pickingTime === "end") setEndTime(value); else setTime(value);
+					setPickingTime("");
+				}}
+				onCancel={() => setPickingTime("")} />
 		</KeyboardAvoidingView>
 	);
 };
@@ -240,6 +269,12 @@ const styles = StyleSheet.create({
 	dayChipActive: { backgroundColor: PRIMARY, borderColor: PRIMARY },
 	dayChipText: { fontSize: 14, fontWeight: "700", color: "#374151" },
 	hint: { marginTop: 6, fontSize: 12, color: "#6B7280" },
+	segment: { flexDirection: "row", backgroundColor: "#EEF2FF", borderRadius: 12, padding: 3, alignSelf: "flex-start" },
+	segmentItem: { paddingHorizontal: 16, paddingVertical: 7, borderRadius: 10 },
+	segmentItemActive: { backgroundColor: "#FFFFFF" },
+	segmentText: { fontSize: 13, fontWeight: "700", color: "#6B7280" },
+	segmentTextActive: { color: PRIMARY },
+	to: { fontSize: 13, color: "#6B7280" },
 	step: { width: 42, height: 42, borderRadius: 12, backgroundColor: "#EEF2FF", alignItems: "center", justifyContent: "center" },
 	durationText: { flex: 1, textAlign: "center", fontSize: 16, fontWeight: "700", color: "#1E1B4B" },
 	smallChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: "#E4E9F2", backgroundColor: "#F7F9FC" },

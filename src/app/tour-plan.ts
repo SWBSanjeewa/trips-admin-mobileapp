@@ -9,6 +9,7 @@ export type PlanItem = {
 	kind: string;
 	day: number;            // 1 is the first day
 	time: string;           // "13:30", or ""
+	endTime?: string;       // "14:30" when it is between two times, else ""
 	durationMinutes: number;// 0 when not set
 	title: string;
 	place: string;
@@ -35,6 +36,10 @@ export const formatPlanTime = (time: string): string => {
 	const match = /^(\d{2}):(\d{2})$/.exec(time || "");
 	return match ? format(new Date(2000, 0, 1, Number(match[1]), Number(match[2])), "h:mm a") : "";
 };
+
+// "12:30 PM – 1:30 PM" when between two times, else the one time.
+export const formatPlanTimes = (item: { time: string; endTime?: string }): string =>
+	[formatPlanTime(item.time), formatPlanTime(item.endTime || "")].filter(Boolean).join(" – ");
 
 export const formatDuration = (minutes: number): string => {
 	if (!minutes) return "";
