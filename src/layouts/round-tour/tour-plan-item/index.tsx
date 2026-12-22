@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
@@ -10,6 +10,15 @@ import { useStore } from "mobx-store-provider";
 
 import AppStore from "../../../store/AppStore";
 import { PLAN_KINDS, PlanItem, dayLabel, formatDuration, formatPlanTime, planErrorMessage, saveTourPlan } from "../../../app/tour-plan";
+import { PreferredPlace, placeNameOf, placeTagOf } from "../../../app/preferred-places";
+import { getComfortClassStyle } from "../../../app/schedule-format";
+import { BASE_URL } from "../../../config";
+import axios from "axios";
+
+// The preferred location tag that fits each kind of plan item.
+const TAG_FOR_KIND: Record<string, string> = {
+	"Night stay": "Night stay", Breakfast: "Breakfast", Lunch: "Lunch", Dinner: "Dinner", Activity: "Activity", Visit: "Activity",
+};
 
 const PRIMARY = "#4F46E5";
 const DURATIONS = [30, 60, 90, 120, 180, 240, 720];
@@ -39,6 +48,35 @@ const TourPlanItem = (): React.ReactElement => {
 	const [note, setNote] = useState(existing?.note || "");
 	const [pickingTime, setPickingTime] = useState<"" | "start" | "end">("");
 	const [saving, setSaving] = useState(false);
+
+	// The tour's preferred locations: from the open tour when it is this one, else asked for.
+	const [choosingPreferred, setChoosingPreferred] = useState(false);
+	const [fetchedPlaces, setFetchedPlaces] = useState<{ tourId: string; list: PreferredPlace[] } | null>(null);
+	const [placesError, setPlacesError] = useState(false);
+	const tourId: string = schedule?.tourId || "";
+	const tourInStore = !!tourId && appStore.tour.id === tourId;
+	const loadPlaces = async () => {
+		setPlacesError(false);
+		try {
+			const { data } = await axios.get(`${BASE_URL}/tours/${tourId}`, { headers: { Accept: "application/json", token: appStore.user.accessToken }, timeout: 20000 });
+			if (!data?.id) throw new Error(data?.message || "Tour not found");
+			setFetchedPlaces({ tourId, list: Array.isArray(data.preferredPlaces) ? data.preferredPlaces : [] });
+		} catch (err) {
+			console.log(err);
+			setPlacesError(true);
+		}
+	};
+	const preferredPlaces: PreferredPlace[] | null = tourInStore ? (appStore.tour.preferredPlaces || []).slice()
+		: fetchedPlaces?.tourId === tourId ? fetchedPlaces.list : null;
+	const onPreferredPress = () => {
+		setChoosingPreferred(true);
+		if (!tourInStore && fetchedPlaces?.tourId !== tourId) loadPlaces();
+	};
+	const onPreferredPick = (p: PreferredPlace) => {
+		setPlace({ place: p.place || p.name, latitude: p.latitude, longitude: p.longitude });
+		if (!title.trim() && p.name) setTitle(p.name);
+		setChoosingPreferred(false);
+	};
 
 	// Back from the map with a place.
 	const planPlace = route.params?.planPlace;
@@ -214,6 +252,10 @@ const TourPlanItem = (): React.ReactElement => {
 							</TouchableOpacity>
 						) : null}
 					</TouchableOpacity>
+					<TouchableOpacity style={styles.preferredLink} onPress={onPreferredPress} hitSlop={6} accessibilityRole="button">
+						<MaterialIcons name="star-outline" size={16} color={PRIMARY} />
+						<Text style={styles.preferredLinkText}>Choose from preferred locations</Text>
+					</TouchableOpacity>
 
 					<Label>Note (optional)</Label>
 					<TextInput style={[styles.input, styles.noteInput]} value={note} onChangeText={setNote} maxLength={500} multiline
@@ -237,6 +279,70 @@ const TourPlanItem = (): React.ReactElement => {
 					)}
 				</TouchableOpacity>
 			</View>
+
+			<Modal visible={choosingPreferred} transparent animationType="fade" onRequestClose={() => setChoosingPreferred(false)}>
+				<View style={styles.backdrop}>
+					<View style={styles.sheet}>
+						<View style={styles.sheetHeader}>
+							<Text style={styles.sheetTitle}>Preferred locations</Text>
+							<TouchableOpacity hitSlop={10} onPress={() => setChoosingPreferred(false)} accessibilityRole="button" accessibilityLabel="Close">
+								<MaterialIcons name="close" size={22} color="#6B7280" />
+							</TouchableOpacity>
+						</View>
+						{(() => {
+							if (placesError) return (
+								<TouchableOpacity style={styles.retry} onPress={loadPlaces} accessibilityRole="button">
+									<MaterialIcons name="refresh" size={18} color="#DC2626" />
+									<Text style={styles.retryText}>Couldn't load the preferred locations. Tap to retry.</Text>
+								</TouchableOpacity>
+							);
+							if (!preferredPlaces) return <ActivityIndicator color={PRIMARY} style={{ marginVertical: 16 }} />;
+							if (!preferredPlaces.length) return <Text style={styles.hint}>This tour has no preferred locations yet. Add them from Tour Details.</Text>;
+							// Those tagged for this kind of item and marked for the schedule's comfort class come first.
+							const tag = TAG_FOR_KIND[kind] || "";
+							const comfortClass: string = schedule.comfortClass || "";
+							const fits = (p: PreferredPlace) => (!tag || (p.tags || []).includes(tag)) && (!comfortClass || (p.comfortClasses || []).includes(comfortClass));
+							const suggested = tag || comfortClass ? preferredPlaces.filter(fits) : [];
+							const others = preferredPlaces.filter((p) => !suggested.includes(p));
+							const renderPlace = (p: PreferredPlace) => (
+								<TouchableOpacity key={p.id} style={styles.prefRow} activeOpacity={0.7} onPress={() => onPreferredPick(p)} accessibilityRole="button">
+									<MaterialIcons name="place" size={20} color={PRIMARY} />
+									<View style={{ flex: 1, marginLeft: 10 }}>
+										<Text style={styles.prefName} numberOfLines={1}>{placeNameOf(p)}</Text>
+										{p.name && p.place ? <Text style={styles.prefPlace} numberOfLines={1}>{p.place}</Text> : null}
+										<View style={styles.prefChips}>
+											{(p.tags || []).map((t) => {
+												const info = placeTagOf(t);
+												return <Text key={t} style={[styles.prefChip, { backgroundColor: info.bg, color: info.color }]}>{t}</Text>;
+											})}
+											{(p.comfortClasses || []).map((c) => {
+												const cs = getComfortClassStyle(c);
+												return <Text key={c} style={[styles.prefChip, { backgroundColor: cs.bg, color: cs.fg }]}>{c}</Text>;
+											})}
+										</View>
+									</View>
+								</TouchableOpacity>
+							);
+							return (
+								<ScrollView style={{ maxHeight: 420 }}>
+									{suggested.length ? (
+										<>
+											<Text style={styles.groupTitle}>Suggested{tag ? ` for ${tag}` : ""}{comfortClass ? ` · ${comfortClass}` : ""}</Text>
+											{suggested.map(renderPlace)}
+										</>
+									) : null}
+									{others.length ? (
+										<>
+											{suggested.length || tag || comfortClass ? <Text style={styles.groupTitle}>{suggested.length ? "Other locations" : `None tagged for ${tag || comfortClass} yet · all locations`}</Text> : null}
+											{others.map(renderPlace)}
+										</>
+									) : null}
+								</ScrollView>
+							);
+						})()}
+					</View>
+				</View>
+			</Modal>
 
 			<DateTimePickerModal
 				isVisible={!!pickingTime}
@@ -262,6 +368,20 @@ const styles = StyleSheet.create({
 	card: { backgroundColor: "#FFFFFF", borderRadius: 16, padding: 16, paddingTop: 4, marginBottom: 14, borderWidth: 1, borderColor: "#EEF0F5" },
 	label: { marginTop: 12, marginBottom: 8, fontSize: 13, fontWeight: "700", color: "#374151" },
 	chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+	preferredLink: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 10, alignSelf: "flex-start" },
+	preferredLinkText: { fontSize: 13, fontWeight: "700", color: PRIMARY },
+	backdrop: { flex: 1, backgroundColor: "rgba(17,24,39,0.45)", justifyContent: "center", padding: 20 },
+	sheet: { backgroundColor: "#FFFFFF", borderRadius: 18, padding: 16 },
+	sheetHeader: { flexDirection: "row", alignItems: "center", marginBottom: 6 },
+	sheetTitle: { flex: 1, fontSize: 17, fontWeight: "800", color: "#1E1B4B" },
+	groupTitle: { marginTop: 10, marginBottom: 2, fontSize: 11, fontWeight: "800", color: "#6B7280", letterSpacing: 0.6, textTransform: "uppercase" },
+	prefRow: { flexDirection: "row", alignItems: "flex-start", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#F3F4F6" },
+	prefName: { fontSize: 15, fontWeight: "700", color: "#1E1B4B" },
+	prefPlace: { marginTop: 1, fontSize: 12, color: "#6B7280" },
+	prefChips: { flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 4 },
+	prefChip: { fontSize: 10, fontWeight: "700", paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999, overflow: "hidden" },
+	retry: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 12 },
+	retryText: { flex: 1, fontSize: 13, fontWeight: "600", color: "#DC2626" },
 	chip: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: "#E4E9F2", backgroundColor: "#F7F9FC" },
 	chipText: { fontSize: 13, fontWeight: "600", color: "#374151" },
 	input: { minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: "#E4E9F2", backgroundColor: "#F7F9FC", paddingHorizontal: 12, fontSize: 15, color: "#111827" },
