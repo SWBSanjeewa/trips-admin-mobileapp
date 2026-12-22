@@ -97,6 +97,8 @@ const TourStore = types
     driverMobileNumber: types.optional(types.string, ""),
     // In order of preference within each comfort class; only admins get it.
     preferredVehicles: types.array(PreferredVehicle),
+    // Places to stay and eat, in order within each kind and comfort class; see app/preferred-places.ts. Admins only.
+    preferredPlaces: types.optional(types.frozen<any[]>(), []),
   })
   .actions((self) => ({
     reset() {
@@ -110,6 +112,7 @@ const TourStore = types
       self.tags = String[0];
       self.photos = String[0];
       self.preferredVehicles.clear();
+      self.preferredPlaces = [];
     },
     populate(tour) {
       self.id = tour.id;
@@ -128,6 +131,10 @@ const TourStore = types
         vehicleType: String(v.vehicleType || ""),
         regNumber: String(v.regNumber || ""),
       })) : []);
+      self.preferredPlaces = Array.isArray(tour.preferredPlaces) ? tour.preferredPlaces : [];
+    },
+    setPreferredPlaces(list: any[]) {
+      self.preferredPlaces = list.map((p) => ({ ...p }));
     },
     setPreferredVehicles(list: PreferredVehicleData[]) {
       self.preferredVehicles.replace(list.map((v) => ({ ...v })));

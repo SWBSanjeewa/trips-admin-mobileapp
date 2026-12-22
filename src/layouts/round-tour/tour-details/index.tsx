@@ -17,6 +17,7 @@ import { BackButton } from "../../../components/back-button.component";
 import { MarqueeText } from "../../../components/marquee-text.component";
 import { RouteLine } from "../../../components/route-line.component";
 import { getTagColor, routeBusTypes } from "../../../app/routes-common";
+import { PLACE_KINDS } from "../../../app/preferred-places";
 import { countBookedSeats, formatAmount, getComfortClassStyle, getScheduleStatus, scheduleStatusNow } from "../../../app/schedule-format";
 import { BASE_URL } from "../../../config";
 
@@ -362,31 +363,37 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 					</>
 				) : null}
 
-				{/* Preferred vehicles: a button per comfort class, for admins */}
-				{appStore.user.isAdmin ? (
-					<>
-						<Text style={[styles.sectionTitle, styles.sectionGap]}>PREFERRED VEHICLES</Text>
+				{/* Preferred vehicles and places: a button per comfort class, for admins */}
+				{appStore.user.isAdmin ? [
+					{ section: "PREFERRED VEHICLES", noun: ["vehicle", "vehicles"], list: tour.preferredVehicles || [], open: (name: string) => navigation.navigate("TourPreferredVehicles", { comfortClass: name }) },
+					...PLACE_KINDS.map((k) => ({
+						section: k.section, noun: ["place", "places"], list: (tour.preferredPlaces || []).filter((p: any) => p.kind === k.kind),
+						open: (name: string) => navigation.navigate("TourPreferredPlaces", { kind: k.kind, comfortClass: name }),
+					})),
+				].map(({ section, noun, list, open }) => (
+					<React.Fragment key={section}>
+						<Text style={[styles.sectionTitle, styles.sectionGap]}>{section}</Text>
 						<View style={styles.classButtons}>
 							{routeBusTypes.map(({ name }) => {
 								const classStyle = getComfortClassStyle(name);
-								const count = (tour.preferredVehicles || []).filter((v: any) => v.comfortClass === name).length;
+								const count = list.filter((v: any) => v.comfortClass === name).length;
 								return (
 									<TouchableOpacity
 										key={name}
 										style={[styles.classButton, { backgroundColor: classStyle.bg, borderColor: classStyle.border }]}
 										activeOpacity={0.8}
-										onPress={() => navigation.navigate("TourPreferredVehicles", { comfortClass: name })}
+										onPress={() => open(name)}
 										accessibilityRole="button"
-										accessibilityLabel={`${name} preferred vehicles, ${count}`}>
+										accessibilityLabel={`${section.toLowerCase()}, ${name}, ${count}`}>
 										<MaterialIcons name={classStyle.icon} size={20} color={classStyle.fg} />
 										<Text style={[styles.classButtonText, { color: classStyle.fg }]} numberOfLines={1}>{name}</Text>
-										<Text style={styles.classButtonCount}>{count} {count === 1 ? "vehicle" : "vehicles"}</Text>
+										<Text style={styles.classButtonCount}>{count} {count === 1 ? noun[0] : noun[1]}</Text>
 									</TouchableOpacity>
 								);
 							})}
 						</View>
-					</>
-				) : null}
+					</React.Fragment>
+				)) : null}
 
 				{/* Notes and contacts */}
 				{tour.remarks ? (
