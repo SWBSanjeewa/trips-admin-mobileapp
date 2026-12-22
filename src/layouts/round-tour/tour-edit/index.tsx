@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import AppStore from "../../../store/AppStore";
 import { tourTags } from "../../../app/routes-common";
+import type { PreferredVehicleData } from "../../../store/TourStore";
 import { BASE_URL } from "../../../config";
 
 const PRIMARY = "#4F46E5";
@@ -21,7 +22,13 @@ const PHOTO_UPLOAD_TIMEOUT = 120000;
 const DAY_OPTIONS = Array.from({ length: 10 }, (_, i) => String(i + 1));
 const client = axios.create({ baseURL: BASE_URL, timeout: 30000 });
 
-type Field = "title" | "noOfDays" | "tags" | "places" | "photos";
+type Field = "title" | "noOfDays" | "tags" | "vehicles" | "places" | "photos";
+
+const MAX_PREFERRED_VEHICLES = 20;
+const sameVehicle = (a: { transportServiceId: string; vehicleId: string }, b: { transportServiceId: string; vehicleId: string }) =>
+	a.transportServiceId === b.transportServiceId && a.vehicleId === b.vehicleId;
+const vehicleName = (v: PreferredVehicleData): string =>
+	v.vehicleId ? (v.vehicleTitle || v.regNumber || "Unnamed vehicle") : "Any vehicle";
 
 const errorMessage = (err: any): string => {
 	if (err?.response) return err.response.data?.message || `The server returned an error (${err.response.status}).`;
@@ -48,6 +55,14 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 
 	const refTitleSheet = useRef<any>(null);
 	const refAutoComplete = useRef<any>(null);
+	const refVehicleSheet = useRef<any>(null);
+	// The vehicle picker: first a transport service, then one of its vehicles.
+	const [serviceQuery, setServiceQuery] = useState("");
+	const [services, setServices] = useState<any[] | null>(null);
+	const [servicesError, setServicesError] = useState("");
+	const [pickedService, setPickedService] = useState<any>(null);
+	const [serviceVehicles, setServiceVehicles] = useState<any[] | null>(null);
+	const [vehiclesError, setVehiclesError] = useState("");
 	const [titleValue, setTitleValue] = useState("");
 	const [titleError, setTitleError] = useState("");
 
@@ -105,6 +120,81 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 	const onTagPress = (tag: string) => {
 		const next = tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag];
 		save("tags", () => put("tags", { tags: next }), () => tour.setTags(next));
+	};
+
+	// ---------- preferred vehicles ----------
+
+	const preferred: PreferredVehicleData[] = tour.preferredVehicles.map((v: any) => ({ ...v }));
+
+	// The server gets the whole list in its new order, and only the ids.
+	const savePreferred = (next: PreferredVehicleData[]) => save("vehicles",
+		() => put("preferredVehicles", { preferredVehicles: next.map(({ transportServiceId, vehicleId }) => ({ transportServiceId, vehicleId })) }),
+		() => tour.setPreferredVehicles(next));
+
+	const onMovePreferred = (index: number, by: -1 | 1) => {
+		const to = index + by;
+		if (to < 0 || to >= preferred.length) return;
+		const next = preferred.slice();
+		[next[index], next[to]] = [next[to], next[index]];
+		savePreferred(next);
+	};
+
+	const onRemovePreferred = (index: number) => savePreferred(preferred.filter((_, i) => i !== index));
+
+	const loadServices = async (q: string) => {
+		setServicesError("");
+		try {
+			const { data } = await client.get("/transportServices/list", { ...config(), params: q.trim() ? { q: q.trim() } : {} });
+			if (!Array.isArray(data)) throw new Error(data?.message || "Unexpected transport services response");
+			setServices(data);
+		} catch (err) {
+			console.log(err);
+			setServicesError(errorMessage(err));
+		}
+	};
+
+	// Searching waits until typing stops for a moment.
+	useEffect(() => {
+		if (pickedService) return;
+		const timer = setTimeout(() => loadServices(serviceQuery), 300);
+		return () => clearTimeout(timer);
+	}, [serviceQuery, pickedService]);
+
+	const onAddVehiclePress = () => {
+		if (preferred.length >= MAX_PREFERRED_VEHICLES) {
+			Alert.alert("List is full", `A tour can have at most ${MAX_PREFERRED_VEHICLES} preferred vehicles.`);
+			return;
+		}
+		setPickedService(null);
+		setServiceVehicles(null);
+		refVehicleSheet.current?.open();
+	};
+
+	const onServicePick = async (service: any) => {
+		setPickedService(service);
+		setServiceVehicles(null);
+		setVehiclesError("");
+		try {
+			const { data } = await client.get(`/transportServices/${service._id}/vehicles`, config());
+			if (!data || !Array.isArray(data.vehicles || [])) throw new Error("Unexpected vehicles response");
+			setServiceVehicles((data.vehicles || []).filter((v: any) => v.id));
+		} catch (err) {
+			console.log(err);
+			setVehiclesError(errorMessage(err));
+		}
+	};
+
+	const onVehiclePick = async (vehicle: any | null) => {
+		const entry: PreferredVehicleData = {
+			transportServiceId: String(pickedService._id),
+			transportServiceName: pickedService.name || "",
+			vehicleId: vehicle?.id || "",
+			vehicleTitle: vehicle?.title || "",
+			vehicleType: vehicle?.vehicleType || "",
+			regNumber: vehicle?.regNumber || vehicle?.regNo || "",
+		};
+		if (preferred.some((v) => sameVehicle(v, entry))) return;
+		if (await savePreferred([...preferred, entry])) refVehicleSheet.current?.close();
 	};
 
 	// ---------- places ----------
@@ -364,6 +454,44 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 					</View>
 				</View>
 
+				{/* Preferred vehicles */}
+				{renderSection("PREFERRED VEHICLES", "vehicles", preferred.length)}
+				<View style={styles.card}>
+					{preferred.length === 0 ? (
+						<View style={styles.placesEmpty}>
+							<MaterialIcons name="directions-bus" size={22} color="#A5B4FC" />
+							<Text style={styles.placesEmptyText}>Add the transport services and vehicles you'd like for this tour, most wanted first.</Text>
+						</View>
+					) : preferred.map((v, index) => (
+						<View key={`${v.transportServiceId}_${v.vehicleId}`} style={[styles.prefRow, index > 0 && styles.prefRowBorder]}>
+							<View style={styles.prefRank}><Text style={styles.prefRankText}>{index + 1}</Text></View>
+							<View style={styles.rowBody}>
+								<Text style={styles.prefTitle} numberOfLines={1}>{vehicleName(v)}</Text>
+								<Text style={styles.rowLabel} numberOfLines={1}>
+									{[v.transportServiceName || "Transport service", v.vehicleId ? v.regNumber : "", v.vehicleType].filter(Boolean).join(" · ")}
+								</Text>
+							</View>
+							<TouchableOpacity hitSlop={6} style={styles.prefMove} disabled={index === 0 || states.vehicles === "saving"}
+								onPress={() => onMovePreferred(index, -1)} accessibilityRole="button" accessibilityLabel={`Move ${vehicleName(v)} up`}>
+								<MaterialIcons name="keyboard-arrow-up" size={22} color={index === 0 ? "#E5E7EB" : PRIMARY} />
+							</TouchableOpacity>
+							<TouchableOpacity hitSlop={6} style={styles.prefMove} disabled={index === preferred.length - 1 || states.vehicles === "saving"}
+								onPress={() => onMovePreferred(index, 1)} accessibilityRole="button" accessibilityLabel={`Move ${vehicleName(v)} down`}>
+								<MaterialIcons name="keyboard-arrow-down" size={22} color={index === preferred.length - 1 ? "#E5E7EB" : PRIMARY} />
+							</TouchableOpacity>
+							<TouchableOpacity hitSlop={8} style={styles.removeBtn} disabled={states.vehicles === "saving"}
+								onPress={() => onRemovePreferred(index)} accessibilityRole="button" accessibilityLabel={`Remove ${vehicleName(v)}`}>
+								<MaterialIcons name="close" size={16} color="#9CA3AF" />
+							</TouchableOpacity>
+						</View>
+					))}
+					<TouchableOpacity style={styles.prefAdd} activeOpacity={0.8} disabled={states.vehicles === "saving"} onPress={onAddVehiclePress} accessibilityRole="button">
+						<MaterialIcons name="add" size={18} color={PRIMARY} />
+						<Text style={styles.prefAddText}>Add a vehicle</Text>
+					</TouchableOpacity>
+					{preferred.length > 1 ? <Text style={styles.hint}>Use the arrows to change the order.</Text> : null}
+				</View>
+
 				{/* Route */}
 				{renderSection("ROUTE", "places", places.length)}
 				<View style={[styles.card, { zIndex: 5 }]}>
@@ -473,6 +601,87 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 				</View>
 			</ScrollView>
 
+			{/* Vehicle picker */}
+			<RBSheet ref={refVehicleSheet} draggable height={560} customStyles={{ container: styles.sheet, draggableIcon: styles.sheetHandle }}>
+				<View style={[styles.sheetBody, { flex: 1 }]}>
+					{pickedService ? (
+						<>
+							<View style={styles.row}>
+								<TouchableOpacity hitSlop={10} onPress={() => setPickedService(null)} accessibilityRole="button" accessibilityLabel="Back to transport services">
+									<MaterialIcons name="arrow-back" size={22} color="#1E1B4B" />
+								</TouchableOpacity>
+								<Text style={[styles.sheetTitle, { flex: 1, marginLeft: 10, marginBottom: 0 }]} numberOfLines={1}>{pickedService.name || "Transport service"}</Text>
+								{states.vehicles === "saving" ? <ActivityIndicator color={PRIMARY} /> : null}
+							</View>
+							<ScrollView style={{ marginTop: 12 }} keyboardShouldPersistTaps="handled">
+								{[null, ...(serviceVehicles || [])].map((vehicle: any) => {
+									const added = preferred.some((v) => sameVehicle(v, { transportServiceId: String(pickedService._id), vehicleId: vehicle?.id || "" }));
+									return (
+										<TouchableOpacity key={vehicle?.id || "any"} style={[styles.pickRow, added && styles.dimmed]} activeOpacity={0.7}
+											disabled={added || states.vehicles === "saving"} onPress={() => onVehiclePick(vehicle)} accessibilityRole="button">
+											<MaterialIcons name={vehicle ? "directions-bus" : "all-inclusive"} size={20} color={PRIMARY} />
+											<View style={styles.rowBody}>
+												<Text style={styles.prefTitle} numberOfLines={1}>{vehicle ? (vehicle.title || vehicle.regNumber || vehicle.regNo || "Unnamed vehicle") : "Any vehicle"}</Text>
+												<Text style={styles.rowLabel} numberOfLines={1}>
+													{vehicle ? [vehicle.regNumber || vehicle.regNo, vehicle.vehicleType].filter(Boolean).join(" · ") || " " : "Whichever vehicle the service sends"}
+												</Text>
+											</View>
+											{added ? <Text style={styles.addedText}>Added</Text> : <MaterialIcons name="add-circle-outline" size={20} color={PRIMARY} />}
+										</TouchableOpacity>
+									);
+								})}
+								{!serviceVehicles && !vehiclesError ? <ActivityIndicator style={{ marginTop: 16 }} color={PRIMARY} /> : null}
+								{vehiclesError ? (
+									<TouchableOpacity style={[styles.row, { marginTop: 12 }]} onPress={() => onServicePick(pickedService)} accessibilityRole="button">
+										<MaterialIcons name="refresh" size={18} color="#DC2626" />
+										<Text style={styles.retryText}>Couldn't load the vehicles. Tap to retry.</Text>
+									</TouchableOpacity>
+								) : serviceVehicles && serviceVehicles.length === 0 ? (
+									<Text style={[styles.hint, { marginTop: 12 }]}>This transport service has no vehicles yet.</Text>
+								) : null}
+							</ScrollView>
+						</>
+					) : (
+						<>
+							<Text style={styles.sheetTitle}>Choose a transport service</Text>
+							<View style={styles.inputBox}>
+								<MaterialIcons name="search" size={18} color={PRIMARY} />
+								<TextInput
+									style={styles.input}
+									placeholder="Search by name"
+									placeholderTextColor="#9CA3AF"
+									value={serviceQuery}
+									onChangeText={setServiceQuery}
+									autoCorrect={false}
+									selectionColor={PRIMARY}
+									cursorColor={PRIMARY} />
+							</View>
+							<ScrollView style={{ marginTop: 8 }} keyboardShouldPersistTaps="handled">
+								{(services || []).map((service) => (
+									<TouchableOpacity key={String(service._id)} style={styles.pickRow} activeOpacity={0.7} onPress={() => onServicePick(service)} accessibilityRole="button">
+										<View style={[styles.serviceDot, { backgroundColor: service.themeColor || "#A5B4FC" }]} />
+										<View style={styles.rowBody}>
+											<Text style={styles.prefTitle} numberOfLines={1}>{service.name || "Unnamed service"}</Text>
+											{service.address ? <Text style={styles.rowLabel} numberOfLines={1}>{service.address}</Text> : null}
+										</View>
+										<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+									</TouchableOpacity>
+								))}
+								{!services && !servicesError ? <ActivityIndicator style={{ marginTop: 16 }} color={PRIMARY} /> : null}
+								{servicesError ? (
+									<TouchableOpacity style={[styles.row, { marginTop: 12 }]} onPress={() => loadServices(serviceQuery)} accessibilityRole="button">
+										<MaterialIcons name="refresh" size={18} color="#DC2626" />
+										<Text style={styles.retryText}>Couldn't load transport services. Tap to retry.</Text>
+									</TouchableOpacity>
+								) : services && services.length === 0 ? (
+									<Text style={[styles.hint, { marginTop: 12 }]}>No transport service found.</Text>
+								) : null}
+							</ScrollView>
+						</>
+					)}
+				</View>
+			</RBSheet>
+
 			{/* Title editor */}
 			<RBSheet ref={refTitleSheet} draggable height={260} customStyles={{ container: styles.sheet, draggableIcon: styles.sheetHandle }}>
 				<View style={styles.sheetBody}>
@@ -555,6 +764,17 @@ const styles = StyleSheet.create({
 	factLabel: { fontSize: 12, color: "#6B7280", marginBottom: 2 },
 	factValue: { fontSize: 14, fontWeight: "700", color: "#1E1B4B" },
 
+	prefRow: { flexDirection: "row", alignItems: "center", paddingVertical: 10 },
+	prefRowBorder: { borderTopWidth: 1, borderTopColor: "#F3F4F6" },
+	prefRank: { width: 26, height: 26, borderRadius: 13, backgroundColor: "#EEF2FF", alignItems: "center", justifyContent: "center" },
+	prefRankText: { fontSize: 12, fontWeight: "800", color: PRIMARY },
+	prefTitle: { fontSize: 14, fontWeight: "700", color: "#1E1B4B" },
+	prefMove: { width: 30, height: 30, alignItems: "center", justifyContent: "center" },
+	prefAdd: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, marginTop: 10, height: 44, borderRadius: 12, borderWidth: 1.5, borderStyle: "dashed", borderColor: "#A5B4FC", backgroundColor: "#F5F7FF" },
+	prefAddText: { fontSize: 14, fontWeight: "700", color: PRIMARY },
+	pickRow: { flexDirection: "row", alignItems: "center", paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#F3F4F6" },
+	serviceDot: { width: 14, height: 14, borderRadius: 7 },
+	addedText: { fontSize: 12, fontWeight: "700", color: "#047857" },
 	placesEmpty: { flexDirection: "row", alignItems: "center", gap: 8, paddingBottom: 12 },
 	placesEmptyText: { flex: 1, fontSize: 13, color: "#6B7280" },
 	timeline: { marginBottom: 12 },

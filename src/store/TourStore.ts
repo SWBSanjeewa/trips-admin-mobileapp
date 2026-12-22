@@ -60,6 +60,20 @@ const StoppingPlace = types.model({
 
 
 
+// A transport service and one of its vehicles, or any of them (vehicleId ""), that the tour would like to use.
+export const PreferredVehicle = types.model({
+  transportServiceId: types.optional(types.string, ""),
+  transportServiceName: types.optional(types.string, ""),
+  vehicleId: types.optional(types.string, ""),
+  vehicleTitle: types.optional(types.string, ""),
+  vehicleType: types.optional(types.string, ""),
+  regNumber: types.optional(types.string, ""),
+});
+export type PreferredVehicleData = {
+  transportServiceId: string; transportServiceName: string; vehicleId: string;
+  vehicleTitle: string; vehicleType: string; regNumber: string;
+};
+
 const TourStore = types
   .model({
     id: types.optional(types.string, ""),
@@ -79,6 +93,8 @@ const TourStore = types
     confirmationFinishBefore: types.optional(types.string, "2 Days"),
     vehicleId: types.optional(types.string, ""),  
     driverMobileNumber: types.optional(types.string, ""),
+    // In order of preference; only admins get it.
+    preferredVehicles: types.array(PreferredVehicle),
   })
   .actions((self) => ({
     reset() {
@@ -91,6 +107,7 @@ const TourStore = types
       self.schedules= TourSchedule[0];
       self.tags = String[0];
       self.photos = String[0];
+      self.preferredVehicles.clear();
     },
     populate(tour) {
       self.id = tour.id;
@@ -100,6 +117,17 @@ const TourStore = types
       self.tags = tour.tags;
       self.noOfDays = tour.noOfDays;
       //self.stoppingsPlaces = tour.stoppingsPlaces;
+      self.preferredVehicles.replace(Array.isArray(tour.preferredVehicles) ? tour.preferredVehicles.map((v) => ({
+        transportServiceId: String(v.transportServiceId || ""),
+        transportServiceName: String(v.transportServiceName || ""),
+        vehicleId: String(v.vehicleId || ""),
+        vehicleTitle: String(v.vehicleTitle || ""),
+        vehicleType: String(v.vehicleType || ""),
+        regNumber: String(v.regNumber || ""),
+      })) : []);
+    },
+    setPreferredVehicles(list: PreferredVehicleData[]) {
+      self.preferredVehicles.replace(list.map((v) => ({ ...v })));
     },
     setId(id) {
       self.id = id;
