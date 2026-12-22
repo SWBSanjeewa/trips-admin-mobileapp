@@ -405,50 +405,6 @@ const TourScheduleView = (): React.ReactElement => {
 				)}
 			</View>
 
-			{/* Preferred vehicles for this schedule's comfort class, for admins */}
-			{isAdmin && (
-				<View style={styles.card}>
-					<View style={styles.prefHeader}>
-						<Text style={[styles.sectionTitle, { flex: 1, marginBottom: 0 }]}>Preferred Vehicles</Text>
-						{!!comfortClass && tourInStore && (
-							<TouchableOpacity hitSlop={10} onPress={() => navigation.navigate("TourPreferredVehicles", { comfortClass })} accessibilityRole="button">
-								<Text style={styles.prefLink}>Open</Text>
-							</TouchableOpacity>
-						)}
-					</View>
-					{!comfortClass ? (
-						<Text style={styles.prefNote}>This schedule has no comfort class. Set one with Edit to see its preferred vehicles.</Text>
-					) : preferredError ? (
-						<TouchableOpacity style={styles.prefRetry} onPress={() => loadPreferred()} accessibilityRole="button">
-							<MaterialIcons name="refresh" size={18} color="#DC2626" />
-							<Text style={styles.prefRetryText}>Couldn't load the preferred vehicles. Tap to retry.</Text>
-						</TouchableOpacity>
-					) : !preferredVehicles ? (
-						<ActivityIndicator color="#4F46E5" style={{ marginVertical: 8 }} />
-					) : preferredGroups.length ? preferredGroups.map((group, g) => (
-						<View key={group.id} style={g > 0 && { marginTop: 10 }}>
-							<View style={styles.prefService}>
-								<MaterialIcons name="business" size={16} color="#4F46E5" />
-								<Text style={styles.prefServiceName} numberOfLines={1}>{group.name}</Text>
-							</View>
-							{group.entries.map(({ rank, v }) => (
-								<View key={`${rank}_${v.vehicleId}`} style={[styles.prefRow, styles.prefRowBorder]}>
-									<View style={styles.prefRank}><Text style={styles.prefRankText}>{rank}</Text></View>
-									<View style={{ flex: 1, marginLeft: 10 }}>
-										<Text style={styles.prefTitle} numberOfLines={1}>{v.vehicleId ? (v.vehicleTitle || v.regNumber || "Unnamed vehicle") : "Any vehicle"}</Text>
-										<Text style={styles.prefText} numberOfLines={1}>
-											{v.vehicleId ? [v.regNumber, v.vehicleType].filter(Boolean).join(" · ") || " " : "Whichever vehicle the service sends"}
-										</Text>
-									</View>
-								</View>
-							))}
-						</View>
-					)) : (
-						<Text style={styles.prefNote}>None for {comfortClass} yet. Add them on Edit Tour.</Text>
-					)}
-				</View>
-			)}
-
 			{/* Price & seats */}
 			<View style={styles.card}>
 				<Text style={styles.sectionTitle}>Price & Seats</Text>
@@ -568,6 +524,50 @@ const TourScheduleView = (): React.ReactElement => {
 							<Text style={[styles.sectionTitle, tags.length > 0 && { marginTop: 8 }]}>Remarks</Text>
 							<Text style={styles.remarks}>{schedule.remarks}</Text>
 						</>
+					)}
+				</View>
+			)}
+
+			{/* Preferred vehicles for this schedule's comfort class, for admins */}
+			{isAdmin && (
+				<View style={styles.card}>
+					<View style={styles.prefHeader}>
+						<Text style={[styles.sectionTitle, { flex: 1, marginBottom: 0 }]}>Preferred Vehicles</Text>
+						{!!comfortClass && tourInStore && (
+							<TouchableOpacity hitSlop={10} onPress={() => navigation.navigate("TourPreferredVehicles", { comfortClass })} accessibilityRole="button">
+								<Text style={styles.prefLink}>Open</Text>
+							</TouchableOpacity>
+						)}
+					</View>
+					{!comfortClass ? (
+						<Text style={styles.prefNote}>This schedule has no comfort class. Set one with Edit to see its preferred vehicles.</Text>
+					) : preferredError ? (
+						<TouchableOpacity style={styles.prefRetry} onPress={() => loadPreferred()} accessibilityRole="button">
+							<MaterialIcons name="refresh" size={18} color="#DC2626" />
+							<Text style={styles.prefRetryText}>Couldn't load the preferred vehicles. Tap to retry.</Text>
+						</TouchableOpacity>
+					) : !preferredVehicles ? (
+						<ActivityIndicator color="#4F46E5" style={{ marginVertical: 8 }} />
+					) : preferredGroups.length ? preferredGroups.map((group, g) => (
+						<View key={group.id} style={g > 0 && { marginTop: 10 }}>
+							<View style={styles.prefService}>
+								<MaterialIcons name="business" size={16} color="#4F46E5" />
+								<Text style={styles.prefServiceName} numberOfLines={1}>{group.name}</Text>
+							</View>
+							{group.entries.map(({ rank, v }) => (
+								<View key={`${rank}_${v.vehicleId}`} style={[styles.prefRow, styles.prefRowBorder]}>
+									<View style={styles.prefRank}><Text style={styles.prefRankText}>{rank}</Text></View>
+									<View style={{ flex: 1, marginLeft: 10 }}>
+										<Text style={styles.prefTitle} numberOfLines={1}>{v.vehicleId ? (v.vehicleTitle || v.regNumber || "Unnamed vehicle") : "Any vehicle"}</Text>
+										<Text style={styles.prefText} numberOfLines={1}>
+											{v.vehicleId ? [v.regNumber, v.vehicleType].filter(Boolean).join(" · ") || " " : "Whichever vehicle the service sends"}
+										</Text>
+									</View>
+								</View>
+							))}
+						</View>
+					)) : (
+						<Text style={styles.prefNote}>None for {comfortClass} yet. Add them on Edit Tour.</Text>
 					)}
 				</View>
 			)}
