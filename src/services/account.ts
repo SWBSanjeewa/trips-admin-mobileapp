@@ -4,15 +4,17 @@ import { BASE_URL } from "../config";
 const client = axios.create({ baseURL: BASE_URL, timeout: 20000 });
 
 export type TransactionStatus = "STARTED" | "PENDING" | "PAID" | "FAILED" | "CANCELLED" | "CHARGEDBACK";
-// TopUp, TourPayment (amount below 0) or TourRefund.
+// BankTransfer, BankTransferReversal or TourPayment (amount below 0), TourRefund, or TopUp (by card, before bank transfers).
 export type AccountTransaction = { id: string; type: string; amount: number; currency: string; status: TransactionStatus; method?: string; description?: string; createdTime: string };
+export type BankAccount = { bankName: string; branch: string; accountName: string; accountNumber: string };
 export type Account = {
 	balance: number;
 	currency: string;
 	transactions: AccountTransaction[];
-	// Used for the last top-up.
-	email: string;
-	topUp: { enabled: boolean; sandbox: boolean; min: number; max: number };
+	// Balances are test money until the server takes real money.
+	testMoney: boolean;
+	// Where to send money, and the reference to give the transfer. bank is null until the server has its details.
+	bankTransfer: { bank: BankAccount | null; reference: string };
 };
 
 const config = (token: string) => ({ headers: { Accept: "application/json", token } });
@@ -23,23 +25,38 @@ export const fetchAccount = async (token: string): Promise<Account> => {
 	return data;
 };
 
-// Returns the page where the card is entered, on PayHere's site.
-export const startTopUp = async (token: string, amount: number, email: string): Promise<{ id: string; checkoutUrl: string }> => {
-	const { data } = await client.post("/accounts/topups", { amount, email }, config(token));
-	if (!data?.checkoutUrl) throw new Error("Unexpected top-up response");
-	return data;
-};
-
-export const fetchTopUp = async (token: string, id: string): Promise<AccountTransaction> => {
-	const { data } = await client.get(`/accounts/topups/${id}`, config(token));
-	return data.topUp;
-};
-
-// PayHere sends the customer to one of these when done.
-export const isPaymentDone = (url: string): boolean => url.startsWith(`${BASE_URL}/accounts/payhere/return`);
-export const isPaymentCancelled = (url: string): boolean => url.startsWith(`${BASE_URL}/accounts/payhere/cancel`);
-
 export const formatMoney = (amount: number, currency = "LKR"): string => {
 	const [whole, cents] = Math.abs(amount).toFixed(2).split(".");
 	return `${amount < 0 ? "-" : ""}${currency} ${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${cents}`;
 };
+
+// ---------- Admins: crediting bank transfers ----------
+
+export type AccountUser = { userId: string; name: string; mobileNumber: string; balance: number };
+export type Credit = {
+	id: string; userId: string; name: string; mobileNumber: string; amount: number; currency: string;
+	bankReference: string; note: string; creditedBy: string; createdTime: string; reversed: boolean;
+};
+
+export const findAccountUsers = async (token: string, search: string): Promise<AccountUser[]> => {
+	const { data } = await client.get("/accounts/admin/users", { ...config(token), params: { search } });
+	return data.users;
+};
+
+export const fetchCredits = async (token: string): Promise<Credit[]> => {
+	const { data } = await client.get("/accounts/admin/credits", config(token));
+	return data.credits;
+};
+
+// The same id can be sent again safely: it is credited once.
+export const creditBankTransfer = async (token: string, credit: { id: string; userId: string; amount: number; bankReference: string; note: string; allowDuplicate?: boolean }): Promise<{ credit: Credit; balance: number }> => {
+	const { data } = await client.post("/accounts/admin/credits", credit, config(token));
+	return data;
+};
+
+export const reverseCredit = async (token: string, id: string): Promise<void> => {
+	await client.post(`/accounts/admin/credits/${id}/reverse`, {}, config(token));
+};
+
+// For a new credit; unique enough to tell two credits apart.
+export const newCreditId = (): string => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;

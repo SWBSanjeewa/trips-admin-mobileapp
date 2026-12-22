@@ -378,7 +378,7 @@ export const ScheduleBookings = ({ scheduleId, show, status, canCancel, waiting 
 								<Text style={[styles.paymentAmount, { color: missing ? "#DC2626" : "#047857" }]}>{formatMoney(payment.balance, payment.currency)}</Text>
 							</View>
 							{missing > 0 && (
-								<TouchableOpacity style={styles.topUp} onPress={() => navigation.navigate("Account")} hitSlop={8} accessibilityRole="button">
+								<TouchableOpacity style={styles.topUp} onPress={() => navigation.navigate("TopUp", { amount: missing })} hitSlop={8} accessibilityRole="button">
 									<Text style={styles.topUpText}>Top up {formatMoney(missing, payment.currency)} more to confirm</Text>
 									<MaterialIcons name="chevron-right" size={18} color="#4F46E5" />
 								</TouchableOpacity>

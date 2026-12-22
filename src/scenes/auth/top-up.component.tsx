@@ -4,13 +4,13 @@ import { StyleSheet, Text } from "react-native";
 
 import { SafeAreaLayout } from "../../components/safe-area-layout.component";
 import { BackButton } from "../../components/back-button.component";
-import ContentView from "../../layouts/service-bus/top-up-payment";
+import ContentView from "../../layouts/service-bus/top-up";
 
-export const TopUpPaymentScreen = ({ navigation }: any): React.ReactElement => (
+export const TopUpScreen = ({ navigation }: any): React.ReactElement => (
 	<SafeAreaLayout style={styles.container} insets="top">
 		<TopNavigation
 			style={styles.header}
-			title={() => <Text style={styles.title}>Card payment</Text>}
+			title={() => <Text style={styles.title}>Top up</Text>}
 			accessoryLeft={() => <BackButton onPress={navigation.goBack} />}
 		/>
 		<ContentView />

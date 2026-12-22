@@ -13,7 +13,7 @@ export const BalanceCard = ({ onPress }: { onPress: () => void }): React.ReactEl
 	const [account, setAccount] = useState<Account | null>(null);
 	const [failed, setFailed] = useState(false);
 
-	// Again after coming back from a top-up.
+	// Again each time Profile is shown.
 	useFocusEffect(useCallback(() => {
 		let active = true;
 		fetchAccount(appStore.user.accessToken)
@@ -31,7 +31,7 @@ export const BalanceCard = ({ onPress }: { onPress: () => void }): React.ReactEl
 				<MaterialIcons name="account-balance-wallet" size={22} color="#047857" />
 			</View>
 			<View style={styles.texts}>
-				<Text style={styles.label}>Account balance{account?.topUp.sandbox && account.topUp.enabled && !failed ? " (test)" : ""}</Text>
+				<Text style={styles.label}>Account balance{account?.testMoney && !failed ? " (test)" : ""}</Text>
 				<Text style={[styles.balance, failed && styles.unavailable]} numberOfLines={1} adjustsFontSizeToFit>{balance}</Text>
 			</View>
 			<View style={styles.topUp}>

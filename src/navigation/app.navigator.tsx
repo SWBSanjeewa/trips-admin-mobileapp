@@ -21,7 +21,8 @@ import { BusPassengerEditScreen } from "../scenes/auth/buspassenger-edit.compone
 import { BusPassengerScreen } from "../scenes/auth/buspassenger.component";
 import { BusHomeScreen } from "../scenes/auth/bus-home.component";
 import { AccountScreen } from "../scenes/auth/account.component";
-import { TopUpPaymentScreen } from "../scenes/auth/top-up-payment.component";
+import { TopUpScreen } from "../scenes/auth/top-up.component";
+import { BankTransfersScreen } from "../scenes/auth/bank-transfers.component";
 import { UserProfileScreen } from "../scenes/auth/user-profile.component";
 import { NotificationsScreen } from "../scenes/auth/notifications.component";
 import { BusLiveScreen } from "../scenes/auth/bus-live.component";
@@ -151,7 +152,8 @@ export const AppNavigator = (): React.ReactElement => {
 				<Stack.Screen name="BusPassenger" component={BusPassengerScreen} />
 				<Stack.Screen name="UserProfile" component={UserProfileScreen} />
 				<Stack.Screen name="Account" component={AccountScreen} />
-				<Stack.Screen name="TopUpPayment" component={TopUpPaymentScreen} />
+				<Stack.Screen name="TopUp" component={TopUpScreen} />
+				<Stack.Screen name="BankTransfers" component={BankTransfersScreen} />
 				<Stack.Screen name="Notifications" component={NotificationsScreen} />
 				<Stack.Screen name="BusLive" component={BusLiveScreen} />
 				<Stack.Screen name="BusJourneyStoppings" component={BusJourneyStoppingsScreen} />
