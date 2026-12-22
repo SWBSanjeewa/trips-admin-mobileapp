@@ -110,7 +110,7 @@ const TourScheduleView = (): React.ReactElement => {
 	const onCancelTourPress = () => {
 		Alert.alert(
 			"Cancel this tour?",
-			"The schedule will be marked as Cancelled, and everyone who paid gets their money back in their account.",
+			"Everyone who paid gets their money back in their account. The tour will take no more bookings, and its bookings can't be changed. This can't be undone.",
 			[
 				{ text: "Keep tour", style: "cancel" },
 				{ text: "Cancel tour", style: "destructive", onPress: () => changeStatus(CANCELLED_STATUS.key) },
@@ -203,7 +203,7 @@ const TourScheduleView = (): React.ReactElement => {
 				{isCancelled ? (
 					<View style={[styles.cancelledBanner, { backgroundColor: status.bg, borderColor: status.border }]}>
 						<MaterialIcons name="block" size={16} color={status.fg} />
-						<Text style={[styles.cancelledBannerText, { color: status.fg }]}>This tour was cancelled and will not run.</Text>
+						<Text style={[styles.cancelledBannerText, { color: status.fg }]}>This tour was cancelled and will not run. Payments were returned to the passengers' accounts.</Text>
 					</View>
 				) : (
 					<View style={styles.stepper}>
