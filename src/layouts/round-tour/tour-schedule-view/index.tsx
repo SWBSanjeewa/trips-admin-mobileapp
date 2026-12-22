@@ -15,6 +15,9 @@ import { routeBusTypes } from "../../../app/routes-common";
 import { getComfortClassStyle, formatAmount, getPerSeatText, getSeatsText, getScheduleStatus, getNextScheduleStatus, canCancelSchedule, canBookSchedule, scheduleStatusNow, bookingOpensAt, SCHEDULE_STATUSES, CANCELLED_STATUS, ScheduleStatusStyle } from "../../../app/schedule-format";
 import { BASE_URL } from "../../../config";
 
+// A tour needs its vehicle assigned to reach these, and keeps one while in them (the server checks too).
+const NEEDS_VEHICLE = ["Tour Ready", "Tour Start", "Tour Completed"];
+
 const PRIMARY = "#4F46E5";
 
 const parseDate = (value: string): Date | null => {
@@ -190,6 +193,10 @@ const TourScheduleView = (): React.ReactElement => {
 
 	// Any status can be chosen, forward or back.
 	const onMoveToPress = (next: ScheduleStatusStyle) => {
+		if (NEEDS_VEHICLE.includes(next.key) && !schedule.assignedVehicle?.vehicleId) {
+			Alert.alert("Assign a vehicle first", `The tour needs its vehicle before it can move to ${next.label}. Assign one from the preferred vehicles at the bottom of this page.`);
+			return;
+		}
 		const clearsStart = next.key === "Tour Planned" && !!schedule.bookingStartTime && !bookingOpensAt({ ...schedule, status: next.key });
 		Alert.alert(
 			`Move to ${next.label}?`,
@@ -478,7 +485,7 @@ const TourScheduleView = (): React.ReactElement => {
 						</View>
 					</View>
 				) : isAdmin ? (
-					<Text style={[styles.prefNote, { marginTop: 10 }]}>No vehicle assigned yet. Choose one from the preferred vehicles below.</Text>
+					<Text style={[styles.prefNote, { marginTop: 10 }]}>No vehicle assigned yet. Choose one from the preferred vehicles below; the tour needs it before Tour Ready.</Text>
 				) : null}
 			</View>
 
@@ -624,7 +631,7 @@ const TourScheduleView = (): React.ReactElement => {
 								<Text style={styles.assignedTitle} numberOfLines={1}>{assigned.vehicleTitle || assigned.regNumber || "Assigned vehicle"}</Text>
 								<Text style={styles.prefText} numberOfLines={1}>{[assigned.regNumber, assigned.transportServiceName].filter(Boolean).join(" · ")}</Text>
 							</View>
-							{vehicleFixed ? null : assigning === "remove" ? <ActivityIndicator size="small" color="#DC2626" /> : (
+							{vehicleFixed || NEEDS_VEHICLE.includes(status.key) ? null : assigning === "remove" ? <ActivityIndicator size="small" color="#DC2626" /> : (
 								<TouchableOpacity hitSlop={8} disabled={!!assigning} onPress={onRemoveAssignedPress} accessibilityRole="button" accessibilityLabel="Remove the assigned vehicle">
 									<Text style={styles.removeAssignedText}>Remove</Text>
 								</TouchableOpacity>
