@@ -283,29 +283,26 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 				contentContainerStyle={styles.content}
 				refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={PRIMARY} colors={[PRIMARY]} />}>
 
-				{/* Photos */}
-				<Galeria urls={photos}>
-					<View style={styles.hero}>
-						{photos.length ? (
+				{/* Cover photo with how many there are; tap to open the photo viewer with all of them */}
+				<View style={styles.hero}>
+					{photos.length ? (
+						<Galeria urls={photos}>
 							<Galeria.Image index={0}>
 								<Image source={photos[0]} contentFit="cover" transition={250} style={styles.heroImage} onError={() => onPhotoError(photos[0])} />
 							</Galeria.Image>
-						) : (
-							<View style={[styles.heroImage, styles.heroEmpty]}>
-								<MaterialIcons name="landscape" size={56} color="#A5B4FC" />
-							</View>
-						)}
-					</View>
+						</Galeria>
+					) : (
+						<View style={[styles.heroImage, styles.heroEmpty]}>
+							<MaterialIcons name="landscape" size={56} color="#A5B4FC" />
+						</View>
+					)}
 					{photos.length > 1 ? (
-						<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.thumbs}>
-							{photos.slice(1).map((url, i) => (
-								<Galeria.Image key={url} index={i + 1}>
-									<Image source={url} contentFit="cover" transition={200} style={styles.thumb} onError={() => onPhotoError(url)} />
-								</Galeria.Image>
-							))}
-						</ScrollView>
+						<View style={styles.photoCount} pointerEvents="none">
+							<MaterialIcons name="photo-library" size={13} color="#FFFFFF" />
+							<Text style={styles.photoCountText}>{photos.length}</Text>
+						</View>
 					) : null}
-				</Galeria>
+				</View>
 
 				{places.length ? <View style={styles.routeLine}><RouteLine places={places} /></View> : null}
 
@@ -533,8 +530,8 @@ const styles = StyleSheet.create({
 	hero: { height: 230, borderRadius: 18, overflow: "hidden", backgroundColor: "#E0E7FF" },
 	heroImage: { width: "100%", height: 230 },
 	heroEmpty: { alignItems: "center", justifyContent: "center" },
-	thumbs: { gap: 8, paddingTop: 10 },
-	thumb: { width: 84, height: 62, borderRadius: 12, backgroundColor: "#E0E7FF" },
+	photoCount: { position: "absolute", top: 12, right: 12, flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "rgba(17,24,39,0.55)", paddingVertical: 4, paddingHorizontal: 8, borderRadius: 12 },
+	photoCountText: { color: "#FFFFFF", fontSize: 12, fontWeight: "600" },
 
 	routeLine: { marginTop: 14, marginHorizontal: 4 },
 	facts: { flexDirection: "row", marginTop: 14, paddingVertical: 14, paddingHorizontal: 6 },

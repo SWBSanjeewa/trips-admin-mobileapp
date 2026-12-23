@@ -41,7 +41,6 @@ import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplet
 import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 
 import { toJS } from "mobx";
-import Galeria from "@nandorojo/galeria/build/GaleriaView";
 import { BASE_URL } from "../../../config";
 
 
@@ -276,19 +275,15 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 
 
 	const renderItemHeader = (info: ListRenderItemInfo<Tour>): React.ReactElement => {
-		// Skip blank entries (just the server URL, no file) and photos that failed to load.
-		const photos = (info.item.photos ?? []).filter(
+		// Only the first photo, skipping blank entries (just the server URL, no file) and photos that failed to load.
+		const photo = (info.item.photos ?? []).find(
 			(url: string) => !!url && !url.endsWith("/") && !failedPhotos.includes(url)
 		);
 		const nextDate = info.item.schedules?.[0]?.tourStartDate;
 		return (
 			<View style={styles.heroContainer}>
-				{photos.length > 0 ? (
-					<Galeria urls={photos}>
-						<Galeria.Image>
-							<Image contentFit="cover" source={photos[0]} style={styles.heroImage} transition={250} onError={() => onPhotoError(photos[0])} />
-						</Galeria.Image>
-					</Galeria>
+				{photo ? (
+					<Image contentFit="cover" source={photo} style={styles.heroImage} transition={250} onError={() => onPhotoError(photo)} />
 				) : (
 					<View style={[styles.heroImage, styles.heroPlaceholder]}>
 						<MaterialIcons name="landscape" size={56} color="#A5B4FC" />
@@ -307,12 +302,6 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 						<MaterialIcons name="wb-sunny" size={14} color="#F59E0B" />
 						<RNText style={styles.daysBadgeText}>{info.item.noOfDays} {Number(info.item.noOfDays) === 1 ? "Day" : "Days"}</RNText>
 					</View>
-					{photos.length > 1 && (
-						<View style={styles.photoCountBadge}>
-							<MaterialIcons name="photo-library" size={13} color="#FFFFFF" />
-							<RNText style={styles.photoCountText}>{photos.length}</RNText>
-						</View>
-					)}
 				</View>
 
 				<View style={styles.heroBottom} pointerEvents="none">
@@ -931,20 +920,6 @@ const styles = StyleSheet.create({
 		fontSize: 13,
 		fontWeight: "700",
 		color: "#1E1B4B",
-	},
-	photoCountBadge: {
-		flexDirection: "row",
-		alignItems: "center",
-		backgroundColor: "rgba(17,24,39,0.55)",
-		paddingVertical: 4,
-		paddingHorizontal: 8,
-		borderRadius: 12,
-	},
-	photoCountText: {
-		marginLeft: 4,
-		color: "#FFFFFF",
-		fontSize: 12,
-		fontWeight: "600",
 	},
 	heroBottom: {
 		position: "absolute",
