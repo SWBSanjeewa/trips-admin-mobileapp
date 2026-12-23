@@ -398,7 +398,11 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 		const seats = (info.item as any).noOfSeats;
 		return (
 			<View style={styles.tourCard} key={"tour_" + info.index}>
-				{renderItemHeader(info)}
+				{/* The photo opens the tour too */}
+				<TouchableOpacity activeOpacity={0.9} onPress={() => onItemPress(info)}
+					accessibilityRole="button" accessibilityLabel={`Open ${info.item.title}`}>
+					{renderItemHeader(info)}
+				</TouchableOpacity>
 
 				<TouchableOpacity activeOpacity={0.85} onPress={() => onItemPress(info)} style={styles.tourBody}>
 					<RouteLine places={places} />
