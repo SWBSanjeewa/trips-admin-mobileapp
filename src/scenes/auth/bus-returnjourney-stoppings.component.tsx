@@ -1,31 +1,28 @@
 import { TopNavigation } from "@ui-kitten/components";
 import React from "react";
-import { StyleSheet,Text,SafeAreaView} from "react-native";
+import { StyleSheet, Text } from "react-native";
+
 import { SafeAreaLayout } from "../../components/safe-area-layout.component";
-import ContentView from "../../layouts/service-bus/bus-returnjourney-stoppings";
 import { BackButton } from "../../components/back-button.component";
+import ContentView from "../../layouts/service-bus/bus-returnjourney-stoppings";
 
-export const BusReturnJourneyStoppingsScreen = ({ navigation }): React.ReactElement => {
-
-	const renderBackAction = (): React.ReactElement => (
-		<BackButton onPress={navigation.goBack} />
-	);
-
-	return (		
-		<SafeAreaLayout style={{ flex: 1}} insets="top">
-			<SafeAreaLayout style={{ flex: 1}} insets="bottom">
-			<TopNavigation title={props => (
-				<Text {...props} style={{fontWeight: "500", fontSize: 18}}>
-					Return Journey Stoppings
-				</Text>)} accessoryLeft={renderBackAction}  />
-				<ContentView navigation={navigation}/>
-		</SafeAreaLayout>
+export const BusReturnJourneyStoppingsScreen = ({ navigation }: any): React.ReactElement => (
+	<SafeAreaLayout style={styles.container} insets="top">
+		<TopNavigation
+			title={props => <Text {...props} style={styles.title} numberOfLines={1}>Return Journey Stops</Text>}
+			accessoryLeft={() => <BackButton onPress={navigation.goBack} />}
+		/>
+		<ContentView />
 	</SafeAreaLayout>
-	);
-};
+);
 
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
+	},
+	title: {
+		fontWeight: "600",
+		fontSize: 18,
+		color: "#1E1B4B",
 	},
 });

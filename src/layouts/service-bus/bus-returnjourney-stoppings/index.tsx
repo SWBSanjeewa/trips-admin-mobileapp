@@ -1,10 +1,6 @@
 import React from "react";
 
-import { BusReturnJourneyCard } from "./extra/busjourney-card.component";
+import JourneyStopsMap from "../journey-stops-map";
 
-export default ({ navigation }): React.ReactElement => {
-
-	return (
-		<BusReturnJourneyCard navigation={navigation}/>
-	);
-};
+// Opened from Bus Details: the return journey's stops on a map.
+export default (): React.ReactElement => <JourneyStopsMap journeyType="ReturnJourney" />;
