@@ -69,6 +69,7 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 	const [vehiclesError, setVehiclesError] = useState("");
 	const [titleValue, setTitleValue] = useState("");
 	const [titleError, setTitleError] = useState("");
+	const [deleting, setDeleting] = useState(false);
 
 	const config = () => ({ headers: { Accept: "application/json", token: appStore.user.accessToken } });
 
@@ -355,6 +356,31 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 		);
 	}
 
+	const onDeletePress = () => {
+		Alert.alert("Delete this tour?", `"${tour.title || "This tour"}" and its photos will be removed for good.`, [
+			{ text: "Cancel", style: "cancel" },
+			{ text: "Delete", style: "destructive", onPress: deleteTour },
+		]);
+	};
+
+	const deleteTour = async () => {
+		setDeleting(true);
+		try {
+			await client.delete(`/tours/${tourId}`, config());
+			navigation.popTo("TourList", { reload: true });
+		} catch (err: any) {
+			setDeleting(false);
+			if (err?.response?.status === 409) {
+				Alert.alert("Delete the schedules first", errorMessage(err), [
+					{ text: "Not now", style: "cancel" },
+					{ text: "Open Schedules", onPress: () => navigation.navigate("TourSchedules", { id: tourId }) },
+				]);
+			} else {
+				Alert.alert("Not deleted", errorMessage(err));
+			}
+		}
+	};
+
 	const days = tour.noOfDays;
 	const dayOptions = !days || DAY_OPTIONS.includes(days) ? DAY_OPTIONS : [...DAY_OPTIONS, days];
 
@@ -629,6 +655,14 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 						<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
 					</TouchableOpacity>
 				</View>
+
+				{/* Delete */}
+				<TouchableOpacity style={[styles.deleteBtn, deleting && { opacity: 0.6 }]} activeOpacity={0.8} disabled={deleting}
+					onPress={onDeletePress} accessibilityRole="button" accessibilityLabel="Delete tour">
+					{deleting ? <ActivityIndicator size="small" color="#DC2626" /> : <MaterialIcons name="delete-outline" size={20} color="#DC2626" />}
+					<Text style={styles.deleteText}>{deleting ? "Deleting…" : "Delete Tour"}</Text>
+				</TouchableOpacity>
+				<Text style={styles.deleteHint}>A tour can only be deleted once all its schedules are deleted.</Text>
 			</ScrollView>
 
 			{/* Vehicle picker */}
@@ -747,6 +781,9 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 };
 
 const styles = StyleSheet.create({
+	deleteBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 28, height: 48, borderRadius: 14, borderWidth: 1, borderColor: "#FECACA", backgroundColor: "#FEF2F2" },
+	deleteText: { fontSize: 15, fontWeight: "700", color: "#DC2626" },
+	deleteHint: { marginTop: 8, textAlign: "center", fontSize: 12, color: "#6B7280" },
 	container: { flex: 1, backgroundColor: "#F5F7FF" },
 	content: { padding: 16 },
 	dimmed: { opacity: 0.7 },
