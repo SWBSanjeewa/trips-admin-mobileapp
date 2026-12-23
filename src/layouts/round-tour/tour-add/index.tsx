@@ -1,603 +1,342 @@
-import { Button, Card, Text, Select, IndexPath, SelectItem, Divider } from "@ui-kitten/components";
-import React,{useEffect, useState, useRef} from "react";
-import { StyleSheet, View, Modal, TextInput,ScrollView, ActivityIndicator, TouchableOpacity} from "react-native";
-import { useFocusEffect, useRoute } from '@react-navigation/native';
-import AppStore from "../../../store/AppStore";
-import { observer, inject} from "mobx-react";
+import React, { useRef, useState } from "react";
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { GooglePlacesAutocomplete } from "react-native-google-places-autocomplete";
+import axios from "axios";
+import { observer } from "mobx-react";
 import { useStore } from "mobx-store-provider";
-import { toJS } from "mobx";
-import {
-	MaterialIcons as MDIcon,
-	Entypo as Entypo,
-} from '@expo/vector-icons';
-import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-
-import TourPhotosAddCard from "../../round-tour/tour-photos-add/extra/tourphotos-add-card.component";
-
-import ColorPicker, { Panel1, Swatches, Preview, OpacitySlider, HueSlider } from 'reanimated-color-picker';
-
-import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
-
-import {routeTypes, getRouteColor, vehcileTypes, getVehicleColor, tourTags}  from "../../../app/routes-common";
-
-import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
-
-import AntDesign from '@expo/vector-icons/AntDesign';
-
-import Ionicons from '@expo/vector-icons/Ionicons';
-//import { Stopping } from "../bus-list/assets/data";
-
-import { Datepicker, RangeDatepicker } from '@ui-kitten/components';
-import { TransportServicesSuggestions}  from "./extra/transportservices-auto-suggestions";
+import AppStore from "../../../store/AppStore";
+import { tourTags } from "../../../app/routes-common";
 import { BASE_URL } from "../../../config";
 
+const PRIMARY = "#4F46E5";
+const GOOGLE_PLACES_KEY = "AIzaSyDmFlx79dIq9lzTupQGttpE8m8eQ5ZS5yA";
+const DAY_OPTIONS = Array.from({ length: 10 }, (_, i) => String(i + 1));
+const MAX_TITLE = 120;
+const client = axios.create({ baseURL: BASE_URL, timeout: 30000 });
 
-const BusAdd = ({ navigation }): React.ReactElement => {
+type Place = { place: string; latitude: number; longitude: number };
 
-	const refAutoComplete = useRef(null);
-
-	const GOOGLE_GEO_API_KEY="AIzaSyDmFlx79dIq9lzTupQGttpE8m8eQ5ZS5yA"
-
+/** For admins: a new round tour with its title, route, length and tags. Photos, vehicles and the rest are added on Edit Tour. */
+const TourAdd = ({ navigation }: any): React.ReactElement => {
 	const appStore = useStore(AppStore);
+	const insets = useSafeAreaInsets();
+	const refAutoComplete = useRef<any>(null);
 
-	const [loading, setLoading] = useState(true);
+	const [title, setTitle] = useState("");
+	const [places, setPlaces] = useState<Place[]>([]);
+	// The place the next one is added after; -1 adds at the end.
+	const [selectedPlace, setSelectedPlace] = useState(-1);
+	const [noOfDays, setNoOfDays] = useState("1");
+	const [tags, setTags] = useState<string[]>([]);
+	const [remarks, setRemarks] = useState("");
+	const [errors, setErrors] = useState<{ title?: string; places?: string }>({});
+	const [creating, setCreating] = useState(false);
 
-	const [startDate, setStartDate] = React.useState<Date>(null);
-	const [endDate, setEndDate] = React.useState<Date>(null);
-
-	const route = useRoute();
-
-	const client = axios.create({
-		baseURL: BASE_URL
-	});
-
-
-	const [titleFocus, setTitleFocus] = React.useState<boolean>(false);
-	const titleCustomStyle = titleFocus ? styles.inputContainerFocus : styles.inputContainer;
-
-	const [descriptionFocus, setDescriptionFocus] = React.useState<boolean>(false);
-	const descriptionCustomStyle = descriptionFocus ? styles.inputContainerFocus : styles.inputContainer;
-
-	const [noOfSeatsFocus, setNoOfSeatsFocus] = React.useState<boolean>(false);
-	const noOfSeatsCustomStyle = noOfSeatsFocus ? styles.inputContainerFocus : styles.inputContainer;
-
-
-	const [photosErrorMessage, setPhotosErrorMessage] = React.useState<string>("");
-
-	const [transportServices, setTransportServices] = useState([]);
-	const [selectedIndexTransportServices, setSelectedIndexTransportServices] = React.useState<IndexPath | IndexPath[]>(new IndexPath(0));
-	const transportService = transportServices[selectedIndexTransportServices.row]?.name;
-
-	const [transportServiceErrorMessage, setTransportServiceErrorMessage] = React.useState<string>("");
-
-	const [registrationNumberErrorMessage, setRegistrationNumberErrorMessage] = React.useState<string>("");
-
-	const [titleErrorMessage, setTitleErrorMessage] = React.useState<string>("");
-
-	const [descriptionErrorMessage, setDescriptionErrorMessage] = React.useState<string>("");
-
-
-	const [selectedIndex, setSelectedIndex] = React.useState<IndexPath | IndexPath[]>(new IndexPath(0));
-	const vehcileType = vehcileTypes[selectedIndex.row];
-
-	
-	const [selectedIndexBusType, setSelectedIndexBusType] = React.useState<IndexPath | IndexPath[]>(new IndexPath(0));
-	const routeType = routeTypes[selectedIndexBusType.row];
-
-
-	const [selectedStopping, setSelectedStopping] = React.useState<string>("");
-
-	const days = Array.from({ length: 10 }, (_, i) => ({
-		key: (i + 1).toString(),
-		value: `${i + 1}`
-	}));
-
-	const [selectedDaysIndex, setSelectedDaysIndex] = React.useState<IndexPath | IndexPath[]>(new IndexPath(0));
-	const selectedDays = days[selectedDaysIndex.row];
-
-
-	
-	const [selectedTagsIndex, setSelectedTagsIndex] = useState<IndexPath[]>([]);
-	
-	const tagsDisplayValue = selectedTagsIndex
-	.map((index) => tourTags[index.row].value)
-	.join(', ');
-
-
-	const onPhotosPress = (): void => {
-		console.log("photos presses");
-		setPhotosErrorMessage("");
-	};
-
-	function errorMessageHandler(value) {
-		setPhotosErrorMessage(value);
-	}
-
-
-	const onNoOfDaysSelect = (index): void => {
-		console.log("Slected index:"+index);
-		setSelectedDaysIndex(index);
-		
-		appStore.tour.setNoOfDays(days[index-1].value);
-	};
-
-	const loadTransportServices = async() => {
-			console.log("Load transport services...");
-			const config: AxiosRequestConfig = {
-				headers: {
-				  'Accept': 'application/json',
-				  'token': appStore.user.accessToken
-				} as RawAxiosRequestHeaders,
-			  };
-			  try {	
-				const response: AxiosResponse = await client.get(`/transportServices/list` , config);
-				setLoading(false);
-				console.log(response.status);
-				console.log(response.data);
-				if(response.data !=null && response.data.length > 0 ) {
-					setTransportServices(response.data);  
-					console.log("Name::"+response.data[0].name);
-					console.log("Id::"+response.data[0]._id);
-					appStore.bus.setTransportServiceId(response.data[0]._id);
-					appStore.bus.setTransportServiceName(response.data[0].name);
-				}else{
-					setTransportServiceErrorMessage("Please create Transport Service first.");
-				}
-			  } catch(err) {
-				console.log(err);
-				setLoading(false);
-			  }  
-			
-		};
-
-	
-
-	const onVehicleTypeSelect = (index): void => {
-		console.log("Slected index:"+index);
-		setSelectedIndex(index);
-		
-		appStore.tour.setVehicleType(vehcileTypes[index-1].name);
-	};
-
-
-	/*
-	useFocusEffect(
-		React.useCallback(() => {
-		
-			if(route.params?.reload){
-				loadTransportServices();
-				setLoading(false);
-			}
-			
-		  return () => {
-			
-		  };
-		}, [route.params?.reload])
-	);
-		*/
-	
-	
-	const onTransportServiceCreatePress = () => {
-		appStore.transportService.addOwner(appStore.user.name, appStore.user.mobileNumber);
-		navigation && navigation.navigate("TransportServiceAdd");
-	}
-
-	const isValidValues = (): any => {
-		
-		var inputValid =true;
-
-
-		if(!appStore.tour.title){
-			setTitleErrorMessage("Title is mandatory");	
-			inputValid =false;
+	const onPlacePicked = (data: any, details: any) => {
+		const name = (data?.description || data?.structured_formatting?.main_text || "").split(",")[0].trim();
+		const position = details?.geometry?.location;
+		refAutoComplete.current?.setAddressText("");
+		if (!name) return;
+		if (!position) {
+			Alert.alert("Couldn't add this place", "Its map position didn't load. Please search for it again.");
+			return;
 		}
+		const place = { place: name, latitude: Number(position.lat), longitude: Number(position.lng) };
+		const at = selectedPlace >= 0 && selectedPlace < places.length ? selectedPlace + 1 : places.length;
+		setPlaces([...places.slice(0, at), place, ...places.slice(at)]);
+		setSelectedPlace(-1);
+		setErrors((e) => ({ ...e, places: undefined }));
+	};
 
-		if(appStore.tour.photos && appStore.tour.photos.length == 0){
-			setPhotosErrorMessage("At least one photo should be there");
-			inputValid =false;	
+	const removePlace = (index: number) => {
+		setPlaces(places.filter((_, i) => i !== index));
+		setSelectedPlace(-1);
+	};
+
+	const movePlace = (index: number, by: number) => {
+		const to = index + by;
+		if (to < 0 || to >= places.length) return;
+		const next = places.slice();
+		[next[index], next[to]] = [next[to], next[index]];
+		setPlaces(next);
+		setSelectedPlace(selectedPlace === index ? to : selectedPlace);
+	};
+
+	const toggleTag = (tag: string) => setTags(tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag]);
+
+	const onCreatePress = async () => {
+		const found: typeof errors = {};
+		if (!title.trim()) found.title = "Give the tour a title";
+		if (places.length < 2) found.places = "Add at least two places: where it starts and where it goes";
+		setErrors(found);
+		if (found.title || found.places) return;
+		setCreating(true);
+		try {
+			const { data } = await client.post("/tours/create", {
+				title: title.trim(),
+				stoppingsPlaces: places.map((p) => ({ place: p.place, latitude: String(p.latitude), longitude: String(p.longitude) })),
+				noOfDays,
+				tags,
+				remarks: remarks.trim(),
+			}, { headers: { Accept: "application/json", token: appStore.user.accessToken } });
+			if (data?.success !== "true" || !data.id) throw new Error(data?.message || "The tour wasn't added");
+			// The list reloads with the new tour, which then opens so photos and the rest can be added.
+			navigation.navigate("TourList", { reload: true });
+			navigation.navigate("TourDetails", { id: data.id });
+		} catch (err: any) {
+			console.log("Could not add the tour", err);
+			Alert.alert("Not added", err?.response?.data?.message || err?.message || "Please check your connection and try again.");
+		} finally {
+			setCreating(false);
 		}
-
-		return inputValid;
-		
 	};
 
-	
-
-	
-
-	const onCreatePress1 = async() => {
-		console.log(JSON.stringify(toJS(appStore.tour)));	
-	}
-
-	const onCreatePress = async() => {
-		console.log(JSON.stringify(toJS(appStore.tour)));	
-
-
-		const config: AxiosRequestConfig = {
-			headers: {
-			  'Accept': 'application/json',
-			  'token': appStore.user.accessToken
-			} as RawAxiosRequestHeaders,
-		  };
-		  try {
-			  
-			  if(isValidValues()){
-				const response: AxiosResponse = await client.post(`/tours/create`, appStore.tour , config);
-				console.log(response.status);
-				console.log(response.data.json); 
-				appStore.bus.reset();
-				navigation && navigation.navigate("TourList", {reload: true});
-			  }
-			  
-		  } catch(err) {
-			console.log(err);
-		  }  
-	}
-
-	const renderOption = (vehcileType): React.ReactElement => (
-		<SelectItem key={vehcileType.name} title={evaProps => <View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-			<FontAwesome5 name="bus" size={24} color={getVehicleColor(vehcileType.name)}  />
-			<Text style={{ paddingHorizontal: 5}}>{vehcileType.name}</Text>
-		</View>} />
-	);
-
-	const renderOptionDays = (day): React.ReactElement => (
-		<SelectItem key={day.key} title={evaProps => <View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-			<Text style={{ paddingHorizontal: 5}}>{day.value}</Text>
-		</View>} />
-	);
-
-	const renderOptionBusTypes = (routeType): React.ReactElement => (
-		<SelectItem key={routeType.name} title={evaProps => <View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-			<FontAwesome5 name="bus" size={24} color={getRouteColor(routeType.name)} />
-			<Text style={{ paddingHorizontal: 5}}>{routeType.name}</Text>
-		</View>} />
-	);
-
-	const renderOptionTransportService = (transportService): React.ReactElement => (
-		<SelectItem key={transportService.name} title={evaProps => <View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-			<Text style={{ paddingHorizontal: 5}}>{transportService.name}</Text>
-		</View>} />
-	);
-
-	const onRegistrationNumberChange = (value): void => {
-		if(value.length != 0){
-			setRegistrationNumberErrorMessage("");
-		}
-		appStore.bus.setRegistrationNumber(value);
-	};
-
-	const onTitleChange = (value): void => {
-		if(value.length != 0){
-			setTitleErrorMessage("");
-		}
-		appStore.tour.setTitle(value);
-	};
-
-	const onDescriptionChange = (value): void => {
-		if(value.length != 0){
-			setDescriptionErrorMessage("");
-		}
-		appStore.bus.setDescription(value);
-	};
-
-	
-	const onDriverPress = (): void => {
-		//navigation.navigate("TourSchedules")
-	};
-
-	const onVehiclePress = (): void => {
-		navigation.navigate("TransportServiceVehicleSelect")
-	};
-
-	
-
-	
-	const onAddStopping = (stopping: string) => () =>  {
-       console.log(stopping);
-	   setSelectedStopping(stopping);
-       // setUploadPhotos(prevState => !prevState);
-    };
-
-	const onDeleteStopping = (stopping: string) => () =>  {
-		appStore.tour.deleteStoppingPlace(stopping);
-	};
-
-	
-
-	const onTagsSelect = (index: IndexPath) => {
-		setSelectedTagsIndex(index as IndexPath[]);
-		//appStore.vehcleSeatLayout.setDoorSeatNumbers(index);
-	};
-
-	const renderTagsOption = (column): React.ReactElement => (
-		<SelectItem key={column.key} title={evaProps => <View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-			<Text style={{ paddingHorizontal: 5}}>{column.value}</Text>
-		</View>} />
-	);
-
-	
-	
-	
 	return (
-		
-		<ScrollView keyboardShouldPersistTaps='handled'>
-			
+		<KeyboardAvoidingView style={styles.container} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+			<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
 
-			<View style={{ margin: 10}}>
-					<View style={styles.labelContainer}>
-						<Text style={styles.label}>Title</Text>
+				<View style={styles.intro}>
+					<MaterialIcons name="info-outline" size={16} color="#6B7280" />
+					<Text style={styles.introText}>Photos, preferred vehicles and locations, and schedules are added once the tour is created.</Text>
+				</View>
+
+				{/* Title */}
+				<Text style={styles.sectionTitle}>TITLE</Text>
+				<View style={styles.card}>
+					<View style={[styles.inputBox, !!errors.title && styles.inputBoxError]}>
+						<MaterialIcons name="title" size={18} color={PRIMARY} />
+						<TextInput
+							style={styles.input}
+							value={title}
+							onChangeText={(text) => { setTitle(text); if (text.trim()) setErrors((e) => ({ ...e, title: undefined })); }}
+							placeholder="Colombo to Nallathanniya – Sri Pada"
+							placeholderTextColor="#9CA3AF"
+							maxLength={MAX_TITLE}
+							selectionColor={PRIMARY}
+							cursorColor={PRIMARY}
+							accessibilityLabel="Title"
+						/>
 					</View>
-					<View style={titleCustomStyle}>
-						<TextInput style={styles.captionText} placeholder="Colombo to Nallathanniya -  Sripada Wandana" onChangeText={onTitleChange} value={appStore.tour.title} onFocus={() => setTitleFocus(true)} onBlur={() => setTitleFocus(false)} />
-					</View>	
-					{titleErrorMessage!="" && (
-						<Text style={styles.errorLabel}>{titleErrorMessage}</Text>	
-					)}
+					{errors.title ? <Text style={styles.errorText}>{errors.title}</Text> : null}
 				</View>
-			
 
-				<View style={{ margin: 10}}>
-					<View style={styles.labelContainer}>
-						<Text style={styles.label}>Stopping Locations</Text>
+				{/* Route */}
+				<View style={styles.sectionRow}>
+					<Text style={styles.sectionTitle}>ROUTE</Text>
+					{places.length ? <Text style={styles.sectionCount}>{places.length}</Text> : null}
+				</View>
+				<View style={styles.card}>
+					{places.length ? (
+						<View style={styles.timeline}>
+							{places.map((place, index) => {
+								const first = index === 0, last = index === places.length - 1;
+								const active = index === selectedPlace;
+								return (
+									<TouchableOpacity
+										key={`${place.place}_${index}`}
+										style={[styles.placeRow, active && styles.placeRowActive]}
+										activeOpacity={0.7}
+										onPress={() => setSelectedPlace(active ? -1 : index)}
+										accessibilityRole="button"
+										accessibilityState={{ selected: active }}
+										accessibilityHint="Adds the next place after this one">
+										<View style={styles.rail}>
+											{!first ? <View style={styles.railTop} /> : null}
+											<View style={[styles.dot, first && styles.dotStart, last && !first && styles.dotEnd]} />
+											{!last ? <View style={styles.railBottom} /> : null}
+										</View>
+										<View style={{ flex: 1, marginLeft: 6 }}>
+											<Text style={[styles.placeName, (first || last) && { fontWeight: "700" }]} numberOfLines={1}>{place.place}</Text>
+											{first || last ? <Text style={styles.placeMeta}>{first ? "Start" : "End"}</Text> : null}
+										</View>
+										{active ? (
+											<View style={styles.insertPill}>
+												<MaterialIcons name="subdirectory-arrow-right" size={12} color={PRIMARY} />
+												<Text style={styles.insertPillText}>Insert after</Text>
+											</View>
+										) : null}
+										<TouchableOpacity hitSlop={6} style={styles.iconBtn} disabled={first} onPress={() => movePlace(index, -1)}
+											accessibilityRole="button" accessibilityLabel={`Move ${place.place} up`}>
+											<MaterialIcons name="keyboard-arrow-up" size={20} color={first ? "#E5E7EB" : "#6B7280"} />
+										</TouchableOpacity>
+										<TouchableOpacity hitSlop={6} style={styles.iconBtn} disabled={last} onPress={() => movePlace(index, 1)}
+											accessibilityRole="button" accessibilityLabel={`Move ${place.place} down`}>
+											<MaterialIcons name="keyboard-arrow-down" size={20} color={last ? "#E5E7EB" : "#6B7280"} />
+										</TouchableOpacity>
+										<TouchableOpacity hitSlop={6} style={styles.iconBtn} onPress={() => removePlace(index)}
+											accessibilityRole="button" accessibilityLabel={`Remove ${place.place}`}>
+											<MaterialIcons name="close" size={18} color="#9CA3AF" />
+										</TouchableOpacity>
+									</TouchableOpacity>
+								);
+							})}
+						</View>
+					) : (
+						<View style={styles.placesEmpty}>
+							<MaterialIcons name="route" size={20} color="#A5B4FC" />
+							<Text style={styles.placesEmptyText}>Search the places the tour goes to, in order, starting where it leaves from.</Text>
+						</View>
+					)}
+					<GooglePlacesAutocomplete
+						ref={refAutoComplete}
+						placeholder={places[selectedPlace] ? `Add a place after ${places[selectedPlace].place}` : places.length ? "Add the next place" : "Where does it start?"}
+						minLength={2}
+						debounce={200}
+						timeout={20000}
+						fetchDetails
+						predefinedPlaces={[]}
+						keyboardShouldPersistTaps="handled"
+						enablePoweredByContainer={false}
+						onPress={onPlacePicked}
+						onFail={(error) => console.log(error)}
+						query={{ key: GOOGLE_PLACES_KEY, language: "en", components: "country:lk" }}
+						textInputProps={{ selectionColor: PRIMARY, cursorColor: PRIMARY, placeholderTextColor: "#9CA3AF" }}
+						renderLeftButton={() => (
+							<View style={styles.placesIcon}><MaterialIcons name="add-location-alt" size={18} color={PRIMARY} /></View>
+						)}
+						renderRow={(rowData) => {
+							const sub = rowData.structured_formatting?.secondary_text || "";
+							const i = sub.lastIndexOf(",");
+							return (
+								<View style={styles.resultRow}>
+									<MaterialIcons name="place" size={16} color={PRIMARY} />
+									<View style={{ flex: 1, marginLeft: 8 }}>
+										<Text style={styles.resultTitle} numberOfLines={1}>{rowData.structured_formatting?.main_text}</Text>
+										{sub ? <Text style={styles.resultSub} numberOfLines={1}>{i > 0 ? sub.slice(0, i) : sub}</Text> : null}
+									</View>
+								</View>
+							);
+						}}
+						styles={{
+							container: { flex: 0 },
+							textInputContainer: { backgroundColor: "#F7F9FC", borderRadius: 10, borderWidth: 1, borderColor: errors.places ? "#FCA5A5" : "#E4E9F2", alignItems: "center" },
+							textInput: { height: 44, marginBottom: 0, backgroundColor: "transparent", fontSize: 14, color: "#111827", paddingLeft: 0 },
+							listView: { backgroundColor: "#fff", borderRadius: 12, marginTop: 6, borderWidth: 1, borderColor: "#EEF0F5" },
+							row: { paddingVertical: 10, paddingHorizontal: 12 },
+							separator: { height: 1, backgroundColor: "#F3F4F6" },
+						}} />
+					{errors.places ? <Text style={styles.errorText}>{errors.places}</Text>
+						: places.length > 1 ? <Text style={styles.hint}>Tap a place to add the next one after it. Use the arrows to change the order.</Text> : null}
+				</View>
+
+				{/* Days and tags */}
+				<Text style={styles.sectionTitle}>DETAILS</Text>
+				<View style={styles.card}>
+					<Text style={styles.fieldLabel}>Number of days</Text>
+					<View style={styles.chips}>
+						{DAY_OPTIONS.map((d) => (
+							<TouchableOpacity key={d} style={[styles.dayChip, d === noOfDays && styles.dayChipActive]} onPress={() => setNoOfDays(d)}
+								accessibilityRole="radio" accessibilityState={{ selected: d === noOfDays }} accessibilityLabel={`${d} ${d === "1" ? "day" : "days"}`}>
+								<Text style={[styles.dayChipText, d === noOfDays && { color: "#FFFFFF" }]}>{d}</Text>
+							</TouchableOpacity>
+						))}
 					</View>
-					<View style={styles.descriptionInputContainer}>
-					<View style={{flexDirection: "row", flexWrap: "wrap"}}>
-						
-						{appStore.tour.stoppingsPlaces.map(function(stopping, index){
-						if(stopping == selectedStopping){
-							return <TouchableOpacity key={index} style={{flexDirection: "row" ,borderWidth: 1, padding: 2, margin: 2, borderColor: "#222"}} onPress={onAddStopping(stopping)}>
-										<Text style={{padding: 2}}>{stopping.place}</Text>
-										<AntDesign style={{top: 4}} name="close" size={18} color="red" onPress={onDeleteStopping(stopping)} />
+					<Text style={styles.hint}>{noOfDays === "1" ? "A day trip" : `${noOfDays} days, ${Number(noOfDays) - 1} ${noOfDays === "2" ? "night" : "nights"}`}</Text>
+
+					<Text style={[styles.fieldLabel, { marginTop: 18 }]}>Tags</Text>
+					<View style={styles.chips}>
+						{tourTags.map(({ key, value }) => {
+							const on = tags.includes(key);
+							return (
+								<TouchableOpacity key={key} style={[styles.tagChip, on && styles.tagChipActive]} onPress={() => toggleTag(key)}
+									accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
+									{on ? <MaterialIcons name="check" size={14} color={PRIMARY} /> : null}
+									<Text style={[styles.tagChipText, on && { color: PRIMARY }]}>{value}</Text>
 								</TouchableOpacity>
-						}else{
-							return <TouchableOpacity key={index} style={{flexDirection: "row" ,borderWidth: 1, padding: 2, margin: 2, borderColor: "#bbb"}} onPress={onAddStopping(stopping)}>
-										<Text style={{padding: 2}}>{stopping.place}</Text>
-										<AntDesign style={{top: 4}} name="close" size={18} color="red" onPress={onDeleteStopping(stopping)} />
-								</TouchableOpacity>
-						}
-						
-					})}	
-					
-					</View>	
-						<GooglePlacesAutocomplete
-				ref={refAutoComplete}
-				keyboardShouldPersistTaps={ "handled" }
-				styles={{
-					container:{
-						
-						borderColor: "grey",
-						borderWidth: 1
-					},
-					textInputContainer: {
-						marginTop: 0,
-						borderColor: 'grey',
-						borderWidth: 1
-					},
-					textInput: {
-						height: 38,
-						color: 'grey',
-						fontSize: 16
-					}
-				}}
-				
-				  renderRow={(rowData) => {
-					const title = rowData.structured_formatting.main_text;
-					var address=""
-					if(rowData.structured_formatting.secondary_text){
-						var lastIndex=rowData.structured_formatting.secondary_text.lastIndexOf(",");
-						if(lastIndex>0)
-				    		address = rowData.structured_formatting.secondary_text.slice(0,lastIndex);
-					}
-					
-					return (
-					 <View style={{ padding: 0 }}>
-					  
-					  <Text style={{ fontSize: 14 }}>{title}</Text>
-					  <Text style={{ fontSize: 14, color: '#777777',}}>{address}</Text>
-					 </View>
-					 );
-					}}
-				  placeholder='Enter Location'
-				  textInputProps={{
-					selectionColor:"#142169",
-					cursorColor:"#142169"
-				 }}
-				minLength={2}
-				 
+							);
+						})}
+					</View>
 
-				fetchDetails={true}
-				onPress={(data, details = null) => {
-					// 'details' is provided when fetchDetails = true
-					console.log(data);
-					console.log("*****");
-					console.log(data.description)
-					
-					var address=data.description;
-					
-					
-					if(data.description.indexOf(",")>0){
-					   var index=data.description.indexOf(",");
-				       address = data.description.slice(0,index);
-					}
-					
-					refAutoComplete.current?.setAddressText("");
-					
-					if(selectedStopping != ""){
-						var index = appStore.tour.getIndex(selectedStopping);
-						appStore.tour.addStoppingPlaceAtIndex(address,details.geometry.location.lat.toString(),details.geometry.location.lng.toString(),index+1);
-						setSelectedStopping("");
-					}else{
-						appStore.tour.addStoppingPlace(address,details.geometry.location.lat.toString(),details.geometry.location.lng.toString());
-					}
-					
-				}}
+					<Text style={[styles.fieldLabel, { marginTop: 18 }]}>Remarks <Text style={styles.optional}>(optional)</Text></Text>
+					<TextInput
+						style={styles.remarks}
+						value={remarks}
+						onChangeText={setRemarks}
+						placeholder="Anything travellers should know"
+						placeholderTextColor="#9CA3AF"
+						multiline
+						maxLength={1000}
+						selectionColor={PRIMARY}
+						cursorColor={PRIMARY}
+						accessibilityLabel="Remarks"
+					/>
+				</View>
+			</ScrollView>
 
-				onFail={(error) => console.error(error)}
-
-				predefinedPlaces={[]}
-				debounce={200}
-				timeout={20000}
-
-
-				query={{
-					key: 'AIzaSyDmFlx79dIq9lzTupQGttpE8m8eQ5ZS5yA',
-					language: 'en',
-					components: 'country:lk',
-					componentRestrictions:'country:lk',
-					libraries: 'places'
-				}}
-			/>
-					</View>	
-					{descriptionErrorMessage!="" && (
-						<Text style={styles.errorLabel}>{descriptionErrorMessage}</Text>	
+			<View style={[styles.footer, { paddingBottom: 12 + insets.bottom }]}>
+				<TouchableOpacity style={[styles.primaryBtn, creating && { opacity: 0.7 }]} onPress={onCreatePress} disabled={creating} activeOpacity={0.85}
+					accessibilityRole="button" accessibilityLabel="Create tour">
+					{creating ? <ActivityIndicator color="#FFFFFF" /> : (
+						<>
+							<MaterialIcons name="add-circle-outline" size={20} color="#FFFFFF" />
+							<Text style={styles.primaryBtnText}>Create Tour</Text>
+						</>
 					)}
-				</View>
-
-			
-			<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-				<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-					<Text style={{ padding: 5, paddingLeft: 10}}>No Of Days</Text>
-					<View style={{ margin: 10}}>
-					<Select
-						placeholder='Default'
-						value={appStore.tour.noOfDays}
-						selectedIndex={selectedIndex}
-						onSelect={(index: IndexPath) => onNoOfDaysSelect(index)}>
-						{days.map(renderOptionDays)}
-					</Select>
-				</View>
-				</View>
+				</TouchableOpacity>
 			</View>
-
-			<View style={{ margin: 10, borderRadius:10, borderWidth: 1, borderColor: "#eee"}}>	
-				<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-					<Text style={{ padding: 5, paddingLeft: 10}}>Tags</Text>
-					<View style={{ margin: 10}}>
-					<Select
-						multiSelect={true}
-						placeholder='Select options...'
-						value={tagsDisplayValue}
-						selectedIndex={selectedTagsIndex}
-						// Typings allow IndexPath | IndexPath[] here
-						// onSelect={(index) => setSelectedDoorSeatsIndex(index as IndexPath[])}
-						onSelect={(index) => onTagsSelect(index)}
-					>
-						{tourTags.map(renderTagsOption)}
-					</Select>
-					
-				</View>
-				</View>
-			</View>
-
-			
-			<Card style={{ margin: 10, borderRadius:10}} onPress={onPhotosPress}>	
-							<View style={{ flexDirection: "column",  justifyContent: 'space-between'}}>
-								<Text>Photos</Text>
-								<TourPhotosAddCard navigation={navigation} errorMessageHandler={errorMessageHandler} update={false}/>
-							</View>
-							{photosErrorMessage!="" && (
-									<Text style={styles.errorLabel}>{photosErrorMessage}</Text>	
-							)}
-			</Card>
-
-			
-			
-			<View>	
-				
-			</View>
-
-			
-			
-
-			
-
-           
-			
-			<View style={{flexDirection: "row", justifyContent: "space-between"}}>
-				<Button size="giant" style={{ flex: 3 , margin: 5, borderRadius:50, margin: 10}} onPress={()=>onCreatePress()}>Create</Button>
-			</View>
-			
-		</ScrollView>
-		
-		
-		
+		</KeyboardAvoidingView>
 	);
 };
 
 const styles = StyleSheet.create({
-	datepicker: {
-		width: 200,
+	container: { flex: 1, backgroundColor: "#F5F7FF" },
+	content: { padding: 16, paddingBottom: 24 },
+	intro: { flexDirection: "row", alignItems: "flex-start", gap: 6, paddingHorizontal: 4 },
+	introText: { flex: 1, fontSize: 12, lineHeight: 17, color: "#6B7280" },
+
+	sectionRow: { flexDirection: "row", alignItems: "center" },
+	sectionTitle: { marginTop: 18, marginBottom: 8, marginLeft: 4, fontSize: 12, fontWeight: "700", color: "#6B7280", letterSpacing: 0.8 },
+	sectionCount: { marginTop: 10, marginLeft: 8, fontSize: 11, fontWeight: "800", color: PRIMARY, backgroundColor: "#EEF2FF", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 1, overflow: "hidden" },
+	card: {
+		backgroundColor: "#fff", borderRadius: 18, padding: 16,
+		shadowColor: "#312E81", shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3,
 	},
-	errorLabel: {
-		color: "#8B0000", 
-		fontSize:12,
-		padding: 10
-	},
-	captionText: {
-		fontFamily: 'opensans-regular',
-		color: '#333',
-		flex: 1 
-	},
-	label: {
-		color:"#142169"
-	},
-	labelContainer: {
-        backgroundColor: "white", // Same color as background
-        alignSelf: "flex-start", // Have View be same width as Text inside
-        paddingHorizontal: 3, // Amount of spacing between border and first/last letter
-        marginStart: 10, // How far right do you want the label to start
-        zIndex: 1, // Label must overlap border
-        elevation: 1, // Needed for android
-        shadowColor: "white", // Same as background color because elevation: 1 creates a shadow that we don't want
-        position: "absolute", // Needed to be able to precisely overlap label with border
-        top: -12, // Vertical position of label. Eyeball it to see where label intersects border.
-    },
-	descriptionInputContainer: {
-		flex: 1,
-		flexDirection: "column", 
-		justifyContent: "space-between",
-		borderColor: "#ddd",
-        borderWidth: 1, // Create border
-        borderRadius: 8, // Not needed. Just make it look nicer.
-        padding: 8, // Also used to make it look nicer
-        zIndex: 0, // Ensure border has z-index of 0
-    },
-    inputContainer: {
-		flex: 1,
-		flexDirection: "row", 
-		justifyContent: "space-between",
-		borderColor: "#ddd",
-        borderWidth: 1, // Create border
-        borderRadius: 8, // Not needed. Just make it look nicer.
-        padding: 8, // Also used to make it look nicer
-        zIndex: 0, // Ensure border has z-index of 0
-    },
-	inputContainerFocus: {
-		flex: 1,
-		flexDirection: "row", 
-		justifyContent: "space-between",
-		borderColor: "#142169",
-        borderWidth: 1, // Create border
-        borderRadius: 8, // Not needed. Just make it look nicer.
-        padding: 8, // Also used to make it look nicer
-        zIndex: 0, // Ensure border has z-index of 0
-    },
-	disbaleText: {
-		fontSize: 16,
-		color: '#b1b0abff',
-	},
-	item: {
-		marginVertical: 8,
-		padding: 0,
-	},
-	itemContentIcon: {
-		fontSize: 20,
-		color: '#666',
-	}
-	
+
+	inputBox: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#F7F9FC", borderRadius: 10, borderWidth: 1, borderColor: "#E4E9F2", paddingHorizontal: 12 },
+	inputBoxError: { borderColor: "#FCA5A5" },
+	input: { flex: 1, height: 46, fontSize: 15, color: "#111827" },
+	errorText: { marginTop: 6, fontSize: 12, color: "#DC2626" },
+	hint: { marginTop: 8, fontSize: 12, color: "#6B7280" },
+
+	placesEmpty: { flexDirection: "row", alignItems: "center", gap: 8, paddingBottom: 12 },
+	placesEmptyText: { flex: 1, fontSize: 13, lineHeight: 18, color: "#6B7280" },
+	timeline: { marginBottom: 12 },
+	placeRow: { flexDirection: "row", alignItems: "center", minHeight: 48, borderRadius: 10, paddingRight: 2 },
+	placeRowActive: { backgroundColor: "#EEF2FF" },
+	rail: { width: 28, alignSelf: "stretch", alignItems: "center", justifyContent: "center" },
+	railTop: { position: "absolute", top: 0, bottom: "50%", width: 2, backgroundColor: "#E0E7FF" },
+	railBottom: { position: "absolute", top: "50%", bottom: 0, width: 2, backgroundColor: "#E0E7FF" },
+	dot: { width: 12, height: 12, borderRadius: 6, borderWidth: 3, borderColor: PRIMARY, backgroundColor: "#fff" },
+	dotStart: { borderColor: "#16A34A", backgroundColor: "#16A34A" },
+	dotEnd: { borderColor: "#DC2626", backgroundColor: "#DC2626" },
+	placeName: { fontSize: 14, fontWeight: "500", color: "#1E1B4B" },
+	placeMeta: { fontSize: 11, color: "#6B7280", marginTop: 1 },
+	insertPill: { flexDirection: "row", alignItems: "center", gap: 2, backgroundColor: "#fff", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, marginRight: 4 },
+	insertPillText: { fontSize: 11, fontWeight: "700", color: PRIMARY },
+	iconBtn: { width: 28, height: 32, alignItems: "center", justifyContent: "center" },
+	placesIcon: { height: 44, width: 36, alignItems: "center", justifyContent: "center" },
+	// flex: 1 so the text column gets the row's width; otherwise the titles collapse to zero width.
+	resultRow: { flex: 1, flexDirection: "row", alignItems: "center" },
+	resultTitle: { fontSize: 14, fontWeight: "600", color: "#1E1B4B" },
+	resultSub: { fontSize: 12, color: "#6B7280", marginTop: 1 },
+
+	fieldLabel: { marginBottom: 10, fontSize: 13, fontWeight: "600", color: "#374151" },
+	optional: { fontWeight: "400", color: "#9CA3AF" },
+	chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+	dayChip: { minWidth: 42, height: 42, borderRadius: 12, paddingHorizontal: 8, borderWidth: 1, borderColor: "#E4E9F2", backgroundColor: "#F7F9FC", alignItems: "center", justifyContent: "center" },
+	dayChipActive: { borderColor: PRIMARY, backgroundColor: PRIMARY },
+	dayChipText: { fontSize: 14, fontWeight: "700", color: "#374151" },
+	tagChip: { flexDirection: "row", alignItems: "center", gap: 5, borderRadius: 999, borderWidth: 1, borderColor: "#E4E9F2", backgroundColor: "#F7F9FC", paddingHorizontal: 12, paddingVertical: 9 },
+	tagChipActive: { borderColor: PRIMARY, backgroundColor: "#EEF2FF" },
+	tagChipText: { fontSize: 13, fontWeight: "600", color: "#374151" },
+	remarks: { minHeight: 90, maxHeight: 180, borderWidth: 1, borderColor: "#E4E9F2", borderRadius: 10, padding: 12, fontSize: 14, color: "#111827", backgroundColor: "#F7F9FC", textAlignVertical: "top" },
+
+	footer: { paddingHorizontal: 16, paddingTop: 12, backgroundColor: "#F5F7FF", borderTopWidth: 1, borderTopColor: "#E5E7EB" },
+	primaryBtn: { flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center", backgroundColor: PRIMARY, borderRadius: 14, minHeight: 52 },
+	primaryBtnText: { color: "#fff", fontSize: 16, fontWeight: "700" },
 });
 
-export default observer(BusAdd);
+export default observer(TourAdd);
