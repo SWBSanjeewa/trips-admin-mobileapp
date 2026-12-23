@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
@@ -9,8 +9,8 @@ import { useStore } from "mobx-store-provider";
 import { format } from "date-fns/format";
 
 import AppStore from "../../../store/AppStore";
-import { PlanItem, dayLabel, formatPlanTime, formatPlanTimes, planErrorMessage, planKindOf, planTitleOf, saveTourPlan } from "../../../app/tour-plan";
-import { timesFromRoute } from "../../../app/plan-timing";
+import { PlanItem, dayLabel, formatPlanTimes, planErrorMessage, planKindOf, planTitleOf, saveTourPlan } from "../../../app/tour-plan";
+import { fillMissingTimes } from "../../../app/plan-timing";
 import { scheduleStatusNow } from "../../../app/schedule-format";
 import { RoadRoute, fetchRoadRoute, formatDistance, formatDriveTime, routeKey } from "../../../app/road-route";
 
@@ -97,9 +97,37 @@ const TourPlanMap = (): React.ReactElement => {
 		return road && road !== "failed" ? road : null;
 	};
 	const roadsFailed = dayLines.some((line) => line.key && roads[line.key] === "failed" && (!day || line.day === day));
-	// Still waiting for a road route of the days in view.
-	const roadsLoading = dayLines.some((line) => line.key && !roads[line.key] && (!day || line.day === day));
-	const [timing, setTiming] = useState(false);
+
+	// For admins: once every day's road route has come (or failed), the plan's missing times are worked out
+	// from it and saved; times already set stay as they are. Tried once for each state of the plan.
+	const mayEdit = !!schedule && appStore.user.isAdmin && !["Cancelled", "Tour Completed"].includes(schedule.status);
+	const roadsSettled = dayLines.every((line) => !line.key || !!roads[line.key]);
+	const [filledNote, setFilledNote] = useState("");
+	const triedFill = useRef(new Set<string>());
+	const planState = `${schedule?.id}|${plan.map((item) => `${item.id}@${item.time}`).join(",")}`;
+	useEffect(() => {
+		if (!mayEdit || !roadsSettled || !plan.length || triedFill.current.has(planState)) return;
+		triedFill.current.add(planState);
+		const legsByDay: Record<number, any[]> = {};
+		dayLines.forEach((line) => {
+			const road = line.key ? roads[line.key] : undefined;
+			if (!line.key) legsByDay[line.day] = [];
+			else if (road && road !== "failed") legsByDay[line.day] = road.legs;
+		});
+		// A day whose places are all missing from the map has no line, and nothing to drive.
+		days.forEach((d) => { if (!dayLines.some((line) => line.day === d)) legsByDay[d] = []; });
+		const result = fillMissingTimes(plan, legsByDay, schedule.startTime || "");
+		if (!result.filled) return;
+		saveTourPlan(schedule.id, result.plan, appStore.user.accessToken)
+			.then((saved) => {
+				appStore.tourSchedules.updateTourScheduleFields(schedule.id, { tourPlan: saved });
+				setFilledNote(`${result.filled} missing ${result.filled === 1 ? "time was" : "times were"} filled in from the road route and saved.`);
+			})
+			.catch((err) => {
+				console.log(err);
+				setFilledNote(`Couldn't save the times worked out from the road route: ${planErrorMessage(err)}`);
+			});
+	}, [mayEdit, roadsSettled, planState]);
 
 	const fit = (animated = true) => {
 		if (points.length > 1) map.current?.fitToCoordinates(points, { edgePadding: EDGE, animated });
@@ -133,41 +161,6 @@ const TourPlanMap = (): React.ReactElement => {
 
 	// Admins change the plan on the Tour Plan page.
 	const canEdit = appStore.user.isAdmin && !["Cancelled", "Tour Completed"].includes(schedule.status);
-
-	// Times from the road route, for the chosen day or every day.
-	const onSetTimesPress = () => {
-		const scope = day ? [day] : days;
-		const legsByDay: Record<number, any[]> = {};
-		scope.forEach((d) => {
-			const line = dayLines.find((l) => l.day === d);
-			const road = roadOf(d);
-			if (!line?.key) legsByDay[d] = [];
-			else if (road) legsByDay[d] = road.legs;
-		});
-		const result = timesFromRoute(plan, legsByDay, scope, schedule.startTime || "");
-		const changed = result.days.reduce((sum, d) => sum + d.changed, 0);
-		const lines = result.days.map((d) => d.skipped ? `Day ${d.day}: skipped, ${d.skipped}.`
-			: `Day ${d.day}: from ${formatPlanTime(d.startsAt)}, ${d.changed} ${d.changed === 1 ? "time" : "times"} changed${d.pastMidnight ? "; it runs past midnight, so the last items keep their times" : ""}.`);
-		if (!changed) {
-			Alert.alert("Times already match", lines.join("\n"));
-			return;
-		}
-		Alert.alert("Set times from the route?", `${lines.join("\n")}\n\nEach day starts at its first item's time. Stays are kept, and the driving time from Google is added between places, to the nearest 5 minutes.`, [
-			{ text: "Cancel", style: "cancel" },
-			{ text: "Set times", onPress: async () => {
-				setTiming(true);
-				try {
-					const saved = await saveTourPlan(schedule.id, result.plan, appStore.user.accessToken);
-					appStore.tourSchedules.updateTourScheduleFields(schedule.id, { tourPlan: saved });
-				} catch (err) {
-					console.log(err);
-					Alert.alert("Not saved", planErrorMessage(err));
-				} finally {
-					setTiming(false);
-				}
-			} },
-		]);
-	};
 	const onEditPress = () => navigation.navigate("TourPlan", { id: schedule.id });
 	const editLink = canEdit ? (
 		<TouchableOpacity style={styles.editLink} onPress={onEditPress} hitSlop={8} accessibilityRole="button" accessibilityLabel="Edit the tour plan">
@@ -292,15 +285,11 @@ const TourPlanMap = (): React.ReactElement => {
 
 			{/* The plan, in order; tap one to go to it */}
 			<ScrollView style={styles.list} contentContainerStyle={{ padding: 12, paddingBottom: 12 + insets.bottom }}>
-				{canEdit && lines.length ? (
-					<TouchableOpacity style={[styles.timesButton, (roadsLoading || timing) && { opacity: 0.6 }]} onPress={onSetTimesPress} disabled={roadsLoading || timing}
-						activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={day ? `Set Day ${day}'s times from the route` : "Set times from the route"}>
-						{timing ? <ActivityIndicator size="small" color={PRIMARY} /> : <MaterialIcons name="schedule" size={18} color={PRIMARY} />}
-						<View style={{ flex: 1 }}>
-							<Text style={styles.timesButtonText}>{day ? `Set Day ${day}'s Times from the Route` : "Set Times from the Route"}</Text>
-							<Text style={styles.timesButtonHint}>{roadsLoading ? "Waiting for the road route…" : "From each day's first time, with driving times added"}</Text>
-						</View>
-					</TouchableOpacity>
+				{filledNote ? (
+					<View style={styles.filledNote}>
+						<MaterialIcons name="schedule" size={16} color={PRIMARY} />
+						<Text style={styles.filledNoteText}>{filledNote}</Text>
+					</View>
 				) : null}
 				{roadsFailed ? (
 					<TouchableOpacity style={styles.roadNote} onPress={() => setRoadsAsked((n) => n + 1)} accessibilityRole="button">
@@ -385,9 +374,8 @@ const styles = StyleSheet.create({
 	listDay: { fontSize: 12, fontWeight: "800", letterSpacing: 0.5, textTransform: "uppercase" },
 	listDayRoad: { fontSize: 12, color: "#6B7280" },
 	roadNote: { flexDirection: "row", alignItems: "center", gap: 6, padding: 10, marginBottom: 8, borderRadius: 10, backgroundColor: "#FFFBEB" },
-	timesButton: { flexDirection: "row", alignItems: "center", gap: 10, padding: 12, marginBottom: 8, borderRadius: 12, backgroundColor: "#EEF2FF", borderWidth: 1, borderColor: "#C7D2FE" },
-	timesButtonText: { fontSize: 14, fontWeight: "700", color: PRIMARY },
-	timesButtonHint: { marginTop: 1, fontSize: 12, color: "#6B7280" },
+	filledNote: { flexDirection: "row", alignItems: "center", gap: 6, padding: 10, marginBottom: 8, borderRadius: 10, backgroundColor: "#EEF2FF" },
+	filledNoteText: { flex: 1, fontSize: 12, color: "#3730A3" },
 	roadNoteText: { flex: 1, fontSize: 12, color: "#92400E" },
 	row: { flexDirection: "row", alignItems: "center", gap: 10, padding: 10, marginBottom: 6, borderRadius: 12, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#EEF0F5" },
 	rowActive: { borderColor: PRIMARY, backgroundColor: "#EEF2FF" },

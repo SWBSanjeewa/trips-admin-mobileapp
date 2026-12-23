@@ -22,43 +22,41 @@ const stayOf = (item: PlanItem): number => {
 	return item.durationMinutes || 0;
 };
 
-export type DayTiming = { day: number; changed: number; startsAt: string; skipped?: string; pastMidnight?: boolean };
-
 /**
- * The plan with each day's times worked out from the road route: from the day's first time (on day 1 the
- * schedule's start time when it has none), each item's stay is added and then the drive to the next place.
- * legsByDay[day] holds the drives between that day's places, in plan order. Items without a place are
- * where the one before them is. Days that would run past midnight keep their times from there on.
+ * The plan with its missing times worked out from the road route; times already set are kept as they are.
+ * Through each day the clock is set by every item that has a time (on day 1 the schedule's start time
+ * stands in for a first item without one); each item's stay is added, then the drive to the next place.
+ * legsByDay[day] holds the drives between that day's places, in plan order; a day without it is left alone.
+ * Items without a place are where the one before them is. Nothing is filled past midnight.
  */
-export const timesFromRoute = (plan: PlanItem[], legsByDay: Record<number, RoadLeg[]>, days: number[], scheduleStartTime: string):
-	{ plan: PlanItem[]; days: DayTiming[] } => {
+export const fillMissingTimes = (plan: PlanItem[], legsByDay: Record<number, RoadLeg[]>, scheduleStartTime: string):
+	{ plan: PlanItem[]; filled: number } => {
 	const next = plan.map((item) => ({ ...item }));
-	const result: DayTiming[] = [];
+	let filled = 0;
+	const days = [...new Set(next.map((item) => item.day))];
 	days.forEach((day) => {
-		const items = next.filter((item) => item.day === day);
 		const legs = legsByDay[day];
-		if (!items.length) return;
-		if (!legs) { result.push({ day, changed: 0, startsAt: "", skipped: "no road route" }); return; }
-		const first = toMinutes(items[0].time) ?? (day === 1 ? toMinutes(scheduleStartTime) : null);
-		if (first === null) { result.push({ day, changed: 0, startsAt: "", skipped: "its first item has no time" }); return; }
-		let clock = first, placeIndex = -1, changed = 0, pastMidnight = false;
+		if (!legs) return;
+		const items = next.filter((item) => item.day === day);
+		let clock: number | null = day === 1 && !items[0].time ? toMinutes(scheduleStartTime) : null;
+		let placeIndex = -1;
 		for (const item of items) {
 			if (hasPlace(item)) {
 				// The drive from the last place to this one (none before the day's first place).
-				if (placeIndex >= 0) clock += (legs[placeIndex]?.durationSeconds || 0) / 60;
+				if (placeIndex >= 0 && clock !== null) clock += (legs[placeIndex]?.durationSeconds || 0) / 60;
 				placeIndex++;
 			}
-			const at = item === items[0] ? first : rounded(clock);
-			if (at >= DAY) { pastMidnight = true; break; }
-			const stay = stayOf(item);
-			const time = toTime(at);
-			const endTime = item.endTime ? toTime(at + stay) : "";
-			if (time !== item.time || endTime !== (item.endTime || "")) changed++;
-			item.time = time;
-			if (item.endTime) item.endTime = endTime;
-			clock += stay;   // kept exact, so rounding doesn't add up
+			const own = toMinutes(item.time);
+			if (own !== null) {
+				clock = own;
+			} else if (clock !== null) {
+				const at = item === items[0] ? clock : rounded(clock);
+				if (at >= DAY) break;
+				item.time = toTime(at);
+				filled++;
+			}
+			if (clock !== null) clock += stayOf(item);
 		}
-		result.push({ day, changed, startsAt: toTime(first), pastMidnight });
 	});
-	return { plan: next, days: result };
+	return { plan: next, filled };
 };
