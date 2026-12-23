@@ -457,7 +457,7 @@ export const BusJourneyLiveCard = ({ navigation }): CardElement => {
 				return;
 			}
 			
-			if(runsOnDate(journey, new Date())){
+			if(runsOnDate(appStore.bus, journey, new Date())){
 				
 				var deltaLatitude = Math.abs(stopping.latitude - currentLocation.latitude);
 				var deltaLongitude = Math.abs(stopping.longitude - currentLocation.longitude);

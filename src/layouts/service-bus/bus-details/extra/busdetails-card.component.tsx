@@ -148,6 +148,7 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 			// Clear whatever bus was open before; the stops and passengers below are appended.
 			appStore.bus.reset();
 			appStore.bus.populate(response.data);
+			appStore.bus.setBusDates(response.data.extraDates, response.data.notRunningDates);
 
 			console.log("Populate finished!!");
 			console.log(JSON.stringify(toJS(appStore.bus)));
@@ -159,7 +160,6 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 		    }
 			if(response.data.journey != null){
 				appStore.bus.setJourneyRunningDays(response.data.journey.runningDays);
-				appStore.bus.setExtraDates("journey", response.data.journey.extraDates);
 				response.data.journey.stoppings.forEach(element => {
 					console.log("Adding place:"+element.place); 
 					appStore.bus.addJourneyStopping( element.place,
@@ -171,7 +171,6 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 		    }
 			if(response.data.returnJourney != null){
 				appStore.bus.setReturnJourneyRunningDays(response.data.returnJourney.runningDays);
-				appStore.bus.setExtraDates("returnJourney", response.data.returnJourney.extraDates);
 				response.data.returnJourney.stoppings.forEach(element => {
 					appStore.bus.addReturnJourneyStopping( element.place,
 					Number(element.latitude),
@@ -333,8 +332,8 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 	const driverCount = (bus.drivers || []).length;
 
 	// The date is greyed out when neither journey runs on it.
-	const journeyRuns = runsOnDate(bus.journey, selectedDate);
-	const returnJourneyRuns = runsOnDate(bus.returnJourney, selectedDate);
+	const journeyRuns = runsOnDate(bus, bus.journey, selectedDate);
+	const returnJourneyRuns = runsOnDate(bus, bus.returnJourney, selectedDate);
 	const busRunsOnDate = journeyRuns || returnJourneyRuns;
 	const runsText = (!busRunsOnDate ? "Doesn't run"
 		: journeyRuns && returnJourneyRuns ? "Runs"
@@ -353,7 +352,7 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 		const days = parseRunningDays(journey.runningDays);
 		// Live positions are always sent for today, so other dates can't go live. Today has to be one of
 		// the journey's running days, or ticked on the Schedule page.
-		const runs = runsOnDate(journey, selectedDate);
+		const runs = runsOnDate(bus, journey, selectedDate);
 		const canGoLive = isToday(selectedDate) && runs;
 		return (
 			<View style={styles.card}>

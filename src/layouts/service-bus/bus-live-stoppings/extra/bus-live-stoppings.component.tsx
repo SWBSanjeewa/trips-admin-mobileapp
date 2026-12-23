@@ -121,7 +121,7 @@ const BusLiveStoppings = ({ navigation }: any): React.ReactElement => {
 		const passedTime = (place: string) => journeyPassed.find((p) => p.place === place)?.time;
 		const passedCount = stops.filter((s) => passedTime(s.place)).length;
 		const lastPassedIndex = stops.reduce((last, s, i) => (passedTime(s.place) ? i : last), -1);
-		const runsToday = runsOnDate(journey, day);
+		const runsToday = runsOnDate(appStore.bus, journey, day);
 		const nextIndex = runsToday ? stops.findIndex((s, i) => i > lastPassedIndex && !passedTime(s.place)) : -1;
 		const first = stops[0];
 		const last = stops.length > 1 ? stops[stops.length - 1] : undefined;

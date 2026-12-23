@@ -8,7 +8,7 @@ import axios from "axios";
 import { differenceInMinutes, format, isToday, parse, parseISO, startOfToday } from "date-fns";
 
 import AppStore from "../../../../store/AppStore";
-import { isExtraDate, runsRegularly } from "../../../../services/running-days";
+import { isExtraDate, isNotRunningDate, runsOnDate, runsRegularly } from "../../../../services/running-days";
 import { stopTime, toDate } from "../../journey-stops/stop-time";
 import { BASE_URL } from "../../../../config";
 
@@ -140,38 +140,93 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 		load();
 	}, [load]));
 
-	// Lets a journey run on this date although it isn't one of its running days, which allows Go Live.
-	const [savingExtra, setSavingExtra] = useState<Record<string, boolean>>({});
-	const setExtraDay = async (field: JourneyInfo["field"], runs: boolean) => {
-		setSavingExtra((prev) => ({ ...prev, [field]: true }));
+	// For the whole bus, both journeys: run on this date besides the running days (allows Go Live), or not
+	// run on it at all. A date is in one list at most; the server takes it off the other.
+	const [savingDate, setSavingDate] = useState<"" | "extraDates" | "notRunningDates">("");
+	const setBusDate = async (list: "extraDates" | "notRunningDates", on: boolean) => {
+		setSavingDate(list);
 		try {
-			const response = await client.put(`/buses/${busId}/extraDates`, { journey: field, date, runs }, {
+			const response = await client.put(`/buses/${busId}/${list}`, { date, on }, {
 				headers: { Accept: "application/json", token: appStore.user.accessToken },
 			});
 			if (response.data?.success !== "true") throw new Error(response.data?.message);
 			// The store may hold another bus by now.
-			if (appStore.bus.objectId === busId) appStore.bus.setExtraDate(field, date, runs);
+			if (appStore.bus.objectId === busId) appStore.bus.setBusDates(response.data.extraDates, response.data.notRunningDates);
 		} catch (err: any) {
-			console.log("Could not save the extra day", err);
+			console.log("Could not save the day", err);
 			Alert.alert("Not saved", err?.response?.data?.message
 				|| (err?.request && !err.response ? "Please check your connection and try again." : "The server couldn't save this. Please try again later."));
 		} finally {
-			if (mounted.current) setSavingExtra((prev) => ({ ...prev, [field]: false }));
+			if (mounted.current) setSavingDate("");
 		}
 	};
 
-	const renderJourney = ({ type, field, title, journey, color, tint, icon }: JourneyInfo) => {
+	const bus = appStore.bus;
+	const extraDay = isExtraDate(bus, day);
+	const dayOff = isNotRunningDate(bus, day);
+	const regularJourneys = journeys.filter(({ journey }) => runsRegularly(journey, day));
+	const notRegular = journeys.filter(({ journey }) => !runsRegularly(journey, day));
+	// Past days can't be changed any more.
+	const canChangeDay = day >= startOfToday();
+	const dayWord = today ? "today" : "on this day";
+
+	const renderDayOption = (list: "extraDates" | "notRunningDates", checked: boolean, title: string, hint: string, color: string, tint: string) => (
+		<TouchableOpacity
+			style={[styles.extraRow, checked && { backgroundColor: tint }]}
+			onPress={() => setBusDate(list, !checked)}
+			disabled={!!savingDate}
+			activeOpacity={0.8}
+			accessibilityRole="checkbox"
+			accessibilityState={{ checked, busy: savingDate === list }}
+			accessibilityLabel={title}>
+			{savingDate === list
+				? <ActivityIndicator size="small" color={color} style={styles.extraIcon} />
+				: <MaterialIcons name={checked ? "check-box" : "check-box-outline-blank"} size={24} color={checked ? color : "#6B7280"} />}
+			<View style={styles.extraBody}>
+				<Text style={styles.extraTitle}>{title}</Text>
+				<Text style={styles.extraHint}>{hint}</Text>
+			</View>
+		</TouchableOpacity>
+	);
+
+	const renderDayCard = () => {
+		if (!canChangeDay) return null;
+		const status = dayOff ? `Not running ${dayWord}`
+			: extraDay ? `Runs ${dayWord} as an extra day`
+			: regularJourneys.length === 2 ? `Both journeys run ${dayWord}`
+			: regularJourneys.length === 1 ? `Only the ${regularJourneys[0].title} runs ${dayWord}`
+			: `Doesn't usually run ${dayWord}`;
+		return (
+			<View>
+				<Text style={styles.sectionTitle}>{today ? "TODAY" : "THIS DAY"}</Text>
+				<View style={styles.card}>
+					<View style={styles.statusRowTop}>
+						<MaterialIcons name={dayOff ? "event-busy" : "event-available"} size={18} color={dayOff ? "#B91C1C" : PASSED} />
+						<Text style={styles.dayStatus}>{status}</Text>
+					</View>
+					{notRegular.length > 0 && !dayOff
+						? renderDayOption("extraDates", extraDay, today ? "Run today" : "Run on this day",
+							`${notRegular.length === 2 ? "Not one of its usual running days" : `The ${notRegular[0].title} doesn't usually run ${dayWord}`}. Tick to run ${notRegular.length === 2 ? "both journeys" : "it"} and allow Go Live${today ? "" : " on the day"}.`,
+							PASSED, "#D1FAE5")
+						: null}
+					{regularJourneys.length > 0 || extraDay || dayOff
+						? renderDayOption("notRunningDates", dayOff, today ? "Not running today" : "Not running on this day",
+							`Neither journey runs ${dayWord}${dayOff ? "" : ", even on a usual running day"}, and Go Live is off.`,
+							"#B91C1C", "#FEE2E2")
+						: null}
+				</View>
+			</View>
+		);
+	};
+
+	const renderJourney = ({ type, title, journey, color, tint, icon }: JourneyInfo) => {
 		const journeyPassed = passed[type] || [];
 		const { live, text: liveText } = liveState(lastSeen[type]);
 		const stops: any[] = journey.stoppings.slice();
 		const passedTime = (place: string) => journeyPassed.find((p) => p.place === place)?.time;
 		const passedCount = stops.filter((s) => passedTime(s.place)).length;
 		const lastPassedIndex = stops.reduce((last, s, i) => (passedTime(s.place) ? i : last), -1);
-		const regular = runsRegularly(journey, day);
-		const extra = isExtraDate(journey, day);
-		const runsToday = regular || extra;
-		// Past days can't be changed any more.
-		const canTick = !regular && day >= startOfToday();
+		const runsToday = runsOnDate(bus, journey, day);
 		const nextIndex = runsToday ? stops.findIndex((s, i) => i > lastPassedIndex && !passedTime(s.place)) : -1;
 		const first = stops[0];
 		const last = stops.length > 1 ? stops[stops.length - 1] : undefined;
@@ -180,7 +235,7 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 
 		const status = finished ? "Journey completed"
 			: lastPassedIndex >= 0 ? `Last passed ${stops[lastPassedIndex].place}`
-			: runsToday ? (today || day > new Date() ? "Not started yet" : "No stops were passed") : `Doesn't run ${today ? "today" : "on this day"}`;
+			: runsToday ? (today || day > new Date() ? "Not started yet" : "No stops were passed") : dayOff ? `Not running ${dayWord}` : `Doesn't run ${dayWord}`;
 		const statusIcon = finished ? "flag" : lastPassedIndex >= 0 ? "directions-bus" : runsToday ? "schedule" : "event-busy";
 
 		const renderStop = (stop: any, index: number) => {
@@ -296,24 +351,6 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 								<MaterialIcons name={statusIcon} size={16} color={finished ? PASSED : "#6B7280"} />
 								<Text style={styles.statusText} numberOfLines={1}>{status}</Text>
 							</View>
-							{canTick ? (
-								<TouchableOpacity
-									style={[styles.extraRow, extra && { backgroundColor: tint }]}
-									onPress={() => setExtraDay(field, !extra)}
-									disabled={!!savingExtra[field]}
-									activeOpacity={0.8}
-									accessibilityRole="checkbox"
-									accessibilityState={{ checked: extra, busy: !!savingExtra[field] }}
-									accessibilityLabel={`Run ${title} ${today ? "today" : "on this day"}`}>
-									{savingExtra[field]
-										? <ActivityIndicator size="small" color={color} style={styles.extraIcon} />
-										: <MaterialIcons name={extra ? "check-box" : "check-box-outline-blank"} size={24} color={extra ? color : "#6B7280"} />}
-									<View style={styles.extraBody}>
-										<Text style={styles.extraTitle}>{today ? "Run today" : "Run on this day"}</Text>
-										<Text style={styles.extraHint}>Not one of its usual running days. Tick to allow Go Live{today ? "" : " on the day"}.</Text>
-									</View>
-								</TouchableOpacity>
-							) : null}
 							<View style={styles.divider} />
 							{stops.map(renderStop)}
 						</>
@@ -349,6 +386,7 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 				</TouchableOpacity>
 			) : null}
 
+			{renderDayCard()}
 			{journeys.map(renderJourney)}
 		</ScrollView>
 	);
@@ -392,6 +430,8 @@ const styles = StyleSheet.create({
 	progressFill: { height: 8, borderRadius: 4, backgroundColor: PASSED },
 	statusRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 12 },
 	statusText: { flex: 1, fontSize: 13, fontWeight: "600", color: "#4B5563" },
+	statusRowTop: { flexDirection: "row", alignItems: "center", gap: 8 },
+	dayStatus: { flex: 1, fontSize: 15, fontWeight: "700", color: "#1E1B4B" },
 	extraRow: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, marginTop: 12, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: "#F3F4F6" },
 	extraIcon: { width: 24, height: 24 },
 	extraBody: { flex: 1 },

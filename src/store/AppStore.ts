@@ -376,8 +376,6 @@ const StoppingPlace = types.model({
 const Route = types.model({
   stoppings: types.array(Stopping),
   runningDays: types.string,
-  // Single dates ("2026-12-19") it runs on besides its running days; ticked on the Schedule page.
-  extraDates: types.array(types.string),
   live: types.optional(types.boolean, false)
 })
 
@@ -407,6 +405,11 @@ const NewBusStore = types
       runningDays: "2,3,4,5,6",
       live: false
     }),
+    // Single dates ("2026-12-19") for both journeys, ticked on the Schedule page; a date is in one list at most.
+    // Runs on these besides the running days:
+    extraDates: types.array(types.string),
+    // Doesn't run on these, even on a running day:
+    notRunningDates: types.array(types.string),
   })
   .actions((self) => ({
     reset() {
@@ -422,8 +425,8 @@ const NewBusStore = types
       self.passengers = Passenger[0];
       self.journey.stoppings = Stopping[0];
       self.returnJourney.stoppings = Stopping[0];
-      self.journey.extraDates = cast([]);
-      self.returnJourney.extraDates = cast([]);
+      self.extraDates = cast([]);
+      self.notRunningDates = cast([]);
       self.journey.live=false;
       self.returnJourney.live=false;
       self.transportServiceId = "";
@@ -451,13 +454,10 @@ const NewBusStore = types
     setObjectId(objectId) {
       self.objectId = objectId;
     },
-    // `name` is "journey" or "returnJourney".
-    setExtraDates(name, dates) {
-      self[name].extraDates = dates || [];
-    },
-    setExtraDate(name, date, runs) {
-      const others = self[name].extraDates.filter((d) => d !== date);
-      self[name].extraDates = runs ? [...others, date] : others;
+    // Both lists as the server has them.
+    setBusDates(extraDates, notRunningDates) {
+      self.extraDates = cast(Array.isArray(extraDates) ? extraDates : []);
+      self.notRunningDates = cast(Array.isArray(notRunningDates) ? notRunningDates : []);
     },
     setCountryCode(countryCode) {
       self.countryCode = countryCode;
