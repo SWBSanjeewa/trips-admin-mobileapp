@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useFocusEffect, useRoute } from "@react-navigation/native";
 import { observer } from "mobx-react";
 import { useStore } from "mobx-store-provider";
@@ -8,7 +8,7 @@ import axios from "axios";
 import { differenceInMinutes, format, isToday, parse, parseISO, startOfToday } from "date-fns";
 
 import AppStore from "../../../../store/AppStore";
-import { isExtraDate, isNotRunningDate, runsOnDate, runsRegularly } from "../../../../services/running-days";
+import { busDateNote, isExtraDate, isNotRunningDate, runsOnDate, runsRegularly } from "../../../../services/running-days";
 import { stopTime, toDate } from "../../journey-stops/stop-time";
 import { BASE_URL } from "../../../../config";
 
@@ -143,25 +143,36 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 	// For the whole bus, both journeys: run on this date besides the running days (allows Go Live), or not
 	// run on it at all. A date is in one list at most; the server takes it off the other.
 	const [savingDate, setSavingDate] = useState<"" | "extraDates" | "notRunningDates">("");
-	const setBusDate = async (list: "extraDates" | "notRunningDates", on: boolean) => {
+	const setBusDate = async (list: "extraDates" | "notRunningDates", on: boolean, note = ""): Promise<boolean> => {
 		setSavingDate(list);
 		try {
-			const response = await client.put(`/buses/${busId}/${list}`, { date, on }, {
+			const response = await client.put(`/buses/${busId}/${list}`, { date, on, note }, {
 				headers: { Accept: "application/json", token: appStore.user.accessToken },
 			});
 			if (response.data?.success !== "true") throw new Error(response.data?.message);
 			// The store may hold another bus by now.
 			if (appStore.bus.objectId === busId) appStore.bus.setBusDates(response.data.extraDates, response.data.notRunningDates);
+			return true;
 		} catch (err: any) {
 			console.log("Could not save the day", err);
 			Alert.alert("Not saved", err?.response?.data?.message
 				|| (err?.request && !err.response ? "Please check your connection and try again." : "The server couldn't save this. Please try again later."));
+			return false;
 		} finally {
 			if (mounted.current) setSavingDate("");
 		}
 	};
 
+	// Ticking a box, or changing its note, asks why first.
+	const [noteFor, setNoteFor] = useState<"" | "extraDates" | "notRunningDates">("");
+	const [noteText, setNoteText] = useState("");
+	const askNote = (list: "extraDates" | "notRunningDates", current = "") => { setNoteText(current); setNoteFor(list); };
+	const onSaveNotePress = async () => {
+		if (noteFor && await setBusDate(noteFor, true, noteText.trim())) setNoteFor("");
+	};
+
 	const bus = appStore.bus;
+	const dayNote = busDateNote(bus, day);
 	const extraDay = isExtraDate(bus, day);
 	const dayOff = isNotRunningDate(bus, day);
 	const regularJourneys = journeys.filter(({ journey }) => runsRegularly(journey, day));
@@ -171,9 +182,10 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 	const dayWord = today ? "today" : "on this day";
 
 	const renderDayOption = (list: "extraDates" | "notRunningDates", checked: boolean, title: string, hint: string, color: string, tint: string) => (
+		<View>
 		<TouchableOpacity
 			style={[styles.extraRow, checked && { backgroundColor: tint }]}
-			onPress={() => setBusDate(list, !checked)}
+			onPress={() => (checked ? setBusDate(list, false) : askNote(list))}
 			disabled={!!savingDate}
 			activeOpacity={0.8}
 			accessibilityRole="checkbox"
@@ -187,6 +199,15 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 				<Text style={styles.extraHint}>{hint}</Text>
 			</View>
 		</TouchableOpacity>
+		{checked ? (
+			<TouchableOpacity style={styles.noteRow} onPress={() => askNote(list, dayNote)} disabled={!!savingDate} hitSlop={6}
+				accessibilityRole="button" accessibilityLabel={dayNote ? `Reason: ${dayNote}. Change it` : "Add a reason"}>
+				<MaterialIcons name="notes" size={16} color="#6B7280" />
+				<Text style={[styles.noteText, !dayNote && styles.noteEmpty]} numberOfLines={3}>{dayNote || "No reason given"}</Text>
+				<Text style={styles.noteEdit}>{dayNote ? "Change" : "Add reason"}</Text>
+			</TouchableOpacity>
+		) : null}
+		</View>
 	);
 
 	const renderDayCard = () => {
@@ -388,6 +409,38 @@ const BusSchedule = ({ navigation }: any): React.ReactElement => {
 
 			{renderDayCard()}
 			{journeys.map(renderJourney)}
+
+			<Modal visible={!!noteFor} transparent animationType="fade" onRequestClose={() => !savingDate && setNoteFor("")}>
+				<KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+					<View style={styles.modalCard}>
+						<Text style={styles.modalTitle}>{noteFor === "notRunningDates" ? "Not running" : "Extra running day"} · {format(day, "EEE d MMM")}</Text>
+						<Text style={styles.modalText}>
+							{noteFor === "notRunningDates" ? "Neither journey will run, and Go Live is off." : "Both journeys can run and go live."} Add the reason so others know why.
+						</Text>
+						<TextInput
+							style={styles.modalInput}
+							value={noteText}
+							onChangeText={setNoteText}
+							placeholder={noteFor === "notRunningDates" ? "For example, Poya holiday" : "For example, school sports meet"}
+							placeholderTextColor="#9CA3AF"
+							multiline
+							maxLength={200}
+							autoFocus
+							editable={!savingDate}
+							accessibilityLabel="Reason"
+						/>
+						<Text style={styles.modalHint}>Optional · {noteText.trim().length}/200</Text>
+						<View style={styles.modalButtons}>
+							<TouchableOpacity style={styles.modalCancel} onPress={() => setNoteFor("")} disabled={!!savingDate} accessibilityRole="button">
+								<Text style={styles.modalCancelText}>Cancel</Text>
+							</TouchableOpacity>
+							<TouchableOpacity style={[styles.modalSave, !!savingDate && { opacity: 0.6 }]} onPress={onSaveNotePress} disabled={!!savingDate} accessibilityRole="button">
+								{savingDate ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text style={styles.modalSaveText}>Save</Text>}
+							</TouchableOpacity>
+						</View>
+					</View>
+				</KeyboardAvoidingView>
+			</Modal>
 		</ScrollView>
 	);
 };
@@ -430,6 +483,21 @@ const styles = StyleSheet.create({
 	progressFill: { height: 8, borderRadius: 4, backgroundColor: PASSED },
 	statusRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 12 },
 	statusText: { flex: 1, fontSize: 13, fontWeight: "600", color: "#4B5563" },
+	noteRow: { flexDirection: "row", alignItems: "flex-start", gap: 6, marginTop: 6, paddingHorizontal: 12 },
+	noteText: { flex: 1, fontSize: 13, lineHeight: 18, color: "#374151" },
+	noteEmpty: { color: "#9CA3AF", fontStyle: "italic" },
+	noteEdit: { fontSize: 13, fontWeight: "700", color: PRIMARY },
+	modalBackdrop: { flex: 1, justifyContent: "center", padding: 24, backgroundColor: "rgba(17, 24, 39, 0.5)" },
+	modalCard: { borderRadius: 18, padding: 20, backgroundColor: "#FFFFFF" },
+	modalTitle: { fontSize: 17, fontWeight: "800", color: "#1E1B4B" },
+	modalText: { marginTop: 6, fontSize: 14, lineHeight: 20, color: "#4B5563" },
+	modalInput: { minHeight: 80, maxHeight: 150, marginTop: 14, borderWidth: 1, borderColor: "#E5E7EB", borderRadius: 12, padding: 12, fontSize: 15, color: "#1E1B4B", backgroundColor: "#F9FAFB", textAlignVertical: "top" },
+	modalHint: { marginTop: 6, fontSize: 12, color: "#6B7280" },
+	modalButtons: { flexDirection: "row", gap: 10, marginTop: 16 },
+	modalCancel: { flex: 1, minHeight: 46, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "#F3F4F6" },
+	modalCancelText: { fontSize: 15, fontWeight: "700", color: "#374151" },
+	modalSave: { flex: 1, minHeight: 46, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: PRIMARY },
+	modalSaveText: { fontSize: 15, fontWeight: "700", color: "#FFFFFF" },
 	statusRowTop: { flexDirection: "row", alignItems: "center", gap: 8 },
 	dayStatus: { flex: 1, fontSize: 15, fontWeight: "700", color: "#1E1B4B" },
 	extraRow: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, marginTop: 12, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: "#F3F4F6" },

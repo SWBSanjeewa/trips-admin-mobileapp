@@ -43,7 +43,7 @@ import {routeTypes, vehcileTypes, getVehicleColor}  from "../../../../app/routes
 import EvilIcons from '@expo/vector-icons/EvilIcons';
 
 import { useFocusEffect } from '@react-navigation/native';
-import { runsOnDate } from "../../../../services/running-days";
+import { busDateNote, runsOnDate } from "../../../../services/running-days";
 import { useBusVehicle, busVehiclePhotoUrl, seatLayoutPhotoUrl } from "../../../../components/vehicle-select-dropdown.component";
 import { BASE_URL } from "../../../../config";
 
@@ -335,6 +335,8 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 	const journeyRuns = runsOnDate(bus, bus.journey, selectedDate);
 	const returnJourneyRuns = runsOnDate(bus, bus.returnJourney, selectedDate);
 	const busRunsOnDate = journeyRuns || returnJourneyRuns;
+	// Why it runs or doesn't on this date, when that was set on the Schedule page.
+	const dateNote = busDateNote(bus, selectedDate);
 	const runsText = (!busRunsOnDate ? "Doesn't run"
 		: journeyRuns && returnJourneyRuns ? "Runs"
 		: journeyRuns ? "Only Journey runs" : "Only Return Journey runs") + " on " + format(selectedDate, "EEE d MMM");
@@ -537,10 +539,11 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 						</TouchableOpacity>
 					)}
 					<TouchableOpacity style={styles.dateOpen} onPress={() => navigation.navigate("BusSchedule", { id: route.params.id, date: format(selectedDate, "yyyy-MM-dd") })}
-						activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={`${format(selectedDate, "EEEE, d MMMM yyyy")}. ${runsText}`}
+						activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={`${format(selectedDate, "EEEE, d MMMM yyyy")}. ${runsText}${dateNote ? `. ${dateNote}` : ""}`}
 						accessibilityHint="Opens the schedule for this day">
 						<RNText style={[styles.dateText, !busRunsOnDate && styles.dateTextDisabled]} numberOfLines={1} adjustsFontSizeToFit>{format(selectedDate, "EEE, d MMMM yyyy")}</RNText>
 						<RNText style={[styles.runsText, !busRunsOnDate && styles.notRunningText]}>{runsText}</RNText>
+						{dateNote ? <RNText style={styles.dateNote} numberOfLines={2}>{dateNote}</RNText> : null}
 					</TouchableOpacity>
 				</View>
 				<TouchableOpacity style={styles.dateButton} onPress={() => changeDay(1)} activeOpacity={0.7} hitSlop={6}
@@ -897,6 +900,7 @@ const styles = StyleSheet.create({
 	dateTextDisabled: {
 		color: "#9CA3AF",
 	},
+	dateNote: { marginTop: 2, fontSize: 12, fontStyle: "italic", color: "#6B7280", textAlign: "center" },
 	runsText: {
 		fontSize: 12,
 		fontWeight: "600",

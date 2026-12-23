@@ -405,11 +405,11 @@ const NewBusStore = types
       runningDays: "2,3,4,5,6",
       live: false
     }),
-    // Single dates ("2026-12-19") for both journeys, ticked on the Schedule page; a date is in one list at most.
-    // Runs on these besides the running days:
-    extraDates: types.array(types.string),
+    // Single dates ({ date: "2026-12-19", note }) for both journeys, ticked on the Schedule page with why;
+    // a date is in one list at most. Runs on these besides the running days:
+    extraDates: types.array(types.frozen<{ date: string; note?: string }>()),
     // Doesn't run on these, even on a running day:
-    notRunningDates: types.array(types.string),
+    notRunningDates: types.array(types.frozen<{ date: string; note?: string }>()),
   })
   .actions((self) => ({
     reset() {
