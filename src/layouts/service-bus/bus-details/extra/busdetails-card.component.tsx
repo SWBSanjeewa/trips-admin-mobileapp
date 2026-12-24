@@ -446,6 +446,16 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 					<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
 				</TouchableOpacity>
 
+				{/* Everyone in the order the bus reaches them, getting on and off */}
+				<TouchableOpacity style={styles.linkRow} activeOpacity={0.8}
+					onPress={() => navigation.navigate("BusPassengerOrder", { journeyType: title !== "Journey" ? "ReturnJourney" : "Journey" })}
+					accessibilityRole="button" accessibilityLabel={`${title} passengers in order, ${activePassengers.length}`}>
+					<MaterialIcons name="format-list-numbered" size={18} color={PRIMARY} />
+					<RNText style={styles.linkRowText}>Passengers in Order</RNText>
+					<RNText style={styles.linkRowCount}>{activePassengers.length}</RNText>
+					<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+				</TouchableOpacity>
+
 				{/* Where passengers get on and off, on a map */}
 				<View style={styles.pointButtons}>
 					{(["pickup", "dropoff"] as const).map((kind) => {
