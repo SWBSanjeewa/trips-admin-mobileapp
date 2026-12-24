@@ -36,12 +36,12 @@ import Constants from 'expo-constants';
 
 import { AutocompleteDropdown ,IAutocompleteDropdownRef} from 'react-native-autocomplete-dropdown';
 
-import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
 
 import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 
 import { toJS } from "mobx";
 import { BASE_URL } from "../../../config";
+import { SearchResultsHeader, StopSearchPanel, runsBetween, suggestNames } from "../../../components/stop-search-panel.component";
 
 
 //export default ({ navigation , search}): React.ReactElement => {
@@ -178,6 +178,13 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 	  }
 		*/
 	// /byRouteType/:routeType"
+	// Search works on the tours already loaded.
+	const [from, setFrom] = useState("");
+	const [to, setTo] = useState("");
+	const [searched, setSearched] = useState<{ from: string; to: string } | null>(null);
+	const placeName = (p: any): string => (typeof p === "string" ? p : p?.place ? String(p.place) : "");
+	const tourPlaces = (tour: any): string[] => ((tour?.stoppingsPlaces ?? []) as any[]).map(placeName).filter(Boolean);
+
 	const loadTours = async(searchUrl) => {
 		setLoading(true);
 		const config: AxiosRequestConfig = {
@@ -208,63 +215,30 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 		  setLoading(false);
 	};
 
-	const searchBussesBck = async(searchUrl) => {
-		JSON.stringify(appStore.searchContext);
-	}
-	
-	const searchBusses = async(searchUrl) => {
-		setLoading(true);
-		const config: AxiosRequestConfig = {
-			params: {
-				"routeType": appStore.searchContext.type,
-				"transportServiceName": appStore.searchContext.transportServiceName,
-				"from": appStore.searchContext.from,
-				"to": appStore.searchContext.to,
-			},
-			headers: {
-			  'Accept': 'application/json',
-			  'token': appStore.user.accessToken
-			} as RawAxiosRequestHeaders,
-		  };
-		  try {
-			console.log("appStore.user.accessToken::####"+appStore.user.accessToken);
-			const userId = appStore.user.mobileNumber;
-			
-			const response: AxiosResponse = await client.get(searchUrl, config);
-			console.log(response.status);
-			console.log(response.data);  
-			setBusses(response.data); 
-			var owner = isBusOwner(); 
-			console.log("Is owner::"+owner);
-		  } catch(err) {
-			console.log(searchUrl);
-			console.log(err);
-			
-		  }  
-		  setLoading(false);
-	};
-
-
-	const onSearchClosePress = (): void => {	
+	const clearSearch = (): void => {
 		appStore.searchContext.reset();
+		setFrom("");
+		setTo("");
+		setSearched(null);
+	};
+	const onSearchClosePress = (): void => {
 		searchCallback(false);
-		loadTours("/buses/getAll");	
+		clearSearch();
 	};
-
+	const onFromChange = (value: string) => { setFrom(value); appStore.searchContext.setFrom(value); };
+	const onToChange = (value: string) => { setTo(value); appStore.searchContext.setTo(value); };
+	// Places of the loaded tours that contain what was typed.
+	const suggestPlaces = async (q: string): Promise<string[]> => suggestNames(appStore.tours.tours.flatMap(tourPlaces), q);
 	const onSearchPress = (): void => {
-		console.log(JSON.stringify(toJS(appStore.searchContext)));	
-		searchBusses("/buses/search");
-		//loadBusses("/buses/search/routeType/"+appStore.searchContext.type+
-		//"/transportService/"+appStore.searchContext.transportServiceName+
-		//"/from/"+appStore.searchContext.from+
-		//"/to/"+appStore.searchContext.to);
+		setSearched({ from: from.trim(), to: to.trim() });
 	};
-
 
 	const onItemPress = (info: ListRenderItemInfo<Bus>): void => {
 		
 		
-		const tour = appStore.tours.tours[info.index];
+		// By id: the list shown may be filtered.
+		const tour = appStore.tours.tours.find((t) => t.id === info.item.id);
+		if (!tour) return;
 		
 		//console.log(bus.title);
 		//console.log(" info.item._id"+ info.item._id+" journeyStartLatitude:"+bus.journey.stoppings[0].latitude);
@@ -444,8 +418,8 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 				<View style={styles.emptyIcon}>
 					<MaterialIcons name="explore" size={40} color="#4F46E5" />
 				</View>
-				<RNText style={styles.emptyTitle}>No tours yet</RNText>
-				<RNText style={styles.emptySubtitle}>Tap the + button above to create your first tour.</RNText>
+				<RNText style={styles.emptyTitle}>{searched ? "No tours match this search" : "No tours yet"}</RNText>
+				<RNText style={styles.emptySubtitle}>{searched ? "Try another place, or clear the search to see every tour." : appStore.user.isAdmin ? "Tap the + button above to create your first tour." : "New tours will show up here."}</RNText>
 			</View>
 		)
 	);
@@ -553,266 +527,26 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 	
 	  const onOpenSuggestionsList = useCallback(isOpened => {}, [])
 
+	const shown = searched ? appStore.tours.tours.filter((t) => runsBetween([tourPlaces(t)], searched.from, searched.to)) : appStore.tours.tours.slice();
+	const searchLabel = searched ? (searched.from && searched.to ? `${searched.from} → ${searched.to}` : `Visits ${searched.from || searched.to}`) : "";
+
 	return (
 		<SafeAreaLayout style={styles.parentContainer}>
 		
 		<ScrollView ref={refScrollView } keyboardShouldPersistTaps="always"> 
 			
 			{search && (
-				//!appStore.searchContext.close && (
-				<View style={styles.searchPanel}>
-					<View style={styles.searchPanelHeader}>
-						<RNText style={styles.searchPanelTitle}>Find tours</RNText>
-						<TouchableOpacity onPress={onSearchClosePress} style={styles.searchCloseButton} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-							<MaterialIcons name="close" size={18} color="#4F46E5" />
-						</TouchableOpacity>
-					</View>
-					
-					<View style={{  padding: 1, margin: 0,borderColor: "#eee", borderWidth: 0 ,flexDirection: "column", justifyContent: "flex-start"}}>
-							<Text style={{  padding: 1, margin: 1, paddingLeft: 5}}>Route Type</Text>			
-							<View style={{ margin: 2}}>
-							<AutocompleteDropdown
-								ref={routeTypeRef}
-								containerStyle={{ flexGrow: 1, flexShrink: 1 }}
-								clearOnFocus={false}
-								closeOnBlur={true}
-								closeOnSubmit={false}
-								initialValue={{ id: appStore.searchContext.routeTypeIndex }} // or just '2'
-								onSelectItem={onRouteTypeSelect}
-								ItemSeparatorComponent={ItemSeparatorComponent}
-								inputContainerStyle={{
-									backgroundColor: '#eee',
-									borderRadius: 25,
-								}}
-								dataSet={[
-									{ id: '1', title: 'Any' },
-									{ id: '2', title: 'staff-service' },
-									{ id: '3', title: 'school-service' },
-									{ id: '4', title: 'route' },
-									{ id: '5', title: 'other' },
-								]}/>
-						</View>
-					</View>
-					<View style={{  padding: 1, margin: 1,borderColor: "#eee", borderWidth: 0 ,flexDirection: "column", justifyContent: "flex-start"}}>
-							<Text style={{  padding: 1, margin: 1, paddingLeft: 5}}>Transport Service</Text>			
-							<TranportServiceSuggestions/>
-					</View>
-					<View style={{  padding: 1, margin: 1 ,flexDirection: "column", justifyContent: "flex-start"}}>
-							<Text style={{  padding: 1, margin: 1, paddingLeft: 5}}>From</Text>	
-							<View>
-							<GooglePlacesAutocomplete
-								keyboardShouldPersistTaps={'always'}
-								ref={refFrom }
-								styles={{
-									container:{
-										borderColor: "#fff",
-										borderWidth: 1,
-										backgroundColor: '#eee',
-										borderRadius: 25,		 
-									},
-									textInputContainer: {
-										marginTop: 2,
-										padding: 5,
-										borderColor: 'green',
-										backgroundColor: '#11',
-										borderWidth: 0,
-										borderRadius: 25,
-									},
-									textInput: {
-										height: 25,
-										color: '#111',
-										fontSize: 16, 
-										backgroundColor: '#eee',
-									}
-								}}
-								
-								renderRow={(rowData) => {
-									const title = rowData.structured_formatting.main_text;
-									var address=""
-									if(rowData.structured_formatting.secondary_text){
-										var lastIndex=rowData.structured_formatting.secondary_text.lastIndexOf(",");
-										if(lastIndex>0)
-											address = rowData.structured_formatting.secondary_text.slice(0,lastIndex);
-									}
-									
-									return (
-									<View style={{ padding: 0 }}>
-									
-									<Text style={{ fontSize: 14 }}>{title}</Text>
-									<Text style={{ fontSize: 14, color: '#777777',}}>{address}</Text>
-									</View>
-									);
-									}}
-									placeholder={appStore.searchContext.from}
-									
-									textInputProps={{
-										selectionColor:"#142169",
-										cursorColor:"#142169",
-										placeholderTextColor:"#444"
-									}}
-									
-									
-
-									fetchDetails={true}
-									onPress={(data, details = null) => {
-										// 'details' is provided when fetchDetails = true
-										console.log(data);
-										console.log("*****");
-										console.log(data.description)
-										
-										var address=data.description;
-										
-										if(data.description.indexOf(",")>0){
-										var index=data.description.indexOf(",");
-										address = data.description.slice(0,index);
-										}
-					
-										refFrom.current?.setAddressText(address);
-										setSearchFrom(address);
-										appStore.searchContext.setFrom(address);
-										//setSearch({searchKeyword: data.description});
-										
-										
-									}}
-
-									onFail={(error) => console.error(error)}
-									predefinedPlaces={[]}
-									minLength={3}
-									debounce={200}
-									timeout={20000}
-									query={{
-										key: 'AIzaSyDmFlx79dIq9lzTupQGttpE8m8eQ5ZS5yA',
-										language: 'en',
-										components: 'country:lk',
-										componentRestrictions:'country:lk',
-									}}
-								/>
-						
-						</View>
-
-						<View style={{  padding: 1, margin: 1,borderColor: "#eee", borderWidth: 0 ,flexDirection: "column", justifyContent: "flex-start"}}>
-							<Text style={{  padding: 1, margin: 1, paddingLeft: 5}}>To</Text>	
-							<View>
-							<GooglePlacesAutocomplete
-							    keyboardShouldPersistTaps="always"
-								ref={refTo }
-								styles={{
-									container:{
-										borderColor: "#fff",
-										borderWidth: 1,
-										backgroundColor: '#eee',
-										borderRadius: 25,		 
-									},
-									textInputContainer: {
-										marginTop: 2,
-										padding: 5,
-										borderColor: 'green',
-										backgroundColor: '#11',
-										borderWidth: 0,
-										borderRadius: 25,
-									},
-									textInput: {
-										height: 25,
-										color: '#111',
-										fontSize: 16, 
-										backgroundColor: '#eee',
-									}
-								}}
-				
-								renderRow={(rowData) => {
-									const title = rowData.structured_formatting.main_text;
-									var address=""
-									if(rowData.structured_formatting.secondary_text){
-										var lastIndex=rowData.structured_formatting.secondary_text.lastIndexOf(",");
-										if(lastIndex>0)
-											address = rowData.structured_formatting.secondary_text.slice(0,lastIndex);
-									}
-									
-									return (
-									<View style={{ padding: 0 }}>
-									
-									<Text style={{ fontSize: 14 }}>{title}</Text>
-									<Text style={{ fontSize: 14, color: '#777777',}}>{address}</Text>
-									</View>
-									);
-									}}
-									placeholder={appStore.searchContext.to}
-									textInputProps={{
-										selectionColor:"#142169",
-										cursorColor:"#142169",
-										placeholderTextColor:"#444"
-									}}
-									minLength={3}
-									
-									
-									fetchDetails={true}
-									onPress={(data, details = null) => {
-										// 'details' is provided when fetchDetails = true
-										console.log(data);
-										console.log("*****");
-										console.log(data.description)
-										
-										var address=data.description;
-										
-										if(data.description.indexOf(",")>0){
-										var index=data.description.indexOf(",");
-										address = data.description.slice(0,index);
-										}
-
-										
-					
-										refTo.current.setAddressText(address);
-										appStore.searchContext.setTo(address);
-										setSearchTo(address);
-										//setSearch({searchKeyword: data.description});
-										
-										
-									}}
-
-									onFail={(error) => console.error(error)}
-
-									debounce={200}
-									timeout={20000}
-									predefinedPlaces={[]}
-								
-									query={{
-										key: 'AIzaSyDmFlx79dIq9lzTupQGttpE8m8eQ5ZS5yA',
-										language: 'en',
-										components: 'country:lk',
-										componentRestrictions:'country:lk',
-									}}
-								/>
-						</View>
-						</View>
-					</View>
-					<View style={{paddingTop: 12, paddingHorizontal: 4, flexDirection: "row", justifyContent: "flex-end"}}>
-						<TouchableOpacity style={styles.searchButton} onPress={()=>onSearchPress()} activeOpacity={0.85}>
-							<MaterialIcons name="search" size={18} color="#FFFFFF" />
-							<RNText style={styles.searchButtonText}>Search</RNText>
-						</TouchableOpacity>
-					</View>
-					
-					</View>
-				
-				//)
-			)}
-
-			{(routeType != "" || transportService != "") && (
-				<View style={styles.filterRow}>
-					{routeType != "" && (
-						<TouchableOpacity style={styles.filterChip} onPress={() => onRouteTypeClosePress()} activeOpacity={0.8}>
-							<RNText style={styles.filterChipText}>Route: {routeType}</RNText>
-							<MaterialIcons name="close" size={14} color="#4F46E5" />
-						</TouchableOpacity>
-					)}
-					{transportService != "" && (
-						<TouchableOpacity style={styles.filterChip} onPress={() => onTransportServiceClosePress()} activeOpacity={0.8}>
-							<RNText style={styles.filterChipText}>Service: {transportService}</RNText>
-							<MaterialIcons name="close" size={14} color="#4F46E5" />
-						</TouchableOpacity>
-					)}
+				<View style={{ paddingHorizontal: 14, paddingTop: 10 }}>
+					<StopSearchPanel title="Find tours" from={from} to={to} onFromChange={onFromChange} onToChange={onToChange} suggest={suggestPlaces}
+						onSearch={onSearchPress} onClose={onSearchClosePress} buttonText="Search Tours" requireBoth={false} />
 				</View>
 			)}
+
+			{!loading && searched ? (
+				<View style={{ paddingHorizontal: 14, paddingTop: search ? 0 : 10 }}>
+					<SearchResultsHeader count={shown.length} noun={["tour", "tours"]} searched={searchLabel} onClear={clearSearch} />
+				</View>
+			) : null}
 
 			{loading && (
 				<View style={styles.loadingBox}>
@@ -824,7 +558,7 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 			<List
 				style={styles.list}
 				contentContainerStyle={styles.listContent}
-				data={appStore.tours.tours}
+				data={shown}
 				extraData={failedPhotos}
 				renderItem={renderItem}
 				ListEmptyComponent={renderEmpty}

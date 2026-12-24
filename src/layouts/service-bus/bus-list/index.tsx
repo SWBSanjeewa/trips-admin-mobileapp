@@ -42,20 +42,8 @@ import { toJS } from "mobx";
 import { getSnapshot } from "mobx-state-tree";
 import { vehicleKey, seatLayoutPhotoUrl, busVehiclePhotoUrl } from "../../../components/vehicle-select-dropdown.component";
 import { BASE_URL } from "../../../config";
-import { SearchResultsHeader, StopSearchPanel } from "../../../components/stop-search-panel.component";
+import { SearchResultsHeader, StopSearchPanel, runsBetween, suggestNames } from "../../../components/stop-search-panel.component";
 
-const normal = (name: any): string => String(name ?? "").trim().toLowerCase();
-// A bus matches when one of its stop lists has From, and To later on; with one stop given, when it stops there.
-const runsBetween = (lists: string[][], from: string, to: string): boolean => {
-	const f = normal(from), t = normal(to);
-	return lists.some((list) => {
-		const names = list.map(normal);
-		if (!t) return names.some((n) => n.includes(f));
-		if (!f) return names.some((n) => n.includes(t));
-		const i = names.findIndex((n) => n.includes(f));
-		return i >= 0 && names.slice(i + 1).some((n) => n.includes(t));
-	});
-};
 
 
 //export default ({ navigation , search}): React.ReactElement => {
@@ -296,15 +284,8 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 	const onFromChange = (value: string) => { setFrom(value); appStore.searchContext.setFrom(value); };
 	const onToChange = (value: string) => { setTo(value); appStore.searchContext.setTo(value); };
 	// Stop names of the loaded buses that contain what was typed.
-	const suggestStops = async (q: string): Promise<string[]> => {
-		const typed = normal(q);
-		const names = new Map<string, string>();
-		Object.values(stopsById.current).flat(2).forEach((name) => {
-			const key = normal(name);
-			if (key.includes(typed) && !names.has(key)) names.set(key, name.trim());
-		});
-		return [...names.values()].sort((a, b) => (normal(a).startsWith(typed) ? 0 : 1) - (normal(b).startsWith(typed) ? 0 : 1) || a.localeCompare(b)).slice(0, 6);
-	};
+	const suggestStops = async (q: string): Promise<string[]> => suggestNames(Object.values(stopsById.current).flat(2), q);
+
 
 	const onSearchPress = (): void => {
 		setSearched({ from: from.trim(), to: to.trim() });

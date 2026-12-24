@@ -6,6 +6,31 @@ const PRIMARY = "#4F46E5";
 export const FROM_COLOR = "#059669";
 export const TO_COLOR = "#DC2626";
 
+export const normal = (name: any): string => String(name ?? "").trim().toLowerCase();
+// A bus matches when one of its stop lists has From, and To later on; with one stop given, when it stops there.
+export const runsBetween = (lists: string[][], from: string, to: string): boolean => {
+	const f = normal(from), t = normal(to);
+	return lists.some((list) => {
+		const names = list.map(normal);
+		if (!t) return names.some((n) => n.includes(f));
+		if (!f) return names.some((n) => n.includes(t));
+		const i = names.findIndex((n) => n.includes(f));
+		return i >= 0 && names.slice(i + 1).some((n) => n.includes(t));
+	});
+};
+
+/** Up to six of `names` that contain what was typed, those starting with it first. */
+export const suggestNames = (names: string[], q: string): string[] => {
+	const typed = normal(q);
+	const found = new Map<string, string>();
+	names.forEach((name) => {
+		const key = normal(name);
+		if (key && key.includes(typed) && !found.has(key)) found.set(key, String(name).trim());
+	});
+	const first = (name: string) => (normal(name).startsWith(typed) ? 0 : 1);
+	return [...found.values()].sort((a, b) => first(a) - first(b) || a.localeCompare(b)).slice(0, 6);
+};
+
 /** Stop names that match what was typed. */
 export type StopSuggester = (typed: string) => Promise<string[]>;
 
