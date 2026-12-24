@@ -27,16 +27,13 @@ export const RouteBusJourneyStoppingsScreen = ({ navigation }): React.ReactEleme
 
 	return (
 		<SafeAreaLayout style={styles.container} insets="top">
-		<TopNavigation title={props => (
-			<Text {...props} style={{fontWeight: "500", fontSize: 18}}>
-				{route.params?.journeyType == "RouteBusReturnJourney" && (
-					<>Route Bus Return Journey Stoppings</>
-				)}
-				{route.params?.journeyType == "RouteBusJourney" && (
-					<>Route Bus Journey Stoppings</>
-				)}
-			</Text>)} accessoryLeft={renderBackAction} />
-		<ContentView navigation={navigation} />
+		<TopNavigation style={{ backgroundColor: "#F5F7FF" }}
+			title={props => (
+				<Text {...props} style={{ fontWeight: "600", fontSize: 18, color: "#1E1B4B" }} numberOfLines={1}>
+					{route.params?.journeyType == "RouteBusReturnJourney" ? "Return Journey Stops" : "Journey Stops"}
+				</Text>)}
+			accessoryLeft={renderBackAction} />
+		<ContentView />
 	</SafeAreaLayout>
 	);
 };

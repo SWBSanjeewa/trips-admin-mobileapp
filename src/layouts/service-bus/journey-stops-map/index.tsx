@@ -32,16 +32,22 @@ const pointOf = (latitude: any, longitude: any): LatLng | null => {
 	const lat = Number(latitude), lng = Number(longitude);
 	return Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0) ? { latitude: lat, longitude: lng } : null;
 };
-const timeText = (stop: any) => (stopTime(stop) ? format(toDate(stopTime(stop)), "h:mm a") : "");
+const clockText = (stop: any) => (stopTime(stop) ? format(toDate(stopTime(stop)), "h:mm a") : "");
 const ridesOn = (weekdays: string, date: Date) => (weekdays || "").split(",").map((d) => parseInt(d, 10)).includes(date.getDay() + 1);
 
-/** A bus journey's stops on a Google map, along the road, with today's passengers getting on and off. */
-const JourneyStopsMap = ({ journeyType }: { journeyType: JourneyType }): React.ReactElement => {
+/**
+ * A bus journey's stops on a Google map, along the road, with today's passengers getting on and off.
+ * source "routeBus" shows a route bus's journey instead: its stops carry a duration rather than a time, and it has no passengers.
+ */
+const JourneyStopsMap = ({ journeyType, source = "bus" }: { journeyType: JourneyType; source?: "bus" | "routeBus" }): React.ReactElement => {
 	const appStore = useStore(AppStore);
 	const insets = useSafeAreaInsets();
 	const map = useRef<MapView>(null);
+	const isRoute = source === "routeBus";
+	const owner: any = isRoute ? appStore.routeBus : appStore.bus;
 	const isReturn = journeyType === "ReturnJourney";
-	const journey: any = isReturn ? appStore.bus.returnJourney : appStore.bus.journey;
+	const journey: any = isReturn ? owner.returnJourney : owner.journey;
+	const timeText = (stop: any): string => (isRoute ? String(stop?.duration || "").trim() : clockText(stop));
 	const color = isReturn ? PICK_UP : START;
 
 	const stops: any[] = (journey?.stoppings || []).slice();
@@ -52,7 +58,7 @@ const JourneyStopsMap = ({ journeyType }: { journeyType: JourneyType }): React.R
 	const [showRiders, setShowRiders] = useState(true);
 	const today = new Date();
 	const prefix = isReturn ? "returnJourney" : "journey";
-	const riders: Rider[] = (appStore.bus.passengers || [])
+	const riders: Rider[] = (isRoute ? [] : appStore.bus.passengers || [])
 		.filter((p: any) => !LEFT.includes(p.status) && ridesOn(p[`${prefix}Weekdays`], today))
 		.map((p: any) => ({
 			name: p.name || p.mobileNumber || "Passenger",
@@ -101,14 +107,15 @@ const JourneyStopsMap = ({ journeyType }: { journeyType: JourneyType }): React.R
 
 	const first = stops[0];
 	const last = stops.length > 1 ? stops[stops.length - 1] : undefined;
-	const times = [timeText(first), timeText(last)].filter(Boolean);
+	// Route stops have durations, not clock times.
+	const times = isRoute ? [] : [timeText(first), timeText(last)].filter(Boolean);
 
 	if (!stops.length) {
 		return (
 			<View style={styles.center}>
 				<View style={styles.centerIcon}><MaterialIcons name="route" size={30} color={PRIMARY} /></View>
 				<Text style={styles.centerTitle}>No stops yet</Text>
-				<Text style={styles.centerText}>Add the {isReturn ? "return journey's" : "journey's"} stops in Edit Bus to see them here.</Text>
+				<Text style={styles.centerText}>Add the {isReturn ? "return journey's" : "journey's"} stops in {isRoute ? "Edit Route" : "Edit Bus"} to see them here.</Text>
 			</View>
 		);
 	}
