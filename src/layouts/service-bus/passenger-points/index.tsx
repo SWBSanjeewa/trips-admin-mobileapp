@@ -4,12 +4,11 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from "react-native-maps";
-import { Image } from "expo-image";
 import { observer } from "mobx-react";
 import { useStore } from "mobx-store-provider";
 
 import AppStore from "../../../store/AppStore";
-import { BASE_URL } from "../../../config";
+import { PersonAvatar } from "../../../components/person-avatar.component";
 import { dashPattern } from "../../../app/map-dash";
 
 const PRIMARY = "#4F46E5";
@@ -21,7 +20,6 @@ const FALLBACK = { latitude: 7.8731, longitude: 80.7718, latitudeDelta: 3, longi
 const EDGE = { top: 70, right: 50, bottom: 60, left: 50 };
 // Passengers who have left the bus, or were turned down.
 const LEFT = ["REJECTED", "UNSUBSCRIBE"];
-const AVATAR_PLACEHOLDER = require("../../../assets/images/routeslk/male_user.png");
 
 export type PointKind = "pickup" | "dropoff";
 type LatLng = { latitude: number; longitude: number };
@@ -97,7 +95,8 @@ const PassengerPoints = (): React.ReactElement => {
 	}, [kind, todayOnly]);
 	useEffect(() => {
 		setTracks(true);
-		const timer = setTimeout(() => setTracks(false), 800);
+		// Long enough for the profile photos on the pins to load.
+		const timer = setTimeout(() => setTracks(false), 2500);
 		return () => clearTimeout(timer);
 	}, [kind, todayOnly, selected]);
 
@@ -109,10 +108,8 @@ const PassengerPoints = (): React.ReactElement => {
 	const setKind = (next: PointKind) => navigation.setParams({ kind: next });
 	const call = (mobileNumber: string) => Linking.openURL(`tel:${mobileNumber}`).catch(() => {});
 
-	const avatar = (person: Person, size: number) => (
-		<Image source={person.mobileNumber ? `${BASE_URL}/users/${person.mobileNumber}/profile-photo.jpg` : AVATAR_PLACEHOLDER}
-			placeholder={AVATAR_PLACEHOLDER} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: "#E5E7EB" }} contentFit="cover" />
-	);
+	// As on the profile page: the photo they set there, else their initials.
+	const avatar = (person: Person, size: number) => <PersonAvatar name={person.name} mobileNumber={person.mobileNumber} size={size} />;
 
 	return (
 		<View style={styles.screen}>
@@ -164,11 +161,15 @@ const PassengerPoints = (): React.ReactElement => {
 						return (
 							<Marker key={`${kind}_${s.key}_${active ? "on" : "off"}`} coordinate={s.point} anchor={{ x: 0.5, y: 0.5 }}
 								zIndex={active ? 10 : 3} tracksViewChanges={tracks} onPress={() => setSelected(s.key)}>
-								<View style={[styles.pin, { backgroundColor: color }, active && styles.pinActive]}>
-									{s.people.length > 1
-										? <Text style={styles.pinCount}>{s.people.length}</Text>
-										: <MaterialIcons name={kind === "pickup" ? "person" : "person-outline"} size={16} color="#FFFFFF" />}
-								</View>
+								{s.people.length > 1 ? (
+									<View style={[styles.pin, { backgroundColor: color }, active && styles.pinActive]}>
+										<Text style={styles.pinCount}>{s.people.length}</Text>
+									</View>
+								) : (
+									<View style={[styles.avatarPin, { borderColor: color }, active && styles.pinActive]}>
+										{avatar(s.people[0], 30)}
+									</View>
+								)}
 							</Marker>
 						);
 					})}
@@ -280,6 +281,7 @@ const styles = StyleSheet.create({
 
 	mapBox: { flex: 3 },
 	pin: { minWidth: 30, height: 30, paddingHorizontal: 6, borderRadius: 15, borderWidth: 2.5, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center", ...shadow },
+	avatarPin: { borderRadius: 18, borderWidth: 3, backgroundColor: "#FFFFFF", ...shadow },
 	pinActive: { transform: [{ scale: 1.2 }] },
 	pinCount: { fontSize: 13, fontWeight: "900", color: "#FFFFFF" },
 	flag: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
