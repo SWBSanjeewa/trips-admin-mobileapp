@@ -463,7 +463,7 @@ const BusDetailsCard = React.forwardRef(({navigation},refStandard) => {
 			</View>
 
 			{renderJourney(firstPlace, lastPlace, bus.journey, "east",
-				() => navigation.navigate("RouteBusJourneyTimetables", { id: bus.id, journeyType: "RouteBusJourney" }),
+				() => navigation.navigate("RouteBusJourneyTimetablesList", { id: bus.id, journeyType: "RouteBusJourney" }),
 				() => openStops(bus.journey, "RouteBusJourney"))}
 
 			{renderJourney(lastPlace, firstPlace, bus.returnJourney, "west",

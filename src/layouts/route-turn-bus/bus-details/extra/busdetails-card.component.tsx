@@ -328,10 +328,10 @@ const BusDetailsCard = React.forwardRef(({navigation},refStandard) => {
 			</Card>
 			)}
 			{appStore.routeBus.journey.timetables.length != 1 && (
-				<Card style={{ marginTop: 10, borderRadius:10}} onPress={() => navigation.navigate("RouteBusJourneyTimetables", {id: appStore.routeBus.id,journeyType: "RouteBusJourney"})}>
+				<Card style={{ marginTop: 10, borderRadius:10}} onPress={() => navigation.navigate("RouteBusJourneyTimetablesList", {id: appStore.routeBus.id, journeyType: "RouteBusJourney"})}>
 					<View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
 						<Text>Timetables</Text>
-						<MDIcon name="arrow-forward" style={styles.itemContentIcon} onPress={() => navigation.navigate("RouteBusJourneyTimetables", {id: appStore.routeBus.id, journeyType: "RouteBusJourney"})}/>
+						<MDIcon name="arrow-forward" style={styles.itemContentIcon} onPress={() => navigation.navigate("RouteBusJourneyTimetablesList", {id: appStore.routeBus.id, journeyType: "RouteBusJourney"})}/>
 					</View>
 				</Card>
 			)}
