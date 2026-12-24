@@ -12,6 +12,7 @@ import AppStore from "../../../store/AppStore";
 import { stopTime, toDate } from "../journey-stops/stop-time";
 import { RoadRoute, fetchRoadRoute, formatDistance, formatDriveTime } from "../../../app/road-route";
 import { BASE_URL } from "../../../config";
+import { dashPattern } from "../../../app/map-dash";
 
 const PRIMARY = "#4F46E5";
 const START = "#047857";
@@ -140,7 +141,7 @@ const JourneyStopsMap = ({ journeyType }: { journeyType: JourneyType }): React.R
 					{road ? (
 						<Polyline coordinates={road.coordinates} strokeColor={color} strokeWidth={5} lineJoin="round" lineCap="round" />
 					) : placed.length > 1 ? (
-						<Polyline coordinates={placed} strokeColor={color} strokeWidth={3} lineDashPattern={[8, 8]} lineJoin="round" lineCap="round" />
+						<Polyline coordinates={placed} strokeColor={color} strokeWidth={3} lineDashPattern={dashPattern(placed)} lineJoin="round" lineCap="round" />
 					) : null}
 
 					{stops.map((stop, index) => {

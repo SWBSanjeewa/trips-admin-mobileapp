@@ -12,6 +12,7 @@ import AppStore from "../../../store/AppStore";
 import { PlanItem, dayLabel, formatPlanTimes, planErrorMessage, planKindOf, planTitleOf, saveTourPlan } from "../../../app/tour-plan";
 import { fillMissingTimes } from "../../../app/plan-timing";
 import { scheduleStatusNow } from "../../../app/schedule-format";
+import { dashPattern } from "../../../app/map-dash";
 import { RoadRoute, fetchRoadRoute, formatDistance, formatDriveTime, routeKey } from "../../../app/road-route";
 
 const PRIMARY = "#4F46E5";
@@ -244,7 +245,7 @@ const TourPlanMap = (): React.ReactElement => {
 							<Polyline key={`road_${line.day}`} coordinates={line.road.coordinates} strokeColor={dayColor(line.day)} strokeWidth={5} lineJoin="round" lineCap="round" />
 						) : (
 							// Straight, dashed, until the road route comes or when it can't be had.
-							<Polyline key={`line_${line.day}`} coordinates={line.coordinates} strokeColor={dayColor(line.day)} strokeWidth={3} lineDashPattern={[8, 8]} lineJoin="round" lineCap="round" />
+							<Polyline key={`line_${line.day}`} coordinates={line.coordinates} strokeColor={dayColor(line.day)} strokeWidth={3} lineDashPattern={dashPattern(line.coordinates)} lineJoin="round" lineCap="round" />
 						)
 					))}
 					{points.map((point) => {
