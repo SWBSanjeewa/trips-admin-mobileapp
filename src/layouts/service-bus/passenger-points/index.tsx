@@ -10,6 +10,8 @@ import { useStore } from "mobx-store-provider";
 import AppStore from "../../../store/AppStore";
 import { PersonAvatar } from "../../../components/person-avatar.component";
 import { dashPattern } from "../../../app/map-dash";
+import { RoadRoute, fetchRoadRoute } from "../../../app/road-route";
+import { lengthsAlong, positionAlong } from "../../../app/route-position";
 
 const PRIMARY = "#4F46E5";
 const PICK_UP = "#0E7490";
@@ -18,13 +20,18 @@ const START = "#047857";
 const END = "#DC2626";
 const FALLBACK = { latitude: 7.8731, longitude: 80.7718, latitudeDelta: 3, longitudeDelta: 3 };
 const EDGE = { top: 70, right: 50, bottom: 60, left: 50 };
+// Further than this from the route, a place is marked off route and listed after the rest.
+const OFF_ROUTE_METRES = 1500;
 // Passengers who have left the bus, or were turned down.
 const LEFT = ["REJECTED", "UNSUBSCRIBE"];
 
 export type PointKind = "pickup" | "dropoff";
 type LatLng = { latitude: number; longitude: number };
-type Person = { name: string; mobileNumber: string; place: string; point: LatLng | null; pending: boolean; today: boolean };
-type Spot = { key: string; point: LatLng; place: string; people: Person[] };
+type Person = { name: string; mobileNumber: string; place: string; point: LatLng | null; pending: boolean; today: boolean;
+	// Metres along the route from its start, and whether the place is too far from it; set once the route is known.
+	along: number; offRoute: boolean };
+// n: the pin's number, in the order the bus comes to it.
+type Spot = { key: string; point: LatLng; place: string; people: Person[]; n: number };
 
 const pointOf = (latitude: any, longitude: any): LatLng | null => {
 	const lat = Number(latitude), lng = Number(longitude);
@@ -52,6 +59,27 @@ const PassengerPoints = (): React.ReactElement => {
 	// Drawn pins are kept as pictures after they have been drawn once, so redraw them when they change.
 	const [tracks, setTracks] = useState(true);
 
+	// The journey's stops, and the road through them from Google (the same, kept answer as on Journey Stops).
+	const journey: any = isReturn ? appStore.bus.returnJourney : appStore.bus.journey;
+	const stops = ((journey?.stoppings || []) as any[]).map((s) => pointOf(s.latitude, s.longitude)).filter(Boolean) as LatLng[];
+	const [road, setRoad] = useState<RoadRoute | null>(null);
+	const [roadFailed, setRoadFailed] = useState(false);
+	const stopsKey = stops.map((p) => `${p.latitude},${p.longitude}`).join("|");
+	useEffect(() => {
+		setRoad(null);
+		setRoadFailed(false);
+		if (stops.length < 2) return;
+		let active = true;
+		fetchRoadRoute(stops).then((r) => active && setRoad(r)).catch((err) => {
+			console.log("Road route", err?.response?.data?.error?.message || err?.message);
+			if (active) setRoadFailed(true);
+		});
+		return () => { active = false; };
+	}, [stopsKey]);
+	// Passengers are put in order along the road; until it comes, or when it can't be had, along the stops.
+	const line = road?.coordinates?.length ? road.coordinates : stops;
+	const lengths = lengthsAlong(line);
+
 	const today = new Date();
 	const everyone: Person[] = (appStore.bus.passengers || [])
 		.filter((p: any) => !LEFT.includes(p.status))
@@ -62,9 +90,19 @@ const PassengerPoints = (): React.ReactElement => {
 			point: pointOf(p[`${field}Latitude`], p[`${field}Longitude`]),
 			pending: p.status === "PENDING",
 			today: ridesOn(p[`${prefix}Weekdays`], today),
+			along: 0,
+			offRoute: false,
 		}));
+	everyone.forEach((person) => {
+		if (!person.point || line.length < 2) return;
+		const pos = positionAlong(line, person.point, lengths);
+		person.along = pos.along;
+		person.offRoute = pos.off > OFF_ROUTE_METRES;
+	});
+	// From the start of the journey to its end; places off the route after them, and no place last.
+	const rank = (p: Person) => (!p.point ? 2 : p.offRoute ? 1 : 0);
 	const people = (todayOnly ? everyone.filter((p) => p.today) : everyone)
-		.slice().sort((a, b) => (a.place || "~").localeCompare(b.place || "~") || a.name.localeCompare(b.name));
+		.slice().sort((a, b) => rank(a) - rank(b) || a.along - b.along || a.name.localeCompare(b.name));
 	const todayCount = everyone.filter((p) => p.today).length;
 
 	const spots: Spot[] = [];
@@ -73,14 +111,13 @@ const PassengerPoints = (): React.ReactElement => {
 		const key = spotKey(person.point);
 		const spot = spots.find((s) => s.key === key);
 		if (spot) spot.people.push(person);
-		else spots.push({ key, point: person.point, place: person.place, people: [person] });
+		else spots.push({ key, point: person.point, place: person.place, people: [person], n: spots.length + 1 });
 	});
+	// Each passenger's pin number, for the list.
+	const numberOf = (person: Person) => (person.point ? spots.find((sp) => sp.key === spotKey(person.point as LatLng))?.n || 0 : 0);
 	const unplaced = people.filter((p) => !p.point).length;
 	const spot = spots.find((s) => s.key === selected) || null;
 
-	// The journey's stops, faintly, to show where the bus goes.
-	const journey: any = isReturn ? appStore.bus.returnJourney : appStore.bus.journey;
-	const stops = ((journey?.stoppings || []) as any[]).map((s) => pointOf(s.latitude, s.longitude)).filter(Boolean) as LatLng[];
 
 	const fit = (animated = true) => {
 		const all = spots.length ? spots.map((s) => s.point) : stops;
@@ -143,7 +180,9 @@ const PassengerPoints = (): React.ReactElement => {
 					initialRegion={spots[0] ? { ...spots[0].point, latitudeDelta: 0.1, longitudeDelta: 0.1 } : stops[0] ? { ...stops[0], latitudeDelta: 0.1, longitudeDelta: 0.1 } : FALLBACK}
 					onMapReady={() => fit(false)}
 					onPress={(e) => { if (e.nativeEvent.action !== "marker-press") setSelected(""); }}>
-					{stops.length > 1 ? (
+					{road ? (
+						<Polyline coordinates={road.coordinates} strokeColor="#A5B4FC" strokeWidth={4} lineJoin="round" lineCap="round" />
+					) : stops.length > 1 ? (
 						<Polyline coordinates={stops} strokeColor="#A5B4FC" strokeWidth={3} lineDashPattern={dashPattern(stops)} lineJoin="round" lineCap="round" />
 					) : null}
 					{stops.length ? (
@@ -161,15 +200,21 @@ const PassengerPoints = (): React.ReactElement => {
 						return (
 							<Marker key={`${kind}_${s.key}_${active ? "on" : "off"}`} coordinate={s.point} anchor={{ x: 0.5, y: 0.5 }}
 								zIndex={active ? 10 : 3} tracksViewChanges={tracks} onPress={() => setSelected(s.key)}>
-								{s.people.length > 1 ? (
-									<View style={[styles.pin, { backgroundColor: color }, active && styles.pinActive]}>
-										<Text style={styles.pinCount}>{s.people.length}</Text>
+								{/* Numbered in the order the bus comes to them; a group shows how many are there */}
+								<View style={[styles.pinWrap, active && styles.pinActive]}>
+									{s.people.length > 1 ? (
+										<View style={[styles.pin, { backgroundColor: color }]}>
+											<Text style={styles.pinCount}>{s.n}</Text>
+										</View>
+									) : (
+										<View style={[styles.avatarPin, { borderColor: color }]}>
+											{avatar(s.people[0], 30)}
+										</View>
+									)}
+									<View style={[styles.pinBadge, { backgroundColor: s.people.length > 1 ? "#1E1B4B" : color }]}>
+										<Text style={styles.pinBadgeText}>{s.people.length > 1 ? `×${s.people.length}` : s.n}</Text>
 									</View>
-								) : (
-									<View style={[styles.avatarPin, { borderColor: color }, active && styles.pinActive]}>
-										{avatar(s.people[0], 30)}
-									</View>
-								)}
+								</View>
 							</Marker>
 						);
 					})}
@@ -226,6 +271,11 @@ const PassengerPoints = (): React.ReactElement => {
 				<Text style={styles.listTitle}>
 					{people.length} {people.length === 1 ? "PASSENGER" : "PASSENGERS"}{unplaced ? ` · ${unplaced} NOT ON THE MAP` : ""}
 				</Text>
+				{people.length > 1 && stops.length > 1 ? (
+					<Text style={styles.orderNote}>
+						{road ? "In the order the bus reaches them, along the road." : roadFailed ? "In the order along the stops: the road route couldn't be loaded." : "In the order along the stops, until the road route loads…"}
+					</Text>
+				) : null}
 				{people.length ? (
 					<View style={styles.card}>
 						{people.map((person, i) => {
@@ -233,12 +283,16 @@ const PassengerPoints = (): React.ReactElement => {
 							return (
 								<TouchableOpacity key={`${person.mobileNumber}_${i}`} style={[styles.row, i > 0 && styles.rowBorder, active && styles.rowActive]}
 									activeOpacity={0.7} disabled={!person.point} onPress={() => goTo(person)} accessibilityRole="button"
-									accessibilityLabel={`${person.name}, ${person.place || "no place set"}`}>
+									accessibilityLabel={`${numberOf(person) ? `${numberOf(person)}. ` : ""}${person.name}, ${person.place || "no place set"}`}>
+									<View style={[styles.rowNumber, { backgroundColor: person.point ? (person.offRoute ? "#9CA3AF" : color) : "#E5E7EB" }]}>
+										<Text style={[styles.rowNumberText, !person.point && { color: "#9CA3AF" }]}>{numberOf(person) || "–"}</Text>
+									</View>
 									{avatar(person, 40)}
 									<View style={{ flex: 1 }}>
 										<View style={styles.nameRow}>
 											<Text style={styles.personName} numberOfLines={1}>{person.name}</Text>
 											{person.pending ? <Text style={styles.pending}>Pending</Text> : null}
+											{person.offRoute ? <Text style={styles.offRoute}>Off route</Text> : null}
 										</View>
 										<Text style={styles.personMobile}>{person.mobileNumber || "No mobile number"}</Text>
 										<View style={styles.placeRow}>
@@ -281,6 +335,13 @@ const styles = StyleSheet.create({
 
 	mapBox: { flex: 3 },
 	pin: { minWidth: 30, height: 30, paddingHorizontal: 6, borderRadius: 15, borderWidth: 2.5, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center", ...shadow },
+	pinWrap: { paddingTop: 6, paddingRight: 8 },
+	pinBadge: { position: "absolute", top: 0, right: 0, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, borderWidth: 1.5, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
+	pinBadgeText: { fontSize: 10, fontWeight: "900", color: "#FFFFFF" },
+	rowNumber: { width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+	rowNumberText: { fontSize: 11, fontWeight: "900", color: "#FFFFFF" },
+	orderNote: { marginTop: -4, marginBottom: 8, marginLeft: 4, fontSize: 12, color: "#6B7280" },
+	offRoute: { fontSize: 10, fontWeight: "800", color: "#4B5563", backgroundColor: "#E5E7EB", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1, overflow: "hidden" },
 	avatarPin: { borderRadius: 18, borderWidth: 3, backgroundColor: "#FFFFFF", ...shadow },
 	pinActive: { transform: [{ scale: 1.2 }] },
 	pinCount: { fontSize: 13, fontWeight: "900", color: "#FFFFFF" },
