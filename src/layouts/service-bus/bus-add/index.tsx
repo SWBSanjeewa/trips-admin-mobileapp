@@ -197,6 +197,7 @@ const BusAdd = ({ navigation }): React.ReactElement => {
 						onLoaded={onTransportServicesLoaded}
 						reloadKey={serviceReload}
 						pickName={route.params?.newTransportServiceName}
+						preferId={appStore.user.defaultTransportServiceId}
 						autoSelectFirst/>
 					{errors.transportService ? <FieldError text={errors.transportService} /> : null}
 					<TouchableOpacity style={styles.inlineAction} onPress={onCreateTransportService} accessibilityRole="button">

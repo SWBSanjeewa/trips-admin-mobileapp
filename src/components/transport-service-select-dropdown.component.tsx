@@ -24,6 +24,8 @@ type Props = {
 	onChange: (service: SelectedTransportService | null) => void;
 	// Picks the first service when nothing is selected yet (the old Select's behaviour).
 	autoSelectFirst?: boolean;
+	// With autoSelectFirst: this service (the user's default) is picked first when there is one.
+	preferId?: string;
 	// Called once the first load finishes, with the number of services found (-1 on failure).
 	onLoaded?: (count: number) => void;
 	// Changing it loads the list again, e.g. after coming back from adding a service.
@@ -39,7 +41,7 @@ const initials = (name: string) =>
  * Searchable dropdown of transport services, styled like the vehicle dropdown.
  * Typing two or more letters also searches the server, which lists at most 10 services otherwise.
  */
-export const TransportServiceSelectDropdown = memo(({ token, value, onChange, autoSelectFirst, onLoaded, reloadKey, pickName }: Props) => {
+export const TransportServiceSelectDropdown = memo(({ token, value, onChange, autoSelectFirst, preferId, onLoaded, reloadKey, pickName }: Props) => {
 
 	const [services, setServices] = useState<SelectedTransportService[]>([]);
 	// Services seen so far, so the selected one can still be shown after a search narrows the list.
@@ -69,9 +71,23 @@ export const TransportServiceSelectDropdown = memo(({ token, value, onChange, au
 		setLoading(true);
 		setError("");
 		try {
-			const list = await fetchList("");
+			let list = await fetchList("");
+			// The default service may not be among the first ones listed.
+			let preferred = preferId ? list.find((s) => s._id === preferId) : undefined;
+			if (preferId && !preferred && autoSelectFirst && !value) {
+				try {
+					const { data } = await client.get(`/transportServices/${preferId}`, config());
+					if (data && data._id && data.name) {
+						preferred = { _id: data._id, name: data.name, address: data.address, officeNumber: data.officeNumber, themeColor: data.themeColor } as SelectedTransportService;
+						remember([preferred]);
+						list = [preferred, ...list];
+					}
+				} catch (err) {
+					console.log("Default transport service", err);
+				}
+			}
 			setServices(list);
-			if (autoSelectFirst && !value && list.length > 0) onChange(list[0]);
+			if (autoSelectFirst && !value && list.length > 0) onChange(preferred || list[0]);
 			onLoaded && onLoaded(list.length);
 		} catch (err) {
 			console.log(err);
