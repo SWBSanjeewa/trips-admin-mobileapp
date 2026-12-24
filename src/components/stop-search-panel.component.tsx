@@ -162,19 +162,18 @@ export const StopSearchPanel = ({ title, from, to, onFromChange, onToChange, sug
 	);
 };
 
-/** "3 routes found", what was searched, and a way to clear it. */
-export const SearchResultsHeader = ({ count, noun, searched, onClear }: {
-	count: number; noun: [string, string]; searched?: string; onClear?: () => void;
-}) => (
+/** "3 routes found" and what was searched. The search panel's close button clears a search; `onClear` is for a filter set
+ * while the panel is closed. */
+export const SearchResultsHeader = ({ count, noun, searched, onClear }: { count: number; noun: [string, string]; searched?: string; onClear?: () => void }) => (
 	<View style={styles.resultsHeader}>
 		<View style={{ flex: 1 }}>
 			<Text style={styles.resultsCount}>{count} {count === 1 ? noun[0] : noun[1]}{searched ? " found" : ""}</Text>
 			{searched ? <Text style={styles.resultsFor} numberOfLines={1}>{searched}</Text> : null}
 		</View>
-		{searched && onClear ? (
+		{onClear ? (
 			<TouchableOpacity style={styles.clearLink} onPress={onClear} hitSlop={8} accessibilityRole="button">
 				<MaterialIcons name="close" size={14} color={PRIMARY} />
-				<Text style={styles.clearLinkText}>Clear search</Text>
+				<Text style={styles.clearLinkText}>Clear</Text>
 			</TouchableOpacity>
 		) : null}
 	</View>
@@ -208,8 +207,8 @@ const styles = StyleSheet.create({
 	searchButtonText: { fontSize: 15, fontWeight: "700", color: "#FFFFFF" },
 
 	resultsHeader: { flexDirection: "row", alignItems: "center", marginBottom: 8, marginHorizontal: 4 },
-	resultsCount: { fontSize: 13, fontWeight: "700", color: "#6B7280", letterSpacing: 0.3 },
-	resultsFor: { marginTop: 2, fontSize: 15, fontWeight: "800", color: "#1E1B4B" },
 	clearLink: { flexDirection: "row", alignItems: "center", gap: 2, paddingHorizontal: 10, height: 30, borderRadius: 15, backgroundColor: "#EEF2FF" },
 	clearLinkText: { fontSize: 12, fontWeight: "700", color: PRIMARY },
+	resultsCount: { fontSize: 13, fontWeight: "700", color: "#6B7280", letterSpacing: 0.3 },
+	resultsFor: { marginTop: 2, fontSize: 15, fontWeight: "800", color: "#1E1B4B" },
 });

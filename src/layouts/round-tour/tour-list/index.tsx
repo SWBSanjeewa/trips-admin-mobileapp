@@ -544,7 +544,7 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 
 			{!loading && searched ? (
 				<View style={{ paddingHorizontal: 14, paddingTop: search ? 0 : 10 }}>
-					<SearchResultsHeader count={shown.length} noun={["tour", "tours"]} searched={searchLabel} onClear={clearSearch} />
+					<SearchResultsHeader count={shown.length} noun={["tour", "tours"]} searched={searchLabel} />
 				</View>
 			) : null}
 

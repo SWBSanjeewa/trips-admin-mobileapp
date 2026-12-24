@@ -233,7 +233,7 @@ const RouteBusList = React.forwardRef(({ navigation, searchCallback, search }: a
 				</View>
 			) : null}
 			{!showSkeleton && (routes.length > 0 || searched) ? (
-				<SearchResultsHeader count={routes.length} noun={["route", "routes"]} searched={searched ? `${searched.from} → ${searched.to}` : ""} onClear={clearSearch} />
+				<SearchResultsHeader count={routes.length} noun={["route", "routes"]} searched={searched ? `${searched.from} → ${searched.to}` : ""} />
 			) : null}
 			{showSkeleton ? [0, 1, 2].map((i) => (
 				<View key={i} style={[styles.card, { opacity: 1 - i * 0.25 }]}>

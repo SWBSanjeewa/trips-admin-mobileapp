@@ -637,7 +637,7 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 
 			{!loading && (searched || serviceFilter) ? (
 				<View style={{ paddingHorizontal: 14, paddingTop: search ? 0 : 10 }}>
-					<SearchResultsHeader count={shown.length} noun={["bus", "buses"]} searched={searchLabel} onClear={clearSearch} />
+					<SearchResultsHeader count={shown.length} noun={["bus", "buses"]} searched={searchLabel} onClear={search ? undefined : clearSearch} />
 				</View>
 			) : null}
 
