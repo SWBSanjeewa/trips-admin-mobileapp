@@ -11,6 +11,8 @@ import { Mapping, Theme, Theming } from "../services/theme.service";
 
 import { AppIconsPack } from "./app-icons-pack";
 import { appMappings, appThemes } from "./app-theming";
+// Defines the Go Live background task when the app starts, so the phone can wake the app for it.
+import "./go-live-task";
 
 import { Provider } from 'mobx-react';
 

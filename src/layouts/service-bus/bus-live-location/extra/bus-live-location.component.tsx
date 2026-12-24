@@ -25,7 +25,8 @@ const FALLBACK = { latitude: 7.8731, longitude: 80.7718 };
 
 const client = axios.create({ baseURL: BASE_URL, timeout: 15000 });
 
-type Position = { latitude: number; longitude: number; time: string };
+// live: Go Live is on; secondsAgo: since the server got the position, by its own clock.
+type Position = { latitude: number; longitude: number; time: string; live: boolean; secondsAgo: number | null };
 
 type PassedStop = { place: string; time: string };
 
@@ -93,25 +94,20 @@ const BusLiveLocation = ({ navigation }: any): React.ReactElement => {
 		const date = format(new Date(), "yyyy-MM-dd");
 		try {
 			const headers = { Accept: "application/json", token: appStore.user.accessToken };
-			const [response, stopsResponse] = await Promise.all([
-				client.get(`/routes/${busId}/${journeyType}/${date}`, { headers }),
-				// Stops passed today; on failure the last ones loaded are kept.
-				client.get(`/routes/stopping/${busId}/${journeyType}/${date}`, { headers }).catch((err) => {
-					console.log("Could not load passed stops", err);
-					return null;
-				}),
-			]);
+			// Latest position, whether Go Live is on, and the stops passed today.
+			const response = await client.get(`/routes/live/${busId}/${journeyType}/${date}`, { headers });
 			const data = response.data;
 			const latitude = Number(data?.latitude);
 			const longitude = Number(data?.longitude);
 			// The server sends nothing when no position was sent today.
 			const found = data && !isNaN(latitude) && !isNaN(longitude) && (latitude !== 0 || longitude !== 0);
 			if (!mounted.current) return;
-			setPosition(found ? { latitude, longitude, time: String(data.time || "") } : null);
-			if (stopsResponse) {
-				const stoppings = Array.isArray(stopsResponse.data?.stoppings) ? stopsResponse.data.stoppings : [];
-				setPassed(stoppings.map((s: any) => ({ place: String(s.place || ""), time: String(s.time || "") })));
-			}
+			setPosition(found ? {
+				latitude, longitude, time: String(data.time || ""), live: !!data.live,
+				secondsAgo: typeof data.secondsAgo === "number" ? data.secondsAgo : null,
+			} : null);
+			const stoppings = Array.isArray(data?.stoppings) ? data.stoppings : [];
+			setPassed(stoppings.map((s: any) => ({ place: String(s.place || ""), time: String(s.time || "") })));
 			setFailed(false);
 			setCheckedAt(new Date());
 		} catch (err) {
@@ -138,8 +134,10 @@ const BusLiveLocation = ({ navigation }: any): React.ReactElement => {
 	}, [position?.latitude, position?.longitude, follow]);
 
 	const sent = position?.time ? parse(position.time, "hh:mm a", new Date()) : null;
-	const age = sent && !isNaN(sent.getTime()) ? differenceInMinutes(new Date(), sent) : null;
-	const live = age !== null && age <= LIVE_WITHIN_MINUTES && age >= -1;
+	// Live while Go Live is on and positions keep coming; older servers only give the phone's time.
+	const age = position?.secondsAgo !== null && position?.secondsAgo !== undefined ? Math.floor(position.secondsAgo / 60)
+		: sent && !isNaN(sent.getTime()) ? differenceInMinutes(new Date(), sent) : null;
+	const live = !!position?.live && age !== null && age <= LIVE_WITHIN_MINUTES && age >= -1;
 
 	// Last stop passed in journey order, and the one after it.
 	const passedTime = (place: string) => passed.find((p) => p.place === place)?.time;
