@@ -341,6 +341,9 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 		: journeyRuns && returnJourneyRuns ? "Runs"
 		: journeyRuns ? "Only Journey runs" : "Only Return Journey runs") + " on " + format(selectedDate, "EEE d MMM");
 
+	// Passengers still on the bus: those who left or were turned down have no pick-up or drop-off to show.
+	const activePassengers: any[] = (bus.passengers || []).filter((p: any) => !["REJECTED", "UNSUBSCRIBE"].includes(p.status));
+
 	const renderJourney = (
 		title: string,
 		journey: any,
@@ -442,6 +445,25 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 					<RNText style={styles.linkRowCount}>{stopCount}</RNText>
 					<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
 				</TouchableOpacity>
+
+				{/* Where passengers get on and off, on a map */}
+				<View style={styles.pointButtons}>
+					{(["pickup", "dropoff"] as const).map((kind) => {
+						const isReturn = title !== "Journey";
+						const field = `${isReturn ? "returnJourney" : "journey"}${kind === "pickup" ? "Start" : "End"}`;
+						const count = activePassengers.filter((p: any) => Number(p[`${field}Latitude`]) || Number(p[`${field}Longitude`])).length;
+						const color = kind === "pickup" ? "#0E7490" : "#B45309";
+						return (
+							<TouchableOpacity key={kind} style={[styles.pointButton, { borderColor: color + "55", backgroundColor: color + "10" }]} activeOpacity={0.8}
+								onPress={() => navigation.navigate("BusPassengerPoints", { journeyType: isReturn ? "ReturnJourney" : "Journey", kind })}
+								accessibilityRole="button" accessibilityLabel={`${title} ${kind === "pickup" ? "pick up" : "drop off"} places, ${count} passengers`}>
+								<MaterialIcons name={kind === "pickup" ? "login" : "logout"} size={17} color={color} />
+								<RNText style={[styles.pointButtonText, { color }]}>{kind === "pickup" ? "Pick Up" : "Drop Off"}</RNText>
+								<RNText style={[styles.pointButtonCount, { color }]}>{count}</RNText>
+							</TouchableOpacity>
+						);
+					})}
+				</View>
 			</View>
 		);
 	};
@@ -1038,6 +1060,30 @@ const styles = StyleSheet.create({
 	},
 	dayChipTextActive: {
 		color: "#FFFFFF",
+	},
+	pointButtons: {
+		flexDirection: "row",
+		gap: 10,
+		marginTop: 12,
+	},
+	pointButton: {
+		flex: 1,
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+		gap: 6,
+		height: 42,
+		borderRadius: 12,
+		borderWidth: 1,
+	},
+	pointButtonText: {
+		fontSize: 14,
+		fontWeight: "800",
+	},
+	pointButtonCount: {
+		fontSize: 12,
+		fontWeight: "800",
+		opacity: 0.8,
 	},
 	linkRow: {
 		flexDirection: "row",
