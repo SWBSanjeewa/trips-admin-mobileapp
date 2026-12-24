@@ -11,7 +11,7 @@ import AppStore from "../../../store/AppStore";
 import { getComfortClassStyle } from "../../../app/schedule-format";
 import { getRouteBusThemePhotoUrl, operatorTypes, routeBusTypes } from "../../../app/routes-common";
 import { BASE_URL } from "../../../config";
-import { FROM_COLOR, SearchResultsHeader, StopSearchPanel, TO_COLOR } from "../../../components/stop-search-panel.component";
+import { SearchResultsHeader, StopSearchPanel } from "../../../components/stop-search-panel.component";
 
 const PRIMARY = "#4F46E5";
 const client = axios.create({ baseURL: BASE_URL, timeout: 20000 });
@@ -111,8 +111,6 @@ const RouteBusList = React.forwardRef(({ navigation, searchCallback, search }: a
 
 	const renderItem = ({ item, index }: ListRenderItemInfo<any>) => {
 		const places: any[] = (item.stoppingPlaces ?? []).filter((p: any) => p?.place);
-		const first = places[0]?.place, last = places.length > 1 ? places[places.length - 1].place : "";
-		const via = places.slice(1, -1).map((p) => p.place);
 		const service = item.typeOfService ? getComfortClassStyle(item.typeOfService) : null;
 		const serviceInfo = routeBusTypes.find((t) => t.name === item.typeOfService);
 		const operatorColor = operatorTypes.find((o) => o.name === item.operator)?.themeColor || "#4B5563";
@@ -122,48 +120,43 @@ const RouteBusList = React.forwardRef(({ navigation, searchCallback, search }: a
 		return (
 			<TouchableOpacity style={styles.card} activeOpacity={0.85} onPress={() => onItemPress(index)}
 				accessibilityRole="button" accessibilityLabel={`Route ${item.routeNo || ""} ${item.title || ""}`}>
+				{/* Bus picture, route number and the whole title */}
 				<View style={styles.cardTop}>
 					<View style={styles.thumb}>
 						{showPhoto ? (
 							<Image source={themeUrl} style={styles.thumbImage} contentFit="contain" transition={150}
 								onError={() => setFailedPhotos((prev) => prev.includes(themeUrl) ? prev : [...prev, themeUrl])} />
 						) : (
-							<MaterialIcons name="directions-bus" size={30} color="#A5B4FC" />
+							<MaterialIcons name="directions-bus" size={28} color="#A5B4FC" />
 						)}
 					</View>
 					<View style={styles.cardHeading}>
-						<View style={styles.titleRow}>
-							{item.routeNo ? (
-								<View style={styles.routeNo}>
-									<Text style={styles.routeNoText} numberOfLines={1}>{item.routeNo}</Text>
-								</View>
-							) : null}
-							<Text style={styles.title} numberOfLines={1}>{item.title || "Untitled route"}</Text>
-						</View>
-						{first ? (
-							<View style={styles.endsRow}>
-								<View style={[styles.endDot, { backgroundColor: FROM_COLOR }]} />
-								<Text style={styles.endText} numberOfLines={1}>{first}</Text>
-								{last ? (
-									<>
-										<MaterialIcons name="arrow-forward" size={14} color="#9CA3AF" style={{ marginHorizontal: 4 }} />
-										<View style={[styles.endDot, { backgroundColor: TO_COLOR }]} />
-										<Text style={styles.endText} numberOfLines={1}>{last}</Text>
-									</>
-								) : null}
+						{item.routeNo ? (
+							<View style={styles.routeNo}>
+								<Text style={styles.routeNoText} numberOfLines={1}>{item.routeNo}</Text>
 							</View>
-						) : (
-							<Text style={styles.muted}>No stops added yet</Text>
-						)}
+						) : null}
+						<Text style={styles.title}>{item.title || "Untitled route"}</Text>
 					</View>
 					<MaterialIcons name="chevron-right" size={22} color="#C7D2FE" />
 				</View>
 
-				{via.length > 0 ? (
-					<Text style={styles.via} numberOfLines={2}>
-						<Text style={styles.viaLabel}>Via </Text>{via.join(" · ")}
-					</Text>
-				) : null}
+				{/* Every stop in order, as on the service bus cards */}
+				<View style={styles.routeRow}>
+					<MaterialIcons name="route" size={16} color={PRIMARY} style={{ marginTop: 2 }} />
+					{places.length > 0 ? (
+						<Text style={styles.routeText}>
+							{places.map((stop, i) => (
+								<Text key={"stop_" + i}>
+									{i > 0 ? <Text style={styles.routeArrow}>  →  </Text> : null}
+									<Text style={i === 0 || i === places.length - 1 ? styles.routeEndpoint : undefined}>{stop.place}</Text>
+								</Text>
+							))}
+						</Text>
+					) : (
+						<Text style={[styles.routeText, styles.muted]}>No stops added yet</Text>
+					)}
+				</View>
 
 				{service || item.operator || item.transportAuthority ? (
 					<View style={styles.chips}>
@@ -240,10 +233,11 @@ const RouteBusList = React.forwardRef(({ navigation, searchCallback, search }: a
 					<View style={styles.cardTop}>
 						<View style={[styles.thumb, styles.skeleton]} />
 						<View style={styles.cardHeading}>
-							<View style={[styles.skeleton, { height: 16, width: "70%", borderRadius: 6 }]} />
-							<View style={[styles.skeleton, { height: 12, width: "45%", borderRadius: 6, marginTop: 10 }]} />
+							<View style={[styles.skeleton, { height: 14, width: 50, borderRadius: 6 }]} />
+							<View style={[styles.skeleton, { height: 16, width: "80%", borderRadius: 6, marginTop: 8 }]} />
 						</View>
 					</View>
+					<View style={[styles.skeleton, { height: 12, width: "85%", borderRadius: 6, marginTop: 16 }]} />
 					<View style={[styles.skeleton, { height: 22, width: "55%", borderRadius: 11, marginTop: 14 }]} />
 				</View>
 			)) : null}
@@ -291,19 +285,17 @@ const styles = StyleSheet.create({
 		shadowColor: "#312E81", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2,
 	},
 	cardTop: { flexDirection: "row", alignItems: "center" },
-	thumb: { width: 60, height: 60, borderRadius: 14, backgroundColor: "#F5F7FF", borderWidth: 1, borderColor: "#E0E7FF", alignItems: "center", justifyContent: "center", overflow: "hidden" },
-	thumbImage: { width: 56, height: 56 },
-	cardHeading: { flex: 1, marginLeft: 12, marginRight: 4 },
-	titleRow: { flexDirection: "row", alignItems: "center" },
-	routeNo: { backgroundColor: "#1E1B4B", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, marginRight: 8, maxWidth: 90 },
+	thumb: { width: 56, height: 56, borderRadius: 14, backgroundColor: "#F5F7FF", borderWidth: 1, borderColor: "#E0E7FF", alignItems: "center", justifyContent: "center", overflow: "hidden" },
+	thumbImage: { width: 52, height: 52 },
+	cardHeading: { flex: 1, marginLeft: 12, marginRight: 4, alignItems: "flex-start" },
+	routeNo: { backgroundColor: "#1E1B4B", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, marginBottom: 5, maxWidth: 140 },
 	routeNoText: { color: "#FDE047", fontSize: 13, fontWeight: "900", letterSpacing: 0.4 },
-	title: { flex: 1, fontSize: 16, fontWeight: "800", color: "#111827" },
-	endsRow: { flexDirection: "row", alignItems: "center", marginTop: 6 },
-	endDot: { width: 7, height: 7, borderRadius: 4, marginRight: 5 },
-	endText: { flexShrink: 1, fontSize: 13, fontWeight: "600", color: "#374151" },
-	muted: { marginTop: 6, fontSize: 13, color: "#9CA3AF" },
-	via: { marginTop: 10, fontSize: 12, lineHeight: 18, color: "#6B7280" },
-	viaLabel: { fontWeight: "700", color: "#9CA3AF" },
+	title: { fontSize: 16, lineHeight: 22, fontWeight: "800", color: "#111827" },
+	routeRow: { flexDirection: "row", alignItems: "flex-start", marginTop: 12 },
+	routeText: { flex: 1, marginLeft: 8, fontSize: 14, lineHeight: 20, color: "#6B7280" },
+	routeEndpoint: { color: "#1F2937", fontWeight: "700" },
+	routeArrow: { color: "#A5B4FC", fontWeight: "700" },
+	muted: { color: "#9CA3AF" },
 	chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 },
 	chip: { flexDirection: "row", alignItems: "center", gap: 4, borderWidth: 1, borderRadius: 10, paddingVertical: 3, paddingHorizontal: 8 },
 	chipDot: { width: 6, height: 6, borderRadius: 3 },
