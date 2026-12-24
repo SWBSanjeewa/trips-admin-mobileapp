@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, Linking, NativeScrollEvent, NativeSyntheticEvent, Platform, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import { useFocusEffect, useRoute } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
@@ -20,6 +20,7 @@ import { lengthsAlong, positionAlong } from "../../../app/route-position";
 import { GoLiveStatus, PassedStop, currentGoLive, startGoLive, stopGoLive, watchGoLive } from "../../../app/go-live-task";
 import { stopTime, toDate } from "../journey-stops/stop-time";
 import { PersonAvatar } from "../../../components/person-avatar.component";
+import { PASSENGER_CARD_GAP, PASSENGER_CARD_HEIGHT, PassengerCard, kindColor } from "../../../components/passenger-card.component";
 
 const PRIMARY = "#4F46E5";
 const GREEN = "#16A34A";
@@ -31,12 +32,12 @@ const KEEP_AWAKE_TAG = "go-live";
 const OTHER_PHONE_SECONDS = 120;
 // After this long without a send while live, the page warns.
 const QUIET_SECONDS = 60;
-const PICK_UP = "#0E7490";
-const DROP_OFF = "#B45309";
 // Further than this from the route, a passenger's place isn't counted as on the way.
 const OFF_ROUTE_METRES = 1500;
 // A place this far behind the bus still counts as next, for a bus that stopped just past it.
 const BEHIND_METRES = 60;
+// After the driver swipes the passenger cards, they stop following the bus for this long.
+const SWIPE_HOLD_MS = 20000;
 // Passengers who have left the bus, or were turned down.
 const LEFT = ["REJECTED", "UNSUBSCRIBE"];
 
@@ -45,14 +46,12 @@ const client = axios.create({ baseURL: BASE_URL, timeout: 15000 });
 type LatLng = { latitude: number; longitude: number };
 type Stop = { place: string; point: LatLng | null; time: string };
 type ServerState = { live: boolean; secondsAgo: number | null; stoppings: PassedStop[] };
-type Rider = { name: string; mobileNumber: string; place: string; point: LatLng; along: number; pending: boolean };
-// The passengers at the next place to pick up or drop off, and how far along the road it is.
-type NextPlace = { kind: "pickup" | "dropoff"; place: string; point: LatLng; riders: Rider[]; along: number };
+// One passenger getting on or off on today's run.
+type Rider = { key: string; kind: "pickup" | "dropoff"; name: string; mobileNumber: string; place: string; point: LatLng; along: number; pending: boolean };
 
 const ridesOn = (weekdays: string, date: Date) => (weekdays || "").split(",").map((d) => parseInt(d, 10)).includes(date.getDay() + 1);
 // About 10 m apart counts as the same place.
 const spotKey = (p: LatLng) => `${p.latitude.toFixed(4)},${p.longitude.toFixed(4)}`;
-const call = (mobileNumber: string) => Linking.openURL(`tel:${mobileNumber}`).catch(() => {});
 
 const pointOf = (latitude: any, longitude: any): LatLng | null => {
 	const lat = Number(latitude), lng = Number(longitude);
@@ -204,33 +203,61 @@ const GoLive = (): React.ReactElement => {
 				const at = saved || (line.length > 1 ? positionAlong(line, point, lengths) : null);
 				if (!at) return null;
 				if (at.off > OFF_ROUTE_METRES) return null;
-				return { name: p.name || p.mobileNumber || "Passenger", mobileNumber: p.mobileNumber || "", place: p[field] || "", point, along: at.along, pending: p.status === "PENDING" };
+				return { key: passengerKey(p), kind: field.endsWith("Start") ? "pickup" : "dropoff", name: p.name || p.mobileNumber || "Passenger", mobileNumber: p.mobileNumber || "", place: p[field] || "", point, along: at.along, pending: p.status === "PENDING" };
 			})
 			.filter(Boolean)
 			.sort((a: any, b: any) => a.along - b.along) as Rider[];
 		return { pickup: on(`${prefix}Start`), dropoff: on(`${prefix}End`) };
 	}, [lengths, passengersKey, prefix, order]);
 
-	// The first place ahead of the bus, with everyone there.
-	const nextOf = (kind: "pickup" | "dropoff"): NextPlace | null => {
-		const ahead = riders[kind].filter((r) => busAlong === null || r.along >= busAlong - BEHIND_METRES);
-		if (!ahead.length) return null;
-		const key = spotKey(ahead[0].point);
-		return { kind, place: ahead[0].place, point: ahead[0].point, along: ahead[0].along, riders: ahead.filter((r) => spotKey(r.point) === key) };
-	};
-	const nextPickUp = nextOf("pickup");
-	const nextDropOff = nextOf("dropoff");
-	const showPlace = (next: NextPlace) => {
+	// Everyone getting on or off today in road order; at the same place, people get off before others get on.
+	const events = useMemo(() => [...riders.pickup, ...riders.dropoff]
+		.sort((a, b) => a.along - b.along || (a.kind === b.kind ? 0 : a.kind === "dropoff" ? -1 : 1) || a.name.localeCompare(b.name)), [riders]);
+	// The same number for everyone at the same place, as on the Pick Up page.
+	const numbers = useMemo(() => {
+		const m = new Map<string, number>();
+		events.forEach((ev) => { const k = spotKey(ev.point); if (!m.has(k)) m.set(k, m.size + 1); });
+		return m;
+	}, [events]);
+	// The first one ahead of the bus; -1 when the bus is past them all.
+	const nextEvent = busAlong === null ? (events.length ? 0 : -1) : events.findIndex((ev) => ev.along >= busAlong - BEHIND_METRES);
+
+	// The cards above the panel, side by side. They follow the bus, keeping the next one in view,
+	// unless the driver swiped through them in the last little while.
+	const { width } = useWindowDimensions();
+	const cardWidth = Math.min(340, width - 64);
+	const step = cardWidth + PASSENGER_CARD_GAP;
+	const list = useRef<FlatList<Rider>>(null);
+	const [focus, setFocus] = useState<number | null>(null);
+	const touchedAt = useRef(0);
+	useEffect(() => {
+		if (nextEvent < 0 || Date.now() - touchedAt.current < SWIPE_HOLD_MS) return;
+		setFocus(null);
+		list.current?.scrollToOffset({ offset: nextEvent * step, animated: true });
+	}, [nextEvent, events.length, step]);
+	const showEvent = (i: number) => {
+		const ev = events[i];
+		if (!ev) return;
+		touchedAt.current = Date.now();
+		setFocus(i);
 		setFollow(false);
-		map.current?.animateCamera({ center: next.point, zoom: 16 }, { duration: 500 });
+		map.current?.animateCamera({ center: ev.point, zoom: 16 }, { duration: 500 });
 	};
+	// Swiping to a card shows that passenger's place.
+	const onSwiped = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+		const i = Math.max(0, Math.min(events.length - 1, Math.round(e.nativeEvent.contentOffset.x / step)));
+		if (Date.now() - touchedAt.current < SWIPE_HOLD_MS && i !== focus) showEvent(i);
+	};
+	// The passenger on the map: the card chosen, else the next one.
+	const shownIndex = focus ?? (nextEvent >= 0 ? nextEvent : null);
+	const shown = shownIndex !== null ? events[shownIndex] || null : null;
 
 	// The card covers the bottom of the map; the map keeps its controls and the blue dot above it.
 	const [cardHeight, setCardHeight] = useState(260);
 
 	// Stop pins are drawn as pictures; redraw them when passed or next changes.
 	const [tracks, setTracks] = useState(true);
-	const pinsKey = `${passedCount}_${nextIndex}_${nextPickUp ? spotKey(nextPickUp.point) : ""}_${nextDropOff ? spotKey(nextDropOff.point) : ""}`;
+	const pinsKey = `${passedCount}_${nextIndex}_${shown ? `${shown.kind}_${shown.key}` : ""}`;
 	useEffect(() => {
 		setTracks(true);
 		const timer = setTimeout(() => setTracks(false), 1500);
@@ -337,7 +364,7 @@ const GoLive = (): React.ReactElement => {
 					if (c && mounted.current) setMe({ latitude: c.latitude, longitude: c.longitude });
 				}}
 				onPanDrag={() => setFollow(false)}
-				mapPadding={{ top: 0, right: 0, bottom: cardHeight, left: 0 }}>
+				mapPadding={{ top: 0, right: 0, bottom: cardHeight + (events.length ? PASSENGER_CARD_HEIGHT + 20 : 0), left: 0 }}>
 				{road ? (
 					<Polyline coordinates={road} strokeColor="#A5B4FC" strokeWidth={5} lineJoin="round" lineCap="round" />
 				) : located.length > 1 ? (
@@ -362,21 +389,19 @@ const GoLive = (): React.ReactElement => {
 						</Marker>
 					);
 				})}
-				{[nextPickUp, nextDropOff].map((next) => next ? (
-					<Marker key={`next_${next.kind}_${spotKey(next.point)}`} coordinate={next.point} anchor={{ x: 0.5, y: 1 }} zIndex={8}
-						tracksViewChanges={tracks} title={`${next.kind === "pickup" ? "Pick up" : "Drop off"}: ${next.riders.map((r) => r.name).join(", ")}`}
-						description={next.place || undefined}>
+				{shown ? (
+					<Marker key={`rider_${shown.kind}_${shown.key}_${spotKey(shown.point)}`} coordinate={shown.point} anchor={{ x: 0.5, y: 1 }} zIndex={8}
+						tracksViewChanges={tracks} title={`${shown.kind === "pickup" ? "Pick up" : "Drop off"}: ${shown.name}`} description={shown.place || undefined}>
 						<View style={styles.personPinWrap}>
-							<View style={[styles.personPin, { borderColor: next.kind === "pickup" ? PICK_UP : DROP_OFF }]}>
-								<PersonAvatar name={next.riders[0].name} mobileNumber={next.riders[0].mobileNumber} size={30} />
+							<View style={[styles.personPin, { borderColor: kindColor(shown.kind) }]}>
+								<PersonAvatar name={shown.name} mobileNumber={shown.mobileNumber} size={30} />
 							</View>
-							<View style={[styles.personPinTag, { backgroundColor: next.kind === "pickup" ? PICK_UP : DROP_OFF }]}>
-								<MaterialIcons name={next.kind === "pickup" ? "login" : "logout"} size={10} color="#FFFFFF" />
-								{next.riders.length > 1 ? <Text style={styles.personPinCount}>{next.riders.length}</Text> : null}
+							<View style={[styles.personPinTag, { backgroundColor: kindColor(shown.kind) }]}>
+								<MaterialIcons name={shown.kind === "pickup" ? "login" : "logout"} size={10} color="#FFFFFF" />
 							</View>
 						</View>
 					</Marker>
-				) : null)}
+				) : null}
 			</MapView>
 
 			<View style={styles.mapButtons}>
@@ -392,6 +417,35 @@ const GoLive = (): React.ReactElement => {
 					</TouchableOpacity>
 				) : null}
 			</View>
+
+			{/* Today's passengers in road order, side by side; swipe through them, tap one to show their place */}
+			{events.length ? (
+				<FlatList
+					ref={list}
+					style={[styles.cards, { bottom: cardHeight + 10 }]}
+					data={events}
+					keyExtractor={(ev, i) => `${ev.kind}_${ev.key}_${i}`}
+					renderItem={({ item: ev, index }) => {
+						const passed = busAlong !== null && (nextEvent < 0 || index < nextEvent);
+						return (
+							<PassengerCard
+								name={ev.name} mobileNumber={ev.mobileNumber} place={ev.place} kind={ev.kind} onMap
+								number={numbers.get(spotKey(ev.point))} pending={ev.pending} showKind passed={passed}
+								note={!passed && busAlong !== null ? `${formatDistance(Math.max(0, Math.round(ev.along - busAlong)))} ahead` : undefined}
+								active={index === shownIndex} width={cardWidth} onPress={() => showEvent(index)}
+							/>
+						);
+					}}
+					horizontal
+					showsHorizontalScrollIndicator={false}
+					snapToInterval={step}
+					decelerationRate="fast"
+					contentContainerStyle={{ paddingHorizontal: (width - cardWidth) / 2, gap: PASSENGER_CARD_GAP }}
+					getItemLayout={(_, i) => ({ length: step, offset: step * i, index: i })}
+					onScrollBeginDrag={() => { touchedAt.current = Date.now(); }}
+					onMomentumScrollEnd={onSwiped}
+				/>
+			) : null}
 
 			<View style={[styles.card, { paddingBottom: 16 + insets.bottom }]} onLayout={(e) => setCardHeight(Math.round(e.nativeEvent.layout.height))}>
 				<View style={styles.cardHeader}>
@@ -454,52 +508,6 @@ const GoLive = (): React.ReactElement => {
 									</Text>
 								</View>
 							</>
-						) : null}
-
-						{riders.pickup.length || riders.dropoff.length ? (
-							<View style={styles.people}>
-								{[nextPickUp, nextDropOff].map((next, i) => {
-									const kind = i === 0 ? "pickup" : "dropoff";
-									const tone = kind === "pickup" ? PICK_UP : DROP_OFF;
-									const label = kind === "pickup" ? "NEXT PICK UP" : "NEXT DROP OFF";
-									if (!next) {
-										return (
-											<View key={kind} style={[styles.personRow, i > 0 && styles.personBorder]}>
-												<View style={[styles.kindIcon, { backgroundColor: "#F3F4F6" }]}>
-													<MaterialIcons name={kind === "pickup" ? "login" : "logout"} size={18} color="#9CA3AF" />
-												</View>
-												<View style={styles.flex}>
-													<Text style={styles.kindLabel}>{label}</Text>
-													<Text style={styles.personPlace}>{riders[kind].length ? "Everyone done" : kind === "pickup" ? "Nobody to pick up today" : "Nobody to drop off today"}</Text>
-												</View>
-											</View>
-										);
-									}
-									const first = next.riders[0];
-									const away = busAlong !== null ? Math.max(0, next.along - busAlong) : null;
-									return (
-										<TouchableOpacity key={kind} style={[styles.personRow, i > 0 && styles.personBorder]} onPress={() => showPlace(next)} activeOpacity={0.7}
-											accessibilityRole="button" accessibilityLabel={`${label.toLowerCase()}: ${next.riders.map((r) => r.name).join(", ")}, ${next.place}`}>
-											<View style={[styles.avatarRing, { borderColor: tone }]}>
-												<PersonAvatar name={first.name} mobileNumber={first.mobileNumber} size={36} />
-											</View>
-											<View style={styles.flex}>
-												<Text style={[styles.kindLabel, { color: tone }]}>{label}{away !== null ? ` · ${formatDistance(away)}` : ""}</Text>
-												<Text style={styles.personName} numberOfLines={1}>
-													{first.name}{next.riders.length > 1 ? ` +${next.riders.length - 1} more` : ""}{first.pending ? " · Pending" : ""}
-												</Text>
-												<Text style={styles.personPlace} numberOfLines={1}>{next.place || "Place on the map"}</Text>
-											</View>
-											{first.mobileNumber ? (
-												<TouchableOpacity style={[styles.call, { backgroundColor: tone }]} onPress={() => call(first.mobileNumber)} hitSlop={6}
-													accessibilityRole="button" accessibilityLabel={`Call ${first.name}`}>
-													<MaterialIcons name="call" size={18} color="#FFFFFF" />
-												</TouchableOpacity>
-											) : null}
-										</TouchableOpacity>
-									);
-								})}
-							</View>
 						) : null}
 
 						{liveHere ? (
@@ -567,19 +575,10 @@ const styles = StyleSheet.create({
 	note: { flexDirection: "row", gap: 8, padding: 10, borderRadius: 12, backgroundColor: "#FEF3C7" },
 	noteText: { flex: 1, fontSize: 13, color: "#92400E" },
 
-	people: { borderRadius: 14, borderWidth: 1, borderColor: "#EEF0F5", paddingHorizontal: 10 },
-	personRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8 },
-	personBorder: { borderTopWidth: 1, borderTopColor: "#EEF0F5" },
-	kindIcon: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-	kindLabel: { fontSize: 11, fontWeight: "800", color: "#6B7280", letterSpacing: 0.4 },
-	avatarRing: { borderWidth: 2, borderRadius: 20, padding: 0 },
-	personName: { fontSize: 15, fontWeight: "800", color: "#1E1B4B", marginTop: 1 },
-	personPlace: { fontSize: 13, color: "#6B7280", marginTop: 1 },
-	call: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+	cards: { position: "absolute", left: 0, right: 0, height: PASSENGER_CARD_HEIGHT },
 	personPinWrap: { alignItems: "center", paddingTop: 4, paddingRight: 6 },
 	personPin: { borderRadius: 18, borderWidth: 3, backgroundColor: "#FFFFFF", ...shadow },
 	personPinTag: { position: "absolute", top: 0, right: 0, minWidth: 18, height: 18, paddingHorizontal: 3, borderRadius: 9, borderWidth: 1.5, borderColor: "#FFFFFF", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 1 },
-	personPinCount: { fontSize: 10, fontWeight: "900", color: "#FFFFFF" },
 
 	awake: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "flex-start", paddingVertical: 2 },
 	awakeText: { fontSize: 14, color: "#374151" },

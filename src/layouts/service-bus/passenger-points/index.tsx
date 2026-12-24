@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { FlatList, Linking, NativeScrollEvent, NativeSyntheticEvent, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import { FlatList, NativeScrollEvent, NativeSyntheticEvent, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
@@ -9,6 +9,7 @@ import { useStore } from "mobx-store-provider";
 
 import AppStore from "../../../store/AppStore";
 import { PersonAvatar } from "../../../components/person-avatar.component";
+import { PASSENGER_CARD_GAP, PASSENGER_CARD_HEIGHT, PassengerCard } from "../../../components/passenger-card.component";
 import { dashPattern } from "../../../app/map-dash";
 import { PassengerOrder, loadPassengerOrder, passengerKey } from "../../../app/passenger-order";
 import { lengthsAlong, positionAlong } from "../../../app/route-position";
@@ -25,8 +26,8 @@ const OFF_ROUTE_METRES = 1500;
 // Passengers who have left the bus, or were turned down.
 const LEFT = ["REJECTED", "UNSUBSCRIBE"];
 // The row of passenger cards along the bottom of the map.
-const CARDS_HEIGHT = 140;
-const CARD_GAP = 10;
+const CARDS_HEIGHT = PASSENGER_CARD_HEIGHT + 12;
+const CARD_GAP = PASSENGER_CARD_GAP;
 
 export type PointKind = "pickup" | "dropoff";
 // What the page shows: one kind, or both together.
@@ -176,55 +177,18 @@ const PassengerPoints = (): React.ReactElement => {
 		}
 	};
 	const setKind = (next: PointShow) => navigation.setParams({ kind: next });
-	const call = (mobileNumber: string) => Linking.openURL(`tel:${mobileNumber}`).catch(() => {});
-
-	// "Pick up" or "Drop off", when both are shown.
-	const kindTag = (k: PointKind) => (
-		<View style={[styles.kindTag, { backgroundColor: colorOf(k) + "14" }]}>
-			<MaterialIcons name={k === "pickup" ? "login" : "logout"} size={12} color={colorOf(k)} />
-			<Text style={[styles.kindTagText, { color: colorOf(k) }]}>{k === "pickup" ? "Pick up" : "Drop off"}</Text>
-		</View>
-	);
 
 	// As on the profile page: the photo they set there, else their initials.
 	const avatar = (person: Person, size: number) => <PersonAvatar name={person.name} mobileNumber={person.mobileNumber} size={size} />;
 
-	const renderCard = ({ item: person, index }: { item: Person; index: number }) => {
-		const color = colorOf(person.kind);
-		const active = !!person.point && spotKey(person.point) === selected;
-		const n = numberOf(person);
-		return (
-			<TouchableOpacity style={[styles.personCard, { width: cardWidth }, active && { borderColor: color }]} activeOpacity={0.85}
-				disabled={!person.point} onPress={() => { setCurrent(index); showOnMap(person); }} accessibilityRole="button"
-				accessibilityLabel={`${n ? `${n}. ` : ""}${person.name}, ${person.kind === "pickup" ? "pick up" : "drop off"} at ${person.place || "no place set"}`}>
-				<View style={styles.cardTop}>
-					<View style={[styles.rowNumber, { backgroundColor: person.point ? (person.offRoute ? "#9CA3AF" : color) : "#E5E7EB" }]}>
-						<Text style={[styles.rowNumberText, !person.point && { color: "#9CA3AF" }]}>{n || "–"}</Text>
-					</View>
-					{avatar(person, 44)}
-					<View style={{ flex: 1 }}>
-						<Text style={styles.personName} numberOfLines={1}>{person.name}</Text>
-						<Text style={styles.personMobile} numberOfLines={1}>{person.mobileNumber || "No mobile number"}</Text>
-					</View>
-					{person.mobileNumber ? (
-						<TouchableOpacity style={styles.call} onPress={() => call(person.mobileNumber)} hitSlop={6}
-							accessibilityRole="button" accessibilityLabel={`Call ${person.name}`}>
-							<MaterialIcons name="call" size={18} color="#FFFFFF" />
-						</TouchableOpacity>
-					) : null}
-				</View>
-				<View style={styles.tagRow}>
-					{kind === "all" ? kindTag(person.kind) : null}
-					{person.pending ? <Text style={styles.pending}>Pending</Text> : null}
-					{person.offRoute ? <Text style={styles.offRoute}>Off route</Text> : null}
-				</View>
-				<View style={styles.placeRow}>
-					<View style={[styles.spotDot, { backgroundColor: person.point ? color : "#D1D5DB" }]} />
-					<Text style={styles.personPlace} numberOfLines={1}>{person.place || "Place not set"}{person.point ? "" : " · not on the map"}</Text>
-				</View>
-			</TouchableOpacity>
-		);
-	};
+	const renderCard = ({ item: person, index }: { item: Person; index: number }) => (
+		<PassengerCard
+			name={person.name} mobileNumber={person.mobileNumber} place={person.place} kind={person.kind} onMap={!!person.point}
+			number={numberOf(person)} pending={person.pending} offRoute={person.offRoute} showKind={kind === "all"}
+			active={!!person.point && spotKey(person.point) === selected} width={cardWidth}
+			onPress={() => { setCurrent(index); showOnMap(person); }}
+		/>
+	);
 
 	const countText = kind === "all"
 		? `${people.filter((p) => p.kind === "pickup").length} pick ups · ${people.filter((p) => p.kind === "dropoff").length} drop offs`
@@ -362,9 +326,6 @@ const styles = StyleSheet.create({
 	pinWrap: { paddingTop: 6, paddingRight: 8 },
 	pinBadge: { position: "absolute", top: 0, right: 0, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, borderWidth: 1.5, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
 	pinBadgeText: { fontSize: 10, fontWeight: "900", color: "#FFFFFF" },
-	rowNumber: { width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center" },
-	rowNumberText: { fontSize: 11, fontWeight: "900", color: "#FFFFFF" },
-	offRoute: { fontSize: 10, fontWeight: "800", color: "#4B5563", backgroundColor: "#E5E7EB", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1, overflow: "hidden" },
 	avatarPin: { borderRadius: 18, borderWidth: 3, backgroundColor: "#FFFFFF", ...shadow },
 	pinActive: { transform: [{ scale: 1.2 }] },
 	pinCount: { fontSize: 13, fontWeight: "900", color: "#FFFFFF" },
@@ -373,20 +334,8 @@ const styles = StyleSheet.create({
 	mapNote: { position: "absolute", top: 52, left: 12, right: 64, padding: 10, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.95)" },
 	mapNoteText: { fontSize: 13, color: "#4B5563" },
 
-	spotDot: { width: 10, height: 10, borderRadius: 5 },
-	call: { width: 38, height: 38, borderRadius: 19, backgroundColor: START, alignItems: "center", justifyContent: "center" },
 
-	personName: { flexShrink: 1, fontSize: 15, fontWeight: "700", color: "#1E1B4B" },
-	personMobile: { marginTop: 1, fontSize: 13, color: "#4B5563" },
-	pending: { fontSize: 10, fontWeight: "800", color: "#92400E", backgroundColor: "#FEF3C7", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1, overflow: "hidden" },
-	placeRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3 },
-	personPlace: { flex: 1, fontSize: 12, color: "#6B7280" },
 	countPill: { position: "absolute", top: 12, left: 12, right: 64, alignSelf: "flex-start" },
 	countText: { alignSelf: "flex-start", fontSize: 12, fontWeight: "700", color: "#374151", backgroundColor: "rgba(255,255,255,0.95)", borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5, overflow: "hidden" },
-	cards: { position: "absolute", left: 0, right: 0, height: CARDS_HEIGHT - 12 },
-	personCard: { height: CARDS_HEIGHT - 12, padding: 12, borderRadius: 18, backgroundColor: "#FFFFFF", borderWidth: 2, borderColor: "transparent", gap: 6, ...shadow },
-	cardTop: { flexDirection: "row", alignItems: "center", gap: 10 },
-	tagRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 22 },
-	kindTag: { flexDirection: "row", alignItems: "center", gap: 3, alignSelf: "flex-start", paddingHorizontal: 7, height: 22, borderRadius: 11 },
-	kindTagText: { fontSize: 11, fontWeight: "800" },
+	cards: { position: "absolute", left: 0, right: 0, height: PASSENGER_CARD_HEIGHT },
 });
