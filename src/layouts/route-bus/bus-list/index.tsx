@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Keyboard, ListRenderItemInfo, RefreshControl, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { FlatList, ListRenderItemInfo, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useFocusEffect, useRoute } from "@react-navigation/native";
 import { observer } from "mobx-react";
@@ -11,10 +11,9 @@ import AppStore from "../../../store/AppStore";
 import { getComfortClassStyle } from "../../../app/schedule-format";
 import { getRouteBusThemePhotoUrl, operatorTypes, routeBusTypes } from "../../../app/routes-common";
 import { BASE_URL } from "../../../config";
+import { FROM_COLOR, SearchResultsHeader, StopSearchPanel, TO_COLOR } from "../../../components/stop-search-panel.component";
 
 const PRIMARY = "#4F46E5";
-const FROM_COLOR = "#059669";
-const TO_COLOR = "#DC2626";
 const client = axios.create({ baseURL: BASE_URL, timeout: 20000 });
 
 type Request = { url: string; params?: Record<string, string> };
@@ -25,92 +24,6 @@ const errorMessage = (err: any): string => {
 	if (err?.response) return err.response.data?.message || `The server returned an error (${err.response.status}).`;
 	if (err?.request) return "Please check your connection and try again.";
 	return err?.message || "Please try again.";
-};
-
-/** A stop name, with the stops the server knows offered under it as you type. */
-const StopField = ({ label, color, icon, value, onChange, token, onFocus }: {
-	label: string; color: string; icon: any; value: string; onChange: (value: string) => void; token: string; onFocus?: () => void;
-}) => {
-	const [focused, setFocused] = useState(false);
-	const [suggestions, setSuggestions] = useState<string[]>([]);
-	const [looking, setLooking] = useState(false);
-	const asked = useRef("");
-
-	// Asks a moment after typing stops; only the latest answer counts.
-	useEffect(() => {
-		const q = value.trim();
-		if (!focused || q.length < 2) {
-			setSuggestions([]);
-			setLooking(false);
-			return;
-		}
-		const timer = setTimeout(async () => {
-			asked.current = q;
-			setLooking(true);
-			try {
-				const { data } = await client.get(`/routebuses/stoppings/search/${encodeURIComponent(q)}`, { headers: { Accept: "application/json", token } });
-				if (asked.current !== q) return;
-				const names = (Array.isArray(data) ? data : []).filter((name: any) => typeof name === "string" && name);
-				// A stop already typed out in full needs no list.
-				setSuggestions(names.length === 1 && names[0].toLowerCase() === q.toLowerCase() ? [] : names);
-			} catch (err) {
-				console.log("Stop suggestions", err);
-				if (asked.current === q) setSuggestions([]);
-			} finally {
-				if (asked.current === q) setLooking(false);
-			}
-		}, 300);
-		return () => clearTimeout(timer);
-	}, [value, focused]);
-
-	const pick = (name: string) => {
-		asked.current = "";
-		setSuggestions([]);
-		onChange(name);
-		Keyboard.dismiss();
-	};
-
-	return (
-		<View>
-			<View style={styles.stopRow}>
-				<View style={styles.stopMarker}>
-					<MaterialIcons name={icon} size={18} color={color} />
-				</View>
-				<View style={[styles.stopInputBox, focused && styles.stopInputBoxFocused]}>
-					<Text style={styles.stopLabel}>{label}</Text>
-					<TextInput
-						style={styles.stopInput}
-						value={value}
-						onChangeText={onChange}
-						placeholder={`Type a stop, e.g. ${label === "From" ? "Colombo" : "Kandy"}`}
-						placeholderTextColor="#9CA3AF"
-						autoCorrect={false}
-						autoCapitalize="words"
-						returnKeyType="done"
-						onFocus={() => { setFocused(true); onFocus?.(); }}
-						onBlur={() => setFocused(false)}
-						accessibilityLabel={`${label} stop`} />
-				</View>
-				{looking ? (
-					<ActivityIndicator style={styles.stopAction} size="small" color={PRIMARY} />
-				) : value ? (
-					<TouchableOpacity style={styles.stopAction} onPress={() => onChange("")} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Clear ${label}`}>
-						<MaterialIcons name="cancel" size={18} color="#9CA3AF" />
-					</TouchableOpacity>
-				) : null}
-			</View>
-			{focused && suggestions.length > 0 ? (
-				<View style={styles.suggestions}>
-					{suggestions.map((name) => (
-						<TouchableOpacity key={name} style={styles.suggestion} onPress={() => pick(name)} activeOpacity={0.7} accessibilityRole="button">
-							<MaterialIcons name="place" size={16} color="#9CA3AF" />
-							<Text style={styles.suggestionText} numberOfLines={1}>{name}</Text>
-						</TouchableOpacity>
-					))}
-				</View>
-			) : null}
-		</View>
-	);
 };
 
 /** Route buses: every route, or the ones that run between two stops. */
@@ -163,14 +76,15 @@ const RouteBusList = React.forwardRef(({ navigation, searchCallback, search }: a
 		}
 	}, [search]);
 
+	// Stops of every route the server knows, in both directions.
+	const suggest = async (q: string): Promise<string[]> => {
+		const { data } = await client.get(`/routebuses/stoppings/search/${encodeURIComponent(q)}`, { headers: { Accept: "application/json", token: appStore.user.accessToken } });
+		return Array.isArray(data) ? data : [];
+	};
+
 	const onFromChange = (value: string) => { setFrom(value); appStore.searchContext.setFrom(value); };
 	const onToChange = (value: string) => { setTo(value); appStore.searchContext.setTo(value); };
-	const onSwap = () => { const f = from; onFromChange(to); onToChange(f); };
-
-	const canSearch = !!from.trim() && !!to.trim() && from.trim().toLowerCase() !== to.trim().toLowerCase();
 	const onSearch = () => {
-		if (!canSearch) return;
-		Keyboard.dismiss();
 		const stops = { from: from.trim(), to: to.trim() };
 		setSearched(stops);
 		load({ url: SEARCH_URL, params: stops });
@@ -298,30 +212,8 @@ const RouteBusList = React.forwardRef(({ navigation, searchCallback, search }: a
 	};
 
 	const searchPanel = search ? (
-		<View style={styles.panel}>
-			<View style={styles.panelHeader}>
-				<Text style={styles.panelTitle}>Find a route</Text>
-				<TouchableOpacity style={styles.panelClose} onPress={onClosePanel} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close search">
-					<MaterialIcons name="close" size={18} color="#6B7280" />
-				</TouchableOpacity>
-			</View>
-			<View style={styles.stops}>
-				<View style={{ flex: 1 }}>
-					<StopField label="From" color={FROM_COLOR} icon="trip-origin" value={from} onChange={onFromChange} token={appStore.user.accessToken} />
-					<View style={styles.connector} />
-					<StopField label="To" color={TO_COLOR} icon="place" value={to} onChange={onToChange} token={appStore.user.accessToken} />
-				</View>
-				<TouchableOpacity style={styles.swap} onPress={onSwap} disabled={!from && !to} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Swap From and To">
-					<MaterialIcons name="swap-vert" size={22} color={PRIMARY} />
-				</TouchableOpacity>
-			</View>
-			{from.trim() && to.trim() && !canSearch ? <Text style={styles.panelHint}>From and To must be different stops.</Text> : null}
-			<TouchableOpacity style={[styles.searchButton, !canSearch && styles.searchButtonOff]} onPress={onSearch} disabled={!canSearch || loading}
-				activeOpacity={0.85} accessibilityRole="button" accessibilityState={{ disabled: !canSearch }}>
-				{loading && searched ? <ActivityIndicator size="small" color="#FFFFFF" /> : <MaterialIcons name="search" size={20} color="#FFFFFF" />}
-				<Text style={styles.searchButtonText}>Search Routes</Text>
-			</TouchableOpacity>
-		</View>
+		<StopSearchPanel title="Find a route" from={from} to={to} onFromChange={onFromChange} onToChange={onToChange} suggest={suggest}
+			onSearch={onSearch} onClose={onClosePanel} busy={loading && !!searched} buttonText="Search Routes" />
 	) : null;
 
 	const showSkeleton = loading && !refreshing && routes.length === 0 && !error;
@@ -341,20 +233,7 @@ const RouteBusList = React.forwardRef(({ navigation, searchCallback, search }: a
 				</View>
 			) : null}
 			{!showSkeleton && (routes.length > 0 || searched) ? (
-				<View style={styles.resultsHeader}>
-					<View style={{ flex: 1 }}>
-						<Text style={styles.resultsCount}>
-							{routes.length} {routes.length === 1 ? "route" : "routes"}{searched ? " found" : ""}
-						</Text>
-						{searched ? <Text style={styles.resultsFor} numberOfLines={1}>{searched.from} → {searched.to}</Text> : null}
-					</View>
-					{searched ? (
-						<TouchableOpacity style={styles.clearLink} onPress={clearSearch} hitSlop={8} accessibilityRole="button">
-							<MaterialIcons name="close" size={14} color={PRIMARY} />
-							<Text style={styles.clearLinkText}>Clear search</Text>
-						</TouchableOpacity>
-					) : null}
-				</View>
+				<SearchResultsHeader count={routes.length} noun={["route", "routes"]} searched={searched ? `${searched.from} → ${searched.to}` : ""} onClear={clearSearch} />
 			) : null}
 			{showSkeleton ? [0, 1, 2].map((i) => (
 				<View key={i} style={[styles.card, { opacity: 1 - i * 0.25 }]}>
@@ -406,40 +285,6 @@ export default observer(RouteBusList);
 const styles = StyleSheet.create({
 	screen: { flex: 1, backgroundColor: "#F5F7FF" },
 	content: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 28 },
-
-	// Search panel
-	panel: {
-		backgroundColor: "#FFFFFF", borderRadius: 18, padding: 14, marginBottom: 12,
-		shadowColor: "#312E81", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.08, shadowRadius: 10, elevation: 3,
-	},
-	panelHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
-	panelTitle: { fontSize: 16, fontWeight: "800", color: "#1E1B4B" },
-	panelClose: { width: 30, height: 30, borderRadius: 15, backgroundColor: "#F3F4F6", alignItems: "center", justifyContent: "center" },
-	stops: { flexDirection: "row", alignItems: "center" },
-	stopRow: { flexDirection: "row", alignItems: "center" },
-	stopMarker: { width: 28, alignItems: "center" },
-	stopInputBox: { flex: 1, borderRadius: 12, borderWidth: 1, borderColor: "#E4E9F2", backgroundColor: "#F7F9FC", paddingHorizontal: 12, paddingTop: 6, paddingBottom: 4, marginLeft: 6 },
-	stopInputBoxFocused: { borderColor: PRIMARY, backgroundColor: "#FFFFFF" },
-	stopLabel: { fontSize: 11, fontWeight: "700", color: "#6B7280", letterSpacing: 0.4, textTransform: "uppercase" },
-	stopInput: { fontSize: 15, fontWeight: "600", color: "#111827", paddingVertical: 4, paddingHorizontal: 0, minHeight: 28 },
-	stopAction: { position: "absolute", right: 10, top: 0, bottom: 0, justifyContent: "center" },
-	// The dotted line from the From marker down to the To marker.
-	connector: { width: 0, height: 14, marginLeft: 13, borderLeftWidth: 2, borderColor: "#D1D5DB", borderStyle: "dotted" },
-	suggestions: { marginLeft: 34, marginTop: 4, borderRadius: 12, borderWidth: 1, borderColor: "#EEF0F5", backgroundColor: "#FFFFFF", overflow: "hidden" },
-	suggestion: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: "#F3F4F6" },
-	suggestionText: { flex: 1, fontSize: 14, color: "#1F2937" },
-	swap: { width: 40, height: 40, borderRadius: 20, marginLeft: 8, backgroundColor: "#EEF2FF", alignItems: "center", justifyContent: "center" },
-	panelHint: { marginTop: 10, fontSize: 12, color: "#B45309" },
-	searchButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, height: 48, borderRadius: 14, backgroundColor: PRIMARY, marginTop: 14 },
-	searchButtonOff: { backgroundColor: "#A5B4FC" },
-	searchButtonText: { fontSize: 15, fontWeight: "700", color: "#FFFFFF" },
-
-	// Results
-	resultsHeader: { flexDirection: "row", alignItems: "center", marginBottom: 8, marginHorizontal: 4 },
-	resultsCount: { fontSize: 13, fontWeight: "700", color: "#6B7280", letterSpacing: 0.3 },
-	resultsFor: { marginTop: 2, fontSize: 15, fontWeight: "800", color: "#1E1B4B" },
-	clearLink: { flexDirection: "row", alignItems: "center", gap: 2, paddingHorizontal: 10, height: 30, borderRadius: 15, backgroundColor: "#EEF2FF" },
-	clearLinkText: { fontSize: 12, fontWeight: "700", color: PRIMARY },
 
 	card: {
 		backgroundColor: "#FFFFFF", borderRadius: 18, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: "#EEF0F5",

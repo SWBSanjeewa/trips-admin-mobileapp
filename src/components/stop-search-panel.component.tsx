@@ -1,0 +1,190 @@
+import React, { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Keyboard, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+
+const PRIMARY = "#4F46E5";
+export const FROM_COLOR = "#059669";
+export const TO_COLOR = "#DC2626";
+
+/** Stop names that match what was typed. */
+export type StopSuggester = (typed: string) => Promise<string[]>;
+
+/** A stop name, with matching stops offered under it as you type. */
+const StopField = ({ label, color, icon, example, value, onChange, suggest }: {
+	label: string; color: string; icon: any; example: string; value: string; onChange: (value: string) => void; suggest: StopSuggester;
+}) => {
+	const [focused, setFocused] = useState(false);
+	const [suggestions, setSuggestions] = useState<string[]>([]);
+	const [looking, setLooking] = useState(false);
+	const asked = useRef("");
+
+	// Asks a moment after typing stops; only the latest answer counts.
+	useEffect(() => {
+		const q = value.trim();
+		if (!focused || q.length < 2) {
+			asked.current = "";
+			setSuggestions([]);
+			setLooking(false);
+			return;
+		}
+		const timer = setTimeout(async () => {
+			asked.current = q;
+			setLooking(true);
+			try {
+				const names = (await suggest(q)).filter((name) => typeof name === "string" && name);
+				if (asked.current !== q) return;
+				// A stop already typed out in full needs no list.
+				setSuggestions(names.length === 1 && names[0].toLowerCase() === q.toLowerCase() ? [] : names);
+			} catch (err) {
+				console.log("Stop suggestions", err);
+				if (asked.current === q) setSuggestions([]);
+			} finally {
+				if (asked.current === q) setLooking(false);
+			}
+		}, 300);
+		return () => clearTimeout(timer);
+	}, [value, focused]);
+
+	const pick = (name: string) => {
+		asked.current = "";
+		setSuggestions([]);
+		onChange(name);
+		Keyboard.dismiss();
+	};
+
+	return (
+		<View>
+			<View style={styles.stopRow}>
+				<View style={styles.stopMarker}>
+					<MaterialIcons name={icon} size={18} color={color} />
+				</View>
+				<View style={[styles.stopInputBox, focused && styles.stopInputBoxFocused]}>
+					<Text style={styles.stopLabel}>{label}</Text>
+					<TextInput
+						style={styles.stopInput}
+						value={value}
+						onChangeText={onChange}
+						placeholder={`Type a stop, e.g. ${example}`}
+						placeholderTextColor="#9CA3AF"
+						autoCorrect={false}
+						autoCapitalize="words"
+						returnKeyType="done"
+						onFocus={() => setFocused(true)}
+						onBlur={() => setFocused(false)}
+						accessibilityLabel={`${label} stop`} />
+				</View>
+				{looking ? (
+					<ActivityIndicator style={styles.stopAction} size="small" color={PRIMARY} />
+				) : value ? (
+					<TouchableOpacity style={styles.stopAction} onPress={() => onChange("")} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Clear ${label}`}>
+						<MaterialIcons name="cancel" size={18} color="#9CA3AF" />
+					</TouchableOpacity>
+				) : null}
+			</View>
+			{focused && suggestions.length > 0 ? (
+				<View style={styles.suggestions}>
+					{suggestions.map((name) => (
+						<TouchableOpacity key={name} style={styles.suggestion} onPress={() => pick(name)} activeOpacity={0.7} accessibilityRole="button">
+							<MaterialIcons name="place" size={16} color="#9CA3AF" />
+							<Text style={styles.suggestionText} numberOfLines={1}>{name}</Text>
+						</TouchableOpacity>
+					))}
+				</View>
+			) : null}
+		</View>
+	);
+};
+
+/** From and To stops with a swap button and a Search button; `children` goes between the stops and the button. */
+export const StopSearchPanel = ({ title, from, to, onFromChange, onToChange, suggest, onSearch, onClose, busy, buttonText, requireBoth = true, children }: {
+	title: string; from: string; to: string; onFromChange: (v: string) => void; onToChange: (v: string) => void; suggest: StopSuggester;
+	onSearch: () => void; onClose: () => void; busy?: boolean; buttonText: string;
+	// Both stops are needed, or one is enough.
+	requireBoth?: boolean; children?: React.ReactNode;
+}) => {
+	const f = from.trim(), t = to.trim();
+	const same = !!f && !!t && f.toLowerCase() === t.toLowerCase();
+	const canSearch = !same && (requireBoth ? !!f && !!t : !!f || !!t);
+	const onSwap = () => { const old = from; onFromChange(to); onToChange(old); };
+	const search = () => { if (!canSearch) return; Keyboard.dismiss(); onSearch(); };
+
+	return (
+		<View style={styles.panel}>
+			<View style={styles.panelHeader}>
+				<Text style={styles.panelTitle}>{title}</Text>
+				<TouchableOpacity style={styles.panelClose} onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close search">
+					<MaterialIcons name="close" size={18} color="#6B7280" />
+				</TouchableOpacity>
+			</View>
+			<View style={styles.stops}>
+				<View style={{ flex: 1 }}>
+					<StopField label="From" color={FROM_COLOR} icon="trip-origin" example="Colombo" value={from} onChange={onFromChange} suggest={suggest} />
+					<View style={styles.connector} />
+					<StopField label="To" color={TO_COLOR} icon="place" example="Kandy" value={to} onChange={onToChange} suggest={suggest} />
+				</View>
+				<TouchableOpacity style={styles.swap} onPress={onSwap} disabled={!from && !to} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Swap From and To">
+					<MaterialIcons name="swap-vert" size={22} color={PRIMARY} />
+				</TouchableOpacity>
+			</View>
+			{same ? <Text style={styles.panelHint}>From and To must be different stops.</Text> : null}
+			{children}
+			<TouchableOpacity style={[styles.searchButton, !canSearch && styles.searchButtonOff]} onPress={search} disabled={!canSearch || busy}
+				activeOpacity={0.85} accessibilityRole="button" accessibilityState={{ disabled: !canSearch }}>
+				{busy ? <ActivityIndicator size="small" color="#FFFFFF" /> : <MaterialIcons name="search" size={20} color="#FFFFFF" />}
+				<Text style={styles.searchButtonText}>{buttonText}</Text>
+			</TouchableOpacity>
+		</View>
+	);
+};
+
+/** "3 routes found", what was searched, and a way to clear it. */
+export const SearchResultsHeader = ({ count, noun, searched, onClear }: {
+	count: number; noun: [string, string]; searched?: string; onClear?: () => void;
+}) => (
+	<View style={styles.resultsHeader}>
+		<View style={{ flex: 1 }}>
+			<Text style={styles.resultsCount}>{count} {count === 1 ? noun[0] : noun[1]}{searched ? " found" : ""}</Text>
+			{searched ? <Text style={styles.resultsFor} numberOfLines={1}>{searched}</Text> : null}
+		</View>
+		{searched && onClear ? (
+			<TouchableOpacity style={styles.clearLink} onPress={onClear} hitSlop={8} accessibilityRole="button">
+				<MaterialIcons name="close" size={14} color={PRIMARY} />
+				<Text style={styles.clearLinkText}>Clear search</Text>
+			</TouchableOpacity>
+		) : null}
+	</View>
+);
+
+const styles = StyleSheet.create({
+	panel: {
+		backgroundColor: "#FFFFFF", borderRadius: 18, padding: 14, marginBottom: 12,
+		shadowColor: "#312E81", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.08, shadowRadius: 10, elevation: 3,
+	},
+	panelHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
+	panelTitle: { fontSize: 16, fontWeight: "800", color: "#1E1B4B" },
+	panelClose: { width: 30, height: 30, borderRadius: 15, backgroundColor: "#F3F4F6", alignItems: "center", justifyContent: "center" },
+	stops: { flexDirection: "row", alignItems: "center" },
+	stopRow: { flexDirection: "row", alignItems: "center" },
+	stopMarker: { width: 28, alignItems: "center" },
+	stopInputBox: { flex: 1, borderRadius: 12, borderWidth: 1, borderColor: "#E4E9F2", backgroundColor: "#F7F9FC", paddingHorizontal: 12, paddingTop: 6, paddingBottom: 4, marginLeft: 6 },
+	stopInputBoxFocused: { borderColor: PRIMARY, backgroundColor: "#FFFFFF" },
+	stopLabel: { fontSize: 11, fontWeight: "700", color: "#6B7280", letterSpacing: 0.4, textTransform: "uppercase" },
+	stopInput: { fontSize: 15, fontWeight: "600", color: "#111827", paddingVertical: 4, paddingHorizontal: 0, minHeight: 28 },
+	stopAction: { position: "absolute", right: 10, top: 0, bottom: 0, justifyContent: "center" },
+	// The dotted line from the From marker down to the To marker.
+	connector: { width: 0, height: 14, marginLeft: 13, borderLeftWidth: 2, borderColor: "#D1D5DB", borderStyle: "dotted" },
+	suggestions: { marginLeft: 34, marginTop: 4, borderRadius: 12, borderWidth: 1, borderColor: "#EEF0F5", backgroundColor: "#FFFFFF", overflow: "hidden" },
+	suggestion: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: "#F3F4F6" },
+	suggestionText: { flex: 1, fontSize: 14, color: "#1F2937" },
+	swap: { width: 40, height: 40, borderRadius: 20, marginLeft: 8, backgroundColor: "#EEF2FF", alignItems: "center", justifyContent: "center" },
+	panelHint: { marginTop: 10, fontSize: 12, color: "#B45309" },
+	searchButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, height: 48, borderRadius: 14, backgroundColor: PRIMARY, marginTop: 14 },
+	searchButtonOff: { backgroundColor: "#A5B4FC" },
+	searchButtonText: { fontSize: 15, fontWeight: "700", color: "#FFFFFF" },
+
+	resultsHeader: { flexDirection: "row", alignItems: "center", marginBottom: 8, marginHorizontal: 4 },
+	resultsCount: { fontSize: 13, fontWeight: "700", color: "#6B7280", letterSpacing: 0.3 },
+	resultsFor: { marginTop: 2, fontSize: 15, fontWeight: "800", color: "#1E1B4B" },
+	clearLink: { flexDirection: "row", alignItems: "center", gap: 2, paddingHorizontal: 10, height: 30, borderRadius: 15, backgroundColor: "#EEF2FF" },
+	clearLinkText: { fontSize: 12, fontWeight: "700", color: PRIMARY },
+});

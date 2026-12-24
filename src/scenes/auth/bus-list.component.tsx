@@ -78,8 +78,8 @@ export const BusListScreen = ({ navigation }): React.ReactElement => {
 	return (
 		<SafeAreaLayout style={styles.container} insets="top">
 			<SafeAreaLayout style={styles.container} insets="bottom">
-			<TopNavigation title={props => (	
-				<Text style={{fontWeight: '500', fontSize: 18}}>
+			<TopNavigation style={{ backgroundColor: "#F5F7FF" }} title={props => (
+				<Text style={{ fontWeight: "600", fontSize: 18, color: "#1E1B4B" }}>
 					{listTitle(route.params?.routeType || appStore.bus.routeType)}
 				</Text>)}  accessoryLeft={renderBackAction} accessoryRight={renderAddAction}/>
 			<ContentView navigation={navigation} searchCallback={setSearchCallback} search={search} ref={{refFrom: refFrom,refTo: refTo, refScrollView: refScrollView}}/>
