@@ -446,24 +446,22 @@ export const BusDetailsCard = observer(React.forwardRef(({navigation},refStandar
 					<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
 				</TouchableOpacity>
 
-				{/* Where passengers get on and off, on a map */}
-				<View style={styles.pointButtons}>
-					{(["pickup", "dropoff"] as const).map((kind) => {
-						const isReturn = title !== "Journey";
-						const field = `${isReturn ? "returnJourney" : "journey"}${kind === "pickup" ? "Start" : "End"}`;
-						const count = activePassengers.filter((p: any) => Number(p[`${field}Latitude`]) || Number(p[`${field}Longitude`])).length;
-						const color = kind === "pickup" ? "#0E7490" : "#B45309";
-						return (
-							<TouchableOpacity key={kind} style={[styles.pointButton, { borderColor: color + "55", backgroundColor: color + "10" }]} activeOpacity={0.8}
-								onPress={() => navigation.navigate("BusPassengerPoints", { journeyType: isReturn ? "ReturnJourney" : "Journey", kind })}
-								accessibilityRole="button" accessibilityLabel={`${title} ${kind === "pickup" ? "pick up" : "drop off"} places, ${count} passengers`}>
-								<MaterialIcons name={kind === "pickup" ? "login" : "logout"} size={17} color={color} />
-								<RNText style={[styles.pointButtonText, { color }]}>{kind === "pickup" ? "Pick Up" : "Drop Off"}</RNText>
-								<RNText style={[styles.pointButtonCount, { color }]}>{count}</RNText>
-							</TouchableOpacity>
-						);
-					})}
-				</View>
+				{/* Where passengers get on and off, on a map, in the order the bus reaches them */}
+				{(() => {
+					const isReturn = title !== "Journey";
+					const prefix = isReturn ? "returnJourney" : "journey";
+					const placed = (p: any, end: string) => Number(p[`${prefix}${end}Latitude`]) || Number(p[`${prefix}${end}Longitude`]);
+					const count = activePassengers.filter((p: any) => placed(p, "Start") || placed(p, "End")).length;
+					return (
+						<TouchableOpacity style={[styles.pointButton, styles.pointButtonOne]} activeOpacity={0.8}
+							onPress={() => navigation.navigate("BusPassengerPoints", { journeyType: isReturn ? "ReturnJourney" : "Journey", kind: "all" })}
+							accessibilityRole="button" accessibilityLabel={`${title} pick up and drop off places, ${count} passengers`}>
+							<MaterialIcons name="people-alt" size={17} color={PRIMARY} />
+							<RNText style={[styles.pointButtonText, { color: PRIMARY }]}>Pick Up & Drop Off</RNText>
+							<RNText style={[styles.pointButtonCount, { color: PRIMARY }]}>{count}</RNText>
+						</TouchableOpacity>
+					);
+				})()}
 			</View>
 		);
 	};
@@ -1061,11 +1059,6 @@ const styles = StyleSheet.create({
 	dayChipTextActive: {
 		color: "#FFFFFF",
 	},
-	pointButtons: {
-		flexDirection: "row",
-		gap: 10,
-		marginTop: 12,
-	},
 	pointButton: {
 		flex: 1,
 		flexDirection: "row",
@@ -1075,6 +1068,12 @@ const styles = StyleSheet.create({
 		height: 42,
 		borderRadius: 12,
 		borderWidth: 1,
+	},
+	pointButtonOne: {
+		flex: 0,
+		marginTop: 12,
+		borderColor: PRIMARY + "55",
+		backgroundColor: PRIMARY + "10",
 	},
 	pointButtonText: {
 		fontSize: 14,

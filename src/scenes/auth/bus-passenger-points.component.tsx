@@ -7,11 +7,11 @@ import { SafeAreaLayout } from "../../components/safe-area-layout.component";
 import { BackButton } from "../../components/back-button.component";
 import ContentView from "../../layouts/service-bus/passenger-points";
 
-/** Pick-up or drop-off places of a bus's passengers on one journey; the page switches between the two. */
+/** Pick-up or drop-off places of a bus's passengers on one journey, or both; the page switches between them. */
 export const BusPassengerPointsScreen = ({ navigation }: any): React.ReactElement => {
 	const params: any = useRoute().params || {};
 	const journey = params.journeyType === "ReturnJourney" ? "Return Journey" : "Journey";
-	const kind = params.kind === "dropoff" ? "Drop Off" : "Pick Up";
+	const kind = params.kind === "dropoff" ? "Drop Off" : params.kind === "all" ? "Passengers" : "Pick Up";
 	return (
 		<SafeAreaLayout style={styles.container} insets="top">
 			<TopNavigation

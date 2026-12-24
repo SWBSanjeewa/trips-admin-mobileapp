@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { FlatList, Linking, NativeScrollEvent, NativeSyntheticEvent, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
@@ -24,10 +24,15 @@ const EDGE = { top: 70, right: 50, bottom: 60, left: 50 };
 const OFF_ROUTE_METRES = 1500;
 // Passengers who have left the bus, or were turned down.
 const LEFT = ["REJECTED", "UNSUBSCRIBE"];
+// The row of passenger cards along the bottom of the map.
+const CARDS_HEIGHT = 140;
+const CARD_GAP = 10;
 
 export type PointKind = "pickup" | "dropoff";
+// What the page shows: one kind, or both together.
+export type PointShow = PointKind | "all";
 type LatLng = { latitude: number; longitude: number };
-type Person = { key: string; name: string; mobileNumber: string; place: string; point: LatLng | null; pending: boolean; today: boolean;
+type Person = { key: string; kind: PointKind; name: string; mobileNumber: string; place: string; point: LatLng | null; pending: boolean;
 	// Metres along the route from its start, and whether the place is too far from it; set once the route is known.
 	along: number; offRoute: boolean };
 // n: the pin's number, in the order the bus comes to it.
@@ -39,7 +44,6 @@ const pointOf = (latitude: any, longitude: any): LatLng | null => {
 };
 // Passengers at the same place share a pin: about 10 m apart counts as the same place.
 const spotKey = (p: LatLng) => `${p.latitude.toFixed(4)},${p.longitude.toFixed(4)}`;
-const ridesOn = (weekdays: string, date: Date) => (weekdays || "").split(",").map((d) => parseInt(d, 10)).includes(date.getDay() + 1);
 
 /** Where the bus's passengers get on (or off) on one journey, on a map, with who they are and a way to call them. */
 const PassengerPoints = (): React.ReactElement => {
@@ -48,13 +52,14 @@ const PassengerPoints = (): React.ReactElement => {
 	const navigation = useNavigation<any>();
 	const params: any = useRoute().params || {};
 	const isReturn = params.journeyType === "ReturnJourney";
-	const kind: PointKind = params.kind === "dropoff" ? "dropoff" : "pickup";
+	const kind: PointShow = params.kind === "dropoff" ? "dropoff" : params.kind === "all" ? "all" : "pickup";
+	const kinds: PointKind[] = kind === "all" ? ["pickup", "dropoff"] : [kind];
 	const prefix = isReturn ? "returnJourney" : "journey";
-	const field = `${prefix}${kind === "pickup" ? "Start" : "End"}`;
-	const color = kind === "pickup" ? PICK_UP : DROP_OFF;
+	const colorOf = (k: PointKind) => (k === "pickup" ? PICK_UP : DROP_OFF);
+	// A pin's colour: its kind's, or the app's own when people get on and off there.
+	const spotColor = (s: Spot) => (s.people.every((p) => p.kind === s.people[0].kind) ? colorOf(s.people[0].kind) : PRIMARY);
 	const map = useRef<MapView>(null);
 
-	const [todayOnly, setTodayOnly] = useState(false);
 	const [selected, setSelected] = useState("");
 	// Drawn pins are kept as pictures after they have been drawn once, so redraw them when they change.
 	const [tracks, setTracks] = useState(true);
@@ -77,28 +82,29 @@ const PassengerPoints = (): React.ReactElement => {
 	}, [stopsKey, placesKey, isReturn]);
 	const road = order?.road || null;
 	const roadFailed = !!order && !order.road && stops.length > 1;
-	const placed = order ? order[kind] : null;
 	// Until the order comes, passengers are put in order along the stops.
 	const line = stops;
 	const lengths = lengthsAlong(line);
 
-	const today = new Date();
-	const everyone: Person[] = (appStore.bus.passengers || [])
-		.filter((p: any) => !LEFT.includes(p.status))
-		.map((p: any) => ({
+	const riding: any[] = (appStore.bus.passengers || []).filter((p: any) => !LEFT.includes(p.status));
+	// Each passenger once for each kind shown: where they get on, where they get off, or both.
+	const everyone: Person[] = riding.flatMap((p: any) => kinds.map((k) => {
+		const field = `${prefix}${k === "pickup" ? "Start" : "End"}`;
+		return {
 			key: passengerKey(p),
+			kind: k,
 			name: p.name || p.mobileNumber || "Passenger",
 			mobileNumber: p.mobileNumber || "",
 			place: p[field] || "",
 			point: pointOf(p[`${field}Latitude`], p[`${field}Longitude`]),
 			pending: p.status === "PENDING",
-			today: ridesOn(p[`${prefix}Weekdays`], today),
 			along: 0,
 			offRoute: false,
-		}));
+		};
+	}));
 	everyone.forEach((person) => {
 		if (!person.point) return;
-		const saved = placed?.get(person.key);
+		const saved = order?.[person.kind].get(person.key);
 		const pos = saved || (line.length > 1 ? positionAlong(line, person.point, lengths) : null);
 		if (!pos) return;
 		person.along = pos.along;
@@ -106,9 +112,9 @@ const PassengerPoints = (): React.ReactElement => {
 	});
 	// From the start of the journey to its end; places off the route after them, and no place last.
 	const rank = (p: Person) => (!p.point ? 2 : p.offRoute ? 1 : 0);
-	const people = (todayOnly ? everyone.filter((p) => p.today) : everyone)
-		.slice().sort((a, b) => rank(a) - rank(b) || a.along - b.along || a.name.localeCompare(b.name));
-	const todayCount = everyone.filter((p) => p.today).length;
+	// At the same place, people get off before others get on.
+	const people = everyone
+		.slice().sort((a, b) => rank(a) - rank(b) || a.along - b.along || (a.kind === b.kind ? 0 : a.kind === "dropoff" ? -1 : 1) || a.name.localeCompare(b.name));
 
 	const spots: Spot[] = [];
 	people.forEach((person) => {
@@ -121,8 +127,12 @@ const PassengerPoints = (): React.ReactElement => {
 	// Each passenger's pin number, for the list.
 	const numberOf = (person: Person) => (person.point ? spots.find((sp) => sp.key === spotKey(person.point as LatLng))?.n || 0 : 0);
 	const unplaced = people.filter((p) => !p.point).length;
-	const spot = spots.find((s) => s.key === selected) || null;
-
+	// The cards along the bottom: one per passenger in road order, side by side.
+	const { width } = useWindowDimensions();
+	const cardWidth = Math.min(340, width - 64);
+	const step = cardWidth + CARD_GAP;
+	const list = useRef<FlatList<Person>>(null);
+	const [current, setCurrent] = useState(0);
 
 	const fit = (animated = true) => {
 		const all = spots.length ? spots.map((s) => s.point) : stops;
@@ -132,49 +142,114 @@ const PassengerPoints = (): React.ReactElement => {
 
 	useEffect(() => {
 		setSelected("");
+		setCurrent(0);
+		list.current?.scrollToOffset({ offset: 0, animated: false });
 		const timer = setTimeout(() => fit(), 300);
 		return () => clearTimeout(timer);
-	}, [kind, todayOnly]);
+	}, [kind]);
 	useEffect(() => {
 		setTracks(true);
 		// Long enough for the profile photos on the pins to load.
 		const timer = setTimeout(() => setTracks(false), 2500);
 		return () => clearTimeout(timer);
-	}, [kind, todayOnly, selected]);
+	}, [kind, selected]);
 
-	const goTo = (person: Person) => {
-		if (!person.point) return;
+	const showOnMap = (person: Person | undefined) => {
+		if (!person?.point) return;
 		setSelected(spotKey(person.point));
 		map.current?.animateCamera({ center: person.point, zoom: 16 }, { duration: 500 });
 	};
-	const setKind = (next: PointKind) => navigation.setParams({ kind: next });
+	// Swiping to a card shows that passenger's place on the map.
+	const onSwiped = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+		const i = Math.max(0, Math.min(people.length - 1, Math.round(e.nativeEvent.contentOffset.x / step)));
+		if (i === current) return;
+		setCurrent(i);
+		showOnMap(people[i]);
+	};
+	// Tapping a pin brings the first card of that place into view.
+	const onPinPress = (s: Spot) => {
+		setSelected(s.key);
+		const i = people.findIndex((p) => p.point && spotKey(p.point) === s.key);
+		if (i >= 0) {
+			setCurrent(i);
+			list.current?.scrollToOffset({ offset: i * step, animated: true });
+		}
+	};
+	const setKind = (next: PointShow) => navigation.setParams({ kind: next });
 	const call = (mobileNumber: string) => Linking.openURL(`tel:${mobileNumber}`).catch(() => {});
+
+	// "Pick up" or "Drop off", when both are shown.
+	const kindTag = (k: PointKind) => (
+		<View style={[styles.kindTag, { backgroundColor: colorOf(k) + "14" }]}>
+			<MaterialIcons name={k === "pickup" ? "login" : "logout"} size={12} color={colorOf(k)} />
+			<Text style={[styles.kindTagText, { color: colorOf(k) }]}>{k === "pickup" ? "Pick up" : "Drop off"}</Text>
+		</View>
+	);
 
 	// As on the profile page: the photo they set there, else their initials.
 	const avatar = (person: Person, size: number) => <PersonAvatar name={person.name} mobileNumber={person.mobileNumber} size={size} />;
 
+	const renderCard = ({ item: person, index }: { item: Person; index: number }) => {
+		const color = colorOf(person.kind);
+		const active = !!person.point && spotKey(person.point) === selected;
+		const n = numberOf(person);
+		return (
+			<TouchableOpacity style={[styles.personCard, { width: cardWidth }, active && { borderColor: color }]} activeOpacity={0.85}
+				disabled={!person.point} onPress={() => { setCurrent(index); showOnMap(person); }} accessibilityRole="button"
+				accessibilityLabel={`${n ? `${n}. ` : ""}${person.name}, ${person.kind === "pickup" ? "pick up" : "drop off"} at ${person.place || "no place set"}`}>
+				<View style={styles.cardTop}>
+					<View style={[styles.rowNumber, { backgroundColor: person.point ? (person.offRoute ? "#9CA3AF" : color) : "#E5E7EB" }]}>
+						<Text style={[styles.rowNumberText, !person.point && { color: "#9CA3AF" }]}>{n || "–"}</Text>
+					</View>
+					{avatar(person, 44)}
+					<View style={{ flex: 1 }}>
+						<Text style={styles.personName} numberOfLines={1}>{person.name}</Text>
+						<Text style={styles.personMobile} numberOfLines={1}>{person.mobileNumber || "No mobile number"}</Text>
+					</View>
+					{person.mobileNumber ? (
+						<TouchableOpacity style={styles.call} onPress={() => call(person.mobileNumber)} hitSlop={6}
+							accessibilityRole="button" accessibilityLabel={`Call ${person.name}`}>
+							<MaterialIcons name="call" size={18} color="#FFFFFF" />
+						</TouchableOpacity>
+					) : null}
+				</View>
+				<View style={styles.tagRow}>
+					{kind === "all" ? kindTag(person.kind) : null}
+					{person.pending ? <Text style={styles.pending}>Pending</Text> : null}
+					{person.offRoute ? <Text style={styles.offRoute}>Off route</Text> : null}
+				</View>
+				<View style={styles.placeRow}>
+					<View style={[styles.spotDot, { backgroundColor: person.point ? color : "#D1D5DB" }]} />
+					<Text style={styles.personPlace} numberOfLines={1}>{person.place || "Place not set"}{person.point ? "" : " · not on the map"}</Text>
+				</View>
+			</TouchableOpacity>
+		);
+	};
+
+	const countText = kind === "all"
+		? `${people.filter((p) => p.kind === "pickup").length} pick ups · ${people.filter((p) => p.kind === "dropoff").length} drop offs`
+		: `${people.length} ${people.length === 1 ? "passenger" : "passengers"}`;
+	const orderText = people.length > 1 && stops.length > 1
+		? (road ? "in road order" : roadFailed ? "in stop order (road not loaded)" : "ordering along the road…")
+		: "";
+
 	return (
 		<View style={styles.screen}>
-			{/* Pick up or drop off, and who */}
+			{/* Pick up, drop off, or both */}
 			<View style={styles.filters}>
 				<View style={styles.segment}>
-					{(["pickup", "dropoff"] as PointKind[]).map((k) => {
+					{(["all", "pickup", "dropoff"] as PointShow[]).map((k) => {
 						const active = k === kind;
-						const c = k === "pickup" ? PICK_UP : DROP_OFF;
+						const c = k === "all" ? PRIMARY : colorOf(k);
 						return (
 							<TouchableOpacity key={k} style={[styles.segmentItem, active && { backgroundColor: c }]} onPress={() => setKind(k)} activeOpacity={0.85}
 								accessibilityRole="radio" accessibilityState={{ selected: active }}>
-								<MaterialIcons name={k === "pickup" ? "login" : "logout"} size={16} color={active ? "#FFFFFF" : c} />
-								<Text style={[styles.segmentText, { color: active ? "#FFFFFF" : c }]}>{k === "pickup" ? "Pick Up" : "Drop Off"}</Text>
+								{k === "all" ? null : <MaterialIcons name={k === "pickup" ? "login" : "logout"} size={16} color={active ? "#FFFFFF" : c} />}
+								<Text style={[styles.segmentText, { color: active ? "#FFFFFF" : c }]}>{k === "all" ? "All" : k === "pickup" ? "Pick Up" : "Drop Off"}</Text>
 							</TouchableOpacity>
 						);
 					})}
 				</View>
-				<TouchableOpacity style={[styles.todayChip, todayOnly && styles.todayChipOn]} onPress={() => setTodayOnly(!todayOnly)} activeOpacity={0.85}
-					accessibilityRole="switch" accessibilityState={{ checked: todayOnly }} accessibilityLabel="Only passengers riding today">
-					<MaterialIcons name="today" size={15} color={todayOnly ? "#FFFFFF" : "#374151"} />
-					<Text style={[styles.todayText, todayOnly && { color: "#FFFFFF" }]}>Today · {todayCount}</Text>
-				</TouchableOpacity>
 			</View>
 
 			<View style={styles.mapBox}>
@@ -183,6 +258,7 @@ const PassengerPoints = (): React.ReactElement => {
 					provider={PROVIDER_GOOGLE}
 					style={StyleSheet.absoluteFill}
 					initialRegion={spots[0] ? { ...spots[0].point, latitudeDelta: 0.1, longitudeDelta: 0.1 } : stops[0] ? { ...stops[0], latitudeDelta: 0.1, longitudeDelta: 0.1 } : FALLBACK}
+					mapPadding={{ top: 0, right: 0, bottom: people.length ? CARDS_HEIGHT + insets.bottom : 0, left: 0 }}
 					onMapReady={() => fit(false)}
 					onPress={(e) => { if (e.nativeEvent.action !== "marker-press") setSelected(""); }}>
 					{road ? (
@@ -202,9 +278,10 @@ const PassengerPoints = (): React.ReactElement => {
 					) : null}
 					{spots.map((s) => {
 						const active = s.key === selected;
+						const color = spotColor(s);
 						return (
 							<Marker key={`${kind}_${s.key}_${active ? "on" : "off"}`} coordinate={s.point} anchor={{ x: 0.5, y: 0.5 }}
-								zIndex={active ? 10 : 3} tracksViewChanges={tracks} onPress={() => setSelected(s.key)}>
+								zIndex={active ? 10 : 3} tracksViewChanges={tracks} onPress={() => onPinPress(s)}>
 								{/* Numbered in the order the bus comes to them; a group shows how many are there */}
 								<View style={[styles.pinWrap, active && styles.pinActive]}>
 									{s.people.length > 1 ? (
@@ -225,6 +302,12 @@ const PassengerPoints = (): React.ReactElement => {
 					})}
 				</MapView>
 
+				{people.length ? (
+					<View style={styles.countPill} pointerEvents="none">
+						<Text style={styles.countText}>{countText}{orderText ? ` · ${orderText}` : ""}{unplaced ? ` · ${unplaced} not on the map` : ""}</Text>
+					</View>
+				) : null}
+
 				{spots.length || stops.length ? (
 					<TouchableOpacity style={styles.round} onPress={() => { setSelected(""); fit(); }} activeOpacity={0.85}
 						accessibilityRole="button" accessibilityLabel="Show everyone">
@@ -235,90 +318,29 @@ const PassengerPoints = (): React.ReactElement => {
 				{!spots.length ? (
 					<View style={styles.mapNote}>
 						<Text style={styles.mapNoteText}>
-							{people.length ? `No ${kind === "pickup" ? "pick-up" : "drop-off"} place is set on the map yet.` : todayOnly ? "Nobody rides this journey today." : "No passengers on this bus yet."}
+							{people.length ? `No ${kind === "pickup" ? "pick-up" : kind === "dropoff" ? "drop-off" : "pick-up or drop-off"} place is set on the map yet.` : "No passengers on this bus yet."}
 						</Text>
 					</View>
 				) : null}
 
-				{/* The people at the tapped pin */}
-				{spot ? (
-					<View style={styles.spotCard}>
-						<View style={styles.spotHeader}>
-							<View style={[styles.spotDot, { backgroundColor: color }]} />
-							<Text style={styles.spotPlace} numberOfLines={1}>{spot.place || "Unnamed place"}</Text>
-							<Text style={styles.spotCount}>{spot.people.length}</Text>
-							<TouchableOpacity hitSlop={10} onPress={() => setSelected("")} accessibilityRole="button" accessibilityLabel="Close">
-								<MaterialIcons name="close" size={20} color="#9CA3AF" />
-							</TouchableOpacity>
-						</View>
-						<ScrollView style={{ maxHeight: 180 }}>
-							{spot.people.map((person, i) => (
-								<View key={`${person.mobileNumber}_${i}`} style={styles.spotPerson}>
-									{avatar(person, 38)}
-									<View style={{ flex: 1 }}>
-										<Text style={styles.personName} numberOfLines={1}>{person.name}</Text>
-										<Text style={styles.personMobile}>{person.mobileNumber || "No mobile number"}{person.pending ? "  ·  Pending" : ""}</Text>
-									</View>
-									{person.mobileNumber ? (
-										<TouchableOpacity style={styles.call} onPress={() => call(person.mobileNumber)} accessibilityRole="button" accessibilityLabel={`Call ${person.name}`}>
-											<MaterialIcons name="call" size={18} color="#FFFFFF" />
-										</TouchableOpacity>
-									) : null}
-								</View>
-							))}
-						</ScrollView>
-					</View>
+				{/* Everyone in road order, side by side; swipe through them, tap one to show their place */}
+				{people.length ? (
+					<FlatList
+						ref={list}
+						style={[styles.cards, { bottom: 12 + insets.bottom }]}
+						data={people}
+						keyExtractor={(p, i) => `${p.kind}_${p.key}_${i}`}
+						renderItem={renderCard}
+						horizontal
+						showsHorizontalScrollIndicator={false}
+						snapToInterval={step}
+						decelerationRate="fast"
+						contentContainerStyle={{ paddingHorizontal: (width - cardWidth) / 2, gap: CARD_GAP }}
+						getItemLayout={(_, i) => ({ length: step, offset: step * i, index: i })}
+						onMomentumScrollEnd={onSwiped}
+					/>
 				) : null}
 			</View>
-
-			{/* Everyone, by place; tap one to go to them */}
-			<ScrollView style={styles.list} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 + insets.bottom }}>
-				<Text style={styles.listTitle}>
-					{people.length} {people.length === 1 ? "PASSENGER" : "PASSENGERS"}{unplaced ? ` · ${unplaced} NOT ON THE MAP` : ""}
-				</Text>
-				{people.length > 1 && stops.length > 1 ? (
-					<Text style={styles.orderNote}>
-						{road ? "In the order the bus reaches them, along the road." : roadFailed ? "In the order along the stops: the road route couldn't be loaded." : "In the order along the stops, until the road order loads…"}
-					</Text>
-				) : null}
-				{people.length ? (
-					<View style={styles.card}>
-						{people.map((person, i) => {
-							const active = !!person.point && spotKey(person.point) === selected;
-							return (
-								<TouchableOpacity key={`${person.mobileNumber}_${i}`} style={[styles.row, i > 0 && styles.rowBorder, active && styles.rowActive]}
-									activeOpacity={0.7} disabled={!person.point} onPress={() => goTo(person)} accessibilityRole="button"
-									accessibilityLabel={`${numberOf(person) ? `${numberOf(person)}. ` : ""}${person.name}, ${person.place || "no place set"}`}>
-									<View style={[styles.rowNumber, { backgroundColor: person.point ? (person.offRoute ? "#9CA3AF" : color) : "#E5E7EB" }]}>
-										<Text style={[styles.rowNumberText, !person.point && { color: "#9CA3AF" }]}>{numberOf(person) || "–"}</Text>
-									</View>
-									{avatar(person, 40)}
-									<View style={{ flex: 1 }}>
-										<View style={styles.nameRow}>
-											<Text style={styles.personName} numberOfLines={1}>{person.name}</Text>
-											{person.pending ? <Text style={styles.pending}>Pending</Text> : null}
-											{person.offRoute ? <Text style={styles.offRoute}>Off route</Text> : null}
-										</View>
-										<Text style={styles.personMobile}>{person.mobileNumber || "No mobile number"}</Text>
-										<View style={styles.placeRow}>
-											<View style={[styles.spotDot, { backgroundColor: person.point ? color : "#D1D5DB" }]} />
-											<Text style={styles.personPlace} numberOfLines={1}>{person.place || "Place not set"}{person.point ? "" : " · not on the map"}</Text>
-										</View>
-									</View>
-									{person.mobileNumber ? (
-										<TouchableOpacity style={styles.callSmall} onPress={() => call(person.mobileNumber)} hitSlop={6}
-											accessibilityRole="button" accessibilityLabel={`Call ${person.name}`}>
-											<MaterialIcons name="call" size={18} color={START} />
-										</TouchableOpacity>
-									) : null}
-								</TouchableOpacity>
-							);
-						})}
-					</View>
-				) : (
-					<Text style={styles.empty}>{todayOnly ? "Nobody rides this journey today." : "No passengers on this bus yet."}</Text>
-				)}
-			</ScrollView>
 		</View>
 	);
 };
@@ -334,47 +356,37 @@ const styles = StyleSheet.create({
 	segment: { flex: 1, flexDirection: "row", padding: 3, borderRadius: 12, backgroundColor: "#F3F4F6" },
 	segmentItem: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, height: 36, borderRadius: 10 },
 	segmentText: { fontSize: 14, fontWeight: "800" },
-	todayChip: { flexDirection: "row", alignItems: "center", gap: 5, height: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: "#E5E7EB", backgroundColor: "#FFFFFF" },
-	todayChipOn: { backgroundColor: PRIMARY, borderColor: PRIMARY },
-	todayText: { fontSize: 13, fontWeight: "700", color: "#374151" },
 
-	mapBox: { flex: 3 },
+	mapBox: { flex: 1 },
 	pin: { minWidth: 30, height: 30, paddingHorizontal: 6, borderRadius: 15, borderWidth: 2.5, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center", ...shadow },
 	pinWrap: { paddingTop: 6, paddingRight: 8 },
 	pinBadge: { position: "absolute", top: 0, right: 0, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, borderWidth: 1.5, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
 	pinBadgeText: { fontSize: 10, fontWeight: "900", color: "#FFFFFF" },
 	rowNumber: { width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center" },
 	rowNumberText: { fontSize: 11, fontWeight: "900", color: "#FFFFFF" },
-	orderNote: { marginTop: -4, marginBottom: 8, marginLeft: 4, fontSize: 12, color: "#6B7280" },
 	offRoute: { fontSize: 10, fontWeight: "800", color: "#4B5563", backgroundColor: "#E5E7EB", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1, overflow: "hidden" },
 	avatarPin: { borderRadius: 18, borderWidth: 3, backgroundColor: "#FFFFFF", ...shadow },
 	pinActive: { transform: [{ scale: 1.2 }] },
 	pinCount: { fontSize: 13, fontWeight: "900", color: "#FFFFFF" },
 	flag: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
 	round: { position: "absolute", top: 12, right: 12, width: 40, height: 40, borderRadius: 20, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", ...shadow },
-	mapNote: { position: "absolute", top: 12, left: 12, right: 64, padding: 10, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.95)" },
+	mapNote: { position: "absolute", top: 52, left: 12, right: 64, padding: 10, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.95)" },
 	mapNoteText: { fontSize: 13, color: "#4B5563" },
 
-	spotCard: { position: "absolute", left: 12, right: 12, bottom: 12, padding: 12, borderRadius: 16, backgroundColor: "#FFFFFF", ...shadow },
-	spotHeader: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 },
 	spotDot: { width: 10, height: 10, borderRadius: 5 },
-	spotPlace: { flex: 1, fontSize: 15, fontWeight: "800", color: "#1E1B4B" },
-	spotCount: { fontSize: 12, fontWeight: "800", color: PRIMARY, backgroundColor: "#EEF2FF", borderRadius: 10, paddingHorizontal: 8, paddingVertical: 1, overflow: "hidden" },
-	spotPerson: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6 },
 	call: { width: 38, height: 38, borderRadius: 19, backgroundColor: START, alignItems: "center", justifyContent: "center" },
 
-	list: { flex: 2, borderTopWidth: 1, borderTopColor: "#E5E7EB" },
-	listTitle: { marginBottom: 8, marginLeft: 4, fontSize: 12, fontWeight: "800", color: "#6B7280", letterSpacing: 0.6 },
-	card: { backgroundColor: "#FFFFFF", borderRadius: 16, paddingHorizontal: 10, borderWidth: 1, borderColor: "#EEF0F5" },
-	row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 4, borderRadius: 12 },
-	rowBorder: { borderTopWidth: 1, borderTopColor: "#F3F4F6" },
-	rowActive: { backgroundColor: "#EEF2FF" },
-	nameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
 	personName: { flexShrink: 1, fontSize: 15, fontWeight: "700", color: "#1E1B4B" },
 	personMobile: { marginTop: 1, fontSize: 13, color: "#4B5563" },
 	pending: { fontSize: 10, fontWeight: "800", color: "#92400E", backgroundColor: "#FEF3C7", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1, overflow: "hidden" },
 	placeRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3 },
 	personPlace: { flex: 1, fontSize: 12, color: "#6B7280" },
-	callSmall: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#D1FAE5", alignItems: "center", justifyContent: "center" },
-	empty: { marginTop: 20, textAlign: "center", fontSize: 14, color: "#6B7280" },
+	countPill: { position: "absolute", top: 12, left: 12, right: 64, alignSelf: "flex-start" },
+	countText: { alignSelf: "flex-start", fontSize: 12, fontWeight: "700", color: "#374151", backgroundColor: "rgba(255,255,255,0.95)", borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5, overflow: "hidden" },
+	cards: { position: "absolute", left: 0, right: 0, height: CARDS_HEIGHT - 12 },
+	personCard: { height: CARDS_HEIGHT - 12, padding: 12, borderRadius: 18, backgroundColor: "#FFFFFF", borderWidth: 2, borderColor: "transparent", gap: 6, ...shadow },
+	cardTop: { flexDirection: "row", alignItems: "center", gap: 10 },
+	tagRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 22 },
+	kindTag: { flexDirection: "row", alignItems: "center", gap: 3, alignSelf: "flex-start", paddingHorizontal: 7, height: 22, borderRadius: 11 },
+	kindTagText: { fontSize: 11, fontWeight: "800" },
 });
