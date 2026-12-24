@@ -36,6 +36,7 @@ import { Accordion } from '@animatereactnative/accordion';
 
 import Entypo from '@expo/vector-icons/Entypo';
 import { BASE_URL } from '../../../../config';
+import { RouteLine } from "../../../../components/route-line.component";
 
 
 
@@ -412,31 +413,10 @@ const BusDetailsCard = React.forwardRef(({navigation},refStandard) => {
 					</View>
 				</View>
 
-				{/* Stops along the route */}
+				{/* Stops along the route, on one line as on Tour Details */}
 				{places.length > 0 && (
 					<View style={styles.heroStops}>
-						<View style={styles.heroStopsHeader}>
-							<RNText style={styles.sectionTitle}>Route stops</RNText>
-							<RNText style={styles.heroStopsCount}>{places.length}</RNText>
-						</View>
-						{places.map((stopping, i) => {
-							const isEnd = i === 0 || i === places.length - 1;
-							return (
-								<View key={"stop_" + i} style={styles.stopRow}>
-									<View style={styles.stopRail}>
-										{i > 0 && <View style={styles.stopLineTop} />}
-										{i < places.length - 1 && <View style={styles.stopLineBottom} />}
-										<View style={[
-											styles.stopDot,
-											isEnd && styles.stopDotEnd,
-											i === 0 && { backgroundColor: "#059669", borderColor: "#059669" },
-											i === places.length - 1 && i > 0 && { backgroundColor: "#DC2626", borderColor: "#DC2626" },
-										]} />
-									</View>
-									<RNText style={[styles.stopText, isEnd && styles.stopTextEnd]} numberOfLines={1}>{stopping.place}</RNText>
-								</View>
-							);
-						})}
+						<RouteLine places={places} />
 					</View>
 				)}
 			</View>
@@ -707,22 +687,6 @@ const styles = StyleSheet.create({
 		borderTopWidth: 1,
 		borderTopColor: "#EEF2FF",
 	},
-	heroStopsHeader: {
-		flexDirection: "row",
-		alignItems: "center",
-		justifyContent: "space-between",
-	},
-	heroStopsCount: {
-		fontSize: 12,
-		fontWeight: "800",
-		color: PRIMARY,
-		backgroundColor: "#EEF2FF",
-		borderRadius: 10,
-		paddingHorizontal: 8,
-		paddingVertical: 2,
-		overflow: "hidden",
-		marginBottom: 8,
-	},
 	sectionTitle: {
 		fontSize: 13,
 		fontWeight: "800",
@@ -733,55 +697,6 @@ const styles = StyleSheet.create({
 	},
 
 	// Stops list
-	stopRow: {
-		flexDirection: "row",
-		alignItems: "center",
-		minHeight: 32,
-	},
-	stopRail: {
-		width: 18,
-		alignSelf: "stretch",
-		alignItems: "center",
-		justifyContent: "center",
-		marginRight: 10,
-	},
-	stopLineTop: {
-		position: "absolute",
-		top: 0,
-		bottom: "50%",
-		width: 2,
-		backgroundColor: "#E0E7FF",
-	},
-	stopLineBottom: {
-		position: "absolute",
-		top: "50%",
-		bottom: 0,
-		width: 2,
-		backgroundColor: "#E0E7FF",
-	},
-	stopDot: {
-		width: 8,
-		height: 8,
-		borderRadius: 4,
-		backgroundColor: "#FFFFFF",
-		borderWidth: 2,
-		borderColor: "#A5B4FC",
-	},
-	stopDotEnd: {
-		width: 12,
-		height: 12,
-		borderRadius: 6,
-	},
-	stopText: {
-		flex: 1,
-		fontSize: 14,
-		color: "#4B5563",
-	},
-	stopTextEnd: {
-		fontSize: 15,
-		fontWeight: "700",
-		color: "#111827",
-	},
 
 	// Journeys
 	journeyHeader: {
