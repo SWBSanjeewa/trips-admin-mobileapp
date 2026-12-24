@@ -26,6 +26,10 @@ type Props = {
 	autoSelectFirst?: boolean;
 	// Called once the first load finishes, with the number of services found (-1 on failure).
 	onLoaded?: (count: number) => void;
+	// Changing it loads the list again, e.g. after coming back from adding a service.
+	reloadKey?: number;
+	// After a reload, the service with this name is chosen: a new one may not be in the first 10 listed.
+	pickName?: string;
 };
 
 const initials = (name: string) =>
@@ -35,7 +39,7 @@ const initials = (name: string) =>
  * Searchable dropdown of transport services, styled like the vehicle dropdown.
  * Typing two or more letters also searches the server, which lists at most 10 services otherwise.
  */
-export const TransportServiceSelectDropdown = memo(({ token, value, onChange, autoSelectFirst, onLoaded }: Props) => {
+export const TransportServiceSelectDropdown = memo(({ token, value, onChange, autoSelectFirst, onLoaded, reloadKey, pickName }: Props) => {
 
 	const [services, setServices] = useState<SelectedTransportService[]>([]);
 	// Services seen so far, so the selected one can still be shown after a search narrows the list.
@@ -80,6 +84,27 @@ export const TransportServiceSelectDropdown = memo(({ token, value, onChange, au
 	};
 
 	useEffect(() => { initialLoad(); }, []);
+
+	useEffect(() => {
+		if (!reloadKey) return;
+		(async () => {
+			setLoading(true);
+			setError("");
+			try {
+				const list = await fetchList("");
+				const name = (pickName || "").trim();
+				const found = name ? (await fetchList(name)).find((s) => (s.name || "").trim().toLowerCase() === name.toLowerCase()) : undefined;
+				setServices(found && !list.some((s) => s._id === found._id) ? [found, ...list] : list);
+				onLoaded && onLoaded(list.length || (found ? 1 : 0));
+				if (found) onChange(found);
+			} catch (err) {
+				console.log(err);
+				setError("Couldn't load transport services");
+			} finally {
+				setLoading(false);
+			}
+		})();
+	}, [reloadKey]);
 
 	const onChangeText = useCallback(async (text: string) => {
 		setQuery(text);

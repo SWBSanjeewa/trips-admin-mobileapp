@@ -1,3 +1,4 @@
+import { useRoute } from "@react-navigation/native";
 import React,{useState} from "react";
 import { StyleSheet, View, Modal, TextInput, ScrollView, Text as RNText, TouchableOpacity, ActivityIndicator, Alert, KeyboardAvoidingView, Platform } from "react-native";
 import AppStore from "../../../store/AppStore";
@@ -19,6 +20,8 @@ const initials = (name: string): string =>
 	(name || "").trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() || "").join("");
 
 const TransportServiceAdd = ({ navigation }): React.ReactElement => {
+	// returnTo: "BusAdd" when opened from Add Bus, which then gets the new service.
+	const route = useRoute<any>();
 
 	const appStore = useStore(AppStore);
 	const service = appStore.transportService;
@@ -68,8 +71,13 @@ const TransportServiceAdd = ({ navigation }): React.ReactElement => {
 		setSubmitting(true);
 		try {
 			await client.post(`/transportServices/create`, service, config);
+			const name = service.name.trim();
 			service.reset();
-			navigation && navigation.navigate("TransportServiceList");
+			if (route.params?.returnTo === "BusAdd") {
+				navigation.popTo("BusAdd", { newTransportServiceName: name, returnedAt: Date.now() }, { merge: true });
+			} else {
+				navigation && navigation.navigate("TransportServiceList");
+			}
 		} catch(err) {
 			console.log(err);
 			Alert.alert("Could not create", "Please check your connection and try again.");

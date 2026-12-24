@@ -80,8 +80,15 @@ const TransportService = ({ navigation }): React.ReactElement => {
 		setSaving(true);
 		try {
 			await client.post(`/transportServices/update/`, appStore.transportService , config());
+			// Opened from Add Bus: go back there with a vehicle added now, so it can be chosen.
+			const added = (appStore.transportService.vehicles || []).map((v: any) => String(v.regNumber || ""))
+				.find((reg: string) => reg && !regsAtLoad.current.includes(reg));
 			appStore.transportService.reset();
-			navigation && navigation.navigate("TransportServiceList");
+			if (route.params?.returnTo === "BusAdd") {
+				navigation.popTo("BusAdd", { newVehicleRegNumber: added || "", returnedAt: Date.now() }, { merge: true });
+			} else {
+				navigation && navigation.navigate("TransportServiceList");
+			}
 		} catch(err) {
 			console.log(err);
 			Alert.alert("Could not save", "Please check your connection and try again.");
@@ -143,11 +150,16 @@ const TransportService = ({ navigation }): React.ReactElement => {
 		(appStore.transportService.vehicles || []).map((v: any) => [v.id, v.title, v.regNumber, v.vehicleType, v.vehicleSeatLayoutId]),
 	]);
 
+	// Registration numbers as loaded, to tell which vehicle was added.
+	const regsAtLoad = useRef<string[]>([]);
 	useEffect(() => {
 		const fetch = async ()=>{
 			await loadTransportService();
 			peopleBaseline.current = peopleSignature();
+			regsAtLoad.current = (appStore.transportService.vehicles || []).map((v: any) => String(v.regNumber || ""));
 			setLoading(false);
+			// Opened from Add Bus to add a vehicle: straight to the vehicles, with the add form open.
+			if (route.params?.openVehicles) navigation.navigate("TransportServiceVehicles", { addRequest: Date.now() });
 		};
 		fetch();
 	}, []);
@@ -230,6 +242,13 @@ const TransportService = ({ navigation }): React.ReactElement => {
 	return (
 		<View style={styles.screen}>
 		<ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+
+			{route.params?.returnTo === "BusAdd" ? (
+				<View style={styles.returnNote}>
+					<MaterialIcons name="info-outline" size={18} color="#3730A3" />
+					<RNText style={styles.returnNoteText}>Add the vehicle under Vehicles, then tap Save Changes to go back to Add Bus with it chosen.</RNText>
+				</View>
+			) : null}
 
 			{/* Header */}
 			<View style={styles.heroCard}>
@@ -401,6 +420,8 @@ const TransportService = ({ navigation }): React.ReactElement => {
 };
 
 const styles = StyleSheet.create({
+	returnNote: { flexDirection: "row", alignItems: "center", gap: 8, padding: 12, marginBottom: 12, borderRadius: 12, backgroundColor: "#EEF2FF", borderWidth: 1, borderColor: "#C7D2FE" },
+	returnNoteText: { flex: 1, fontSize: 13, color: "#3730A3" },
 	screen: {
 		flex: 1,
 		backgroundColor: "#F5F7FF",

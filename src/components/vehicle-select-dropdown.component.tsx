@@ -115,13 +115,17 @@ type Props = {
 	regNumber?: string;
 	// Called with the chosen vehicle, or null when cleared.
 	onChange: (vehicle: SelectedVehicle | null) => void;
+	// Changing it loads the list again, e.g. after coming back from adding a vehicle.
+	reloadKey?: number;
+	// After a load, the vehicle with this registration number is chosen.
+	pickRegNumber?: string;
 };
 
 /**
  * Searchable dropdown of the transport service's vehicles. Each vehicle shows its photo
  * (or its seat layout's photo), registration number, type and seat count from its seat layout.
  */
-export const VehicleSelectDropdown = memo(({ token, transportServiceId, value, regNumber, onChange }: Props) => {
+export const VehicleSelectDropdown = memo(({ token, transportServiceId, value, regNumber, onChange, reloadKey, pickRegNumber }: Props) => {
 
 	const [loading, setLoading] = useState(false);
 	const [vehicles, setVehicles] = useState<SelectedVehicle[]>([]);
@@ -136,6 +140,9 @@ export const VehicleSelectDropdown = memo(({ token, transportServiceId, value, r
 		try {
 			const r = await fetchServiceVehicles(token, transportServiceId);
 			setVehicles(r.vehicles);
+			const wanted = normalizeRegNumber(pickRegNumber);
+			const picked = wanted ? r.vehicles.find((v) => normalizeRegNumber(v.regNumber) === wanted) : undefined;
+			if (picked) onChange(picked);
 		} catch (err) {
 			console.log(err);
 			setError("Couldn't load vehicles");
@@ -145,7 +152,7 @@ export const VehicleSelectDropdown = memo(({ token, transportServiceId, value, r
 		}
 	};
 
-	useEffect(() => { load(); }, [transportServiceId]);
+	useEffect(() => { load(); }, [transportServiceId, reloadKey]);
 
 	const wantedReg = normalizeRegNumber(regNumber);
 	const selected = (value ? vehicles.find((v) => v.id === value) : undefined)

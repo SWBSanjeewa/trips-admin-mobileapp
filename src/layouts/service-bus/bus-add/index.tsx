@@ -77,9 +77,24 @@ const BusAdd = ({ navigation }): React.ReactElement => {
 		setErrors((e) => ({ ...e, vehicle: undefined }));
 	}, []);
 
+	// Adding a transport service or a vehicle comes back here with what was added, which is then chosen.
+	const [serviceReload, setServiceReload] = useState(0);
+	const [vehicleReload, setVehicleReload] = useState(0);
+	useEffect(() => {
+		if (!route.params?.returnedAt) return;
+		if (route.params?.newTransportServiceName) setServiceReload(route.params.returnedAt);
+		if (route.params?.newVehicleRegNumber !== undefined) setVehicleReload(route.params.returnedAt);
+	}, [route.params?.returnedAt]);
+
 	const onCreateTransportService = () => {
+		appStore.transportService.reset();
 		appStore.transportService.addOwner(appStore.user.name, appStore.user.mobileNumber);
-		navigation.navigate("TransportServiceAdd");
+		navigation.navigate("TransportServiceAdd", { returnTo: "BusAdd" });
+	};
+
+	// Vehicles are added on the transport service's own page, saved with its Save Changes.
+	const onAddVehicle = () => {
+		navigation.navigate("TransportService", { id: bus.transportServiceId, returnTo: "BusAdd", openVehicles: true });
 	};
 
 	const validate = (): boolean => {
@@ -180,14 +195,14 @@ const BusAdd = ({ navigation }): React.ReactElement => {
 						value={bus.transportServiceId}
 						onChange={onTransportServiceChange}
 						onLoaded={onTransportServicesLoaded}
+						reloadKey={serviceReload}
+						pickName={route.params?.newTransportServiceName}
 						autoSelectFirst/>
 					{errors.transportService ? <FieldError text={errors.transportService} /> : null}
-					{noServices ? (
-						<TouchableOpacity style={styles.inlineAction} onPress={onCreateTransportService}>
-							<MaterialIcons name="add-business" size={18} color={PRIMARY} />
-							<Text style={styles.inlineActionText}>Create a transport service first</Text>
-						</TouchableOpacity>
-					) : null}
+					<TouchableOpacity style={styles.inlineAction} onPress={onCreateTransportService} accessibilityRole="button">
+						<MaterialIcons name="add-business" size={18} color={PRIMARY} />
+						<Text style={styles.inlineActionText}>{noServices ? "Create a transport service first" : "New transport service"}</Text>
+					</TouchableOpacity>
 
 					<View style={[{ marginTop: 16, zIndex: 10 }]}>
 						<Text style={styles.fieldLabel}>Vehicle <Text style={styles.required}>*</Text></Text>
@@ -195,8 +210,16 @@ const BusAdd = ({ navigation }): React.ReactElement => {
 							token={appStore.user.accessToken}
 							transportServiceId={bus.transportServiceId}
 							value={bus.vehicleId}
-							onChange={onVehicleChange}/>
+							onChange={onVehicleChange}
+							reloadKey={vehicleReload}
+							pickRegNumber={route.params?.newVehicleRegNumber}/>
 						{errors.vehicle ? <FieldError text={errors.vehicle} /> : null}
+						{bus.transportServiceId ? (
+							<TouchableOpacity style={styles.inlineAction} onPress={onAddVehicle} accessibilityRole="button">
+								<MaterialIcons name="add-circle-outline" size={18} color={PRIMARY} />
+								<Text style={styles.inlineActionText} numberOfLines={1}>Add a vehicle to {bus.transportServiceName || "this transport service"}</Text>
+							</TouchableOpacity>
+						) : null}
 					</View>
 
 					{bus.vehicleId ? (
