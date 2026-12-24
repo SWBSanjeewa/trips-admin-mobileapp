@@ -6,7 +6,8 @@ export type RoutePosition = { along: number; off: number };
 const R = 6371000;
 const RAD = Math.PI / 180;
 
-const metresBetween = (a: LatLng, b: LatLng): number => {
+/** Metres between two points, along the earth. */
+export const metresBetween = (a: LatLng, b: LatLng): number => {
 	const dLat = (b.latitude - a.latitude) * RAD, dLon = (b.longitude - a.longitude) * RAD;
 	const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.latitude * RAD) * Math.cos(b.latitude * RAD) * Math.sin(dLon / 2) ** 2;
 	return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));

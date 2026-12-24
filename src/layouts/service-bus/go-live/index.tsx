@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, FlatList, Linking, NativeScrollEvent, NativeSyntheticEvent, Platform, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Alert, Animated, Easing, FlatList, Linking, NativeScrollEvent, NativeSyntheticEvent, Platform, StyleSheet, Text, TouchableOpacity, useWindowDimensions, Vibration, View } from "react-native";
 import { useFocusEffect, useRoute } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
@@ -16,7 +16,7 @@ import { BASE_URL } from "../../../config";
 import { dashPattern } from "../../../app/map-dash";
 import { formatDistance } from "../../../app/road-route";
 import { PassengerOrder, loadPassengerOrder, passengerKey } from "../../../app/passenger-order";
-import { lengthsAlong, positionAlong } from "../../../app/route-position";
+import { lengthsAlong, metresBetween, positionAlong } from "../../../app/route-position";
 import { GoLiveStatus, PassedStop, currentGoLive, startGoLive, stopGoLive, watchGoLive } from "../../../app/go-live-task";
 import { stopTime, toDate } from "../journey-stops/stop-time";
 import { PersonAvatar } from "../../../components/person-avatar.component";
@@ -36,6 +36,9 @@ const QUIET_SECONDS = 60;
 const OFF_ROUTE_METRES = 1500;
 // A place this far behind the bus still counts as next, for a bus that stopped just past it.
 const BEHIND_METRES = 60;
+// A passenger ahead is "near" within this many metres of the bus, and "here" within the second.
+const NEAR_METRES = 300;
+const AT_METRES = 60;
 // After the driver swipes the passenger cards, they stop following the bus for this long.
 const SWIPE_HOLD_MS = 20000;
 // Passengers who have left the bus, or were turned down.
@@ -230,11 +233,56 @@ const GoLive = (): React.ReactElement => {
 	const list = useRef<FlatList<Rider>>(null);
 	const [focus, setFocus] = useState<number | null>(null);
 	const touchedAt = useRef(0);
+	// How far a passenger ahead is: along the road when the bus is on it, else in a straight line.
+	const aheadOf = (ev: Rider): number | null => {
+		if (!here) return null;
+		const straight = metresBetween(here, ev.point);
+		return busAlong !== null && ev.along >= busAlong ? Math.max(straight, ev.along - busAlong) : straight;
+	};
+	// The first place ahead that the bus is near, with everyone there; it is shown so the driver can't miss it.
+	const nearIndex = (() => {
+		if (!here || nextEvent < 0) return -1;
+		for (let i = nextEvent; i < events.length; i++) {
+			if (metresBetween(here, events[i].point) <= NEAR_METRES) return i;
+			// Further along the road than the near distance: nobody after it can be near either.
+			if (busAlong !== null && events[i].along - busAlong > NEAR_METRES * 3) break;
+		}
+		return -1;
+	})();
+	const nearSpot = nearIndex >= 0 ? spotKey(events[nearIndex].point) : "";
+	const near = nearIndex >= 0 ? events.filter((ev, i) => i >= nearIndex && spotKey(ev.point) === nearSpot) : [];
+	const nearDistance = near.length ? metresBetween(here as LatLng, near[0].point) : null;
+	const nearKey = near.map((ev) => `${ev.kind}_${ev.key}`).join("|");
+	const nearSet = new Set(near.map((ev) => events.indexOf(ev)));
+
+	// When the bus comes near someone new: their card is brought into view, and while live the phone buzzes once.
+	const told = useRef(new Set<string>());
 	useEffect(() => {
-		if (nextEvent < 0 || Date.now() - touchedAt.current < SWIPE_HOLD_MS) return;
+		if (!nearKey || told.current.has(nearKey)) return;
+		told.current.add(nearKey);
+		touchedAt.current = 0;
 		setFocus(null);
-		list.current?.scrollToOffset({ offset: nextEvent * step, animated: true });
-	}, [nextEvent, events.length, step]);
+		list.current?.scrollToOffset({ offset: nearIndex * step, animated: true });
+		if (liveHere) Vibration.vibrate(Platform.OS === "android" ? [0, 400, 200, 400] : 400);
+	}, [nearKey]);
+	useEffect(() => {
+		const target = nearIndex >= 0 ? nearIndex : nextEvent;
+		if (target < 0 || Date.now() - touchedAt.current < SWIPE_HOLD_MS) return;
+		setFocus(null);
+		list.current?.scrollToOffset({ offset: target * step, animated: true });
+	}, [nextEvent, nearIndex, events.length, step]);
+
+	// The banner's dot pulses while someone is near.
+	const pulse = useRef(new Animated.Value(0)).current;
+	useEffect(() => {
+		if (!nearKey) return;
+		const loop = Animated.loop(Animated.sequence([
+			Animated.timing(pulse, { toValue: 1, duration: 700, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+			Animated.timing(pulse, { toValue: 0, duration: 700, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+		]));
+		loop.start();
+		return () => loop.stop();
+	}, [nearKey]);
 	const showEvent = (i: number) => {
 		const ev = events[i];
 		if (!ev) return;
@@ -248,8 +296,8 @@ const GoLive = (): React.ReactElement => {
 		const i = Math.max(0, Math.min(events.length - 1, Math.round(e.nativeEvent.contentOffset.x / step)));
 		if (Date.now() - touchedAt.current < SWIPE_HOLD_MS && i !== focus) showEvent(i);
 	};
-	// The passenger on the map: the card chosen, else the next one.
-	const shownIndex = focus ?? (nextEvent >= 0 ? nextEvent : null);
+	// The passenger on the map: the card chosen, else the one near, else the next one.
+	const shownIndex = focus ?? (nearIndex >= 0 ? nearIndex : nextEvent >= 0 ? nextEvent : null);
 	const shown = shownIndex !== null ? events[shownIndex] || null : null;
 
 	// The card covers the bottom of the map; the map keeps its controls and the blue dot above it.
@@ -257,7 +305,7 @@ const GoLive = (): React.ReactElement => {
 
 	// Stop pins are drawn as pictures; redraw them when passed or next changes.
 	const [tracks, setTracks] = useState(true);
-	const pinsKey = `${passedCount}_${nextIndex}_${shown ? `${shown.kind}_${shown.key}` : ""}`;
+	const pinsKey = `${passedCount}_${nextIndex}_${shown ? `${shown.kind}_${shown.key}` : ""}_${nearSpot}`;
 	useEffect(() => {
 		setTracks(true);
 		const timer = setTimeout(() => setTracks(false), 1500);
@@ -393,8 +441,8 @@ const GoLive = (): React.ReactElement => {
 					<Marker key={`rider_${shown.kind}_${shown.key}_${spotKey(shown.point)}`} coordinate={shown.point} anchor={{ x: 0.5, y: 1 }} zIndex={8}
 						tracksViewChanges={tracks} title={`${shown.kind === "pickup" ? "Pick up" : "Drop off"}: ${shown.name}`} description={shown.place || undefined}>
 						<View style={styles.personPinWrap}>
-							<View style={[styles.personPin, { borderColor: kindColor(shown.kind) }]}>
-								<PersonAvatar name={shown.name} mobileNumber={shown.mobileNumber} size={30} />
+							<View style={[styles.personPin, { borderColor: kindColor(shown.kind) }, nearSpot === spotKey(shown.point) && styles.personPinNear]}>
+								<PersonAvatar name={shown.name} mobileNumber={shown.mobileNumber} size={nearSpot === spotKey(shown.point) ? 44 : 30} />
 							</View>
 							<View style={[styles.personPinTag, { backgroundColor: kindColor(shown.kind) }]}>
 								<MaterialIcons name={shown.kind === "pickup" ? "login" : "logout"} size={10} color="#FFFFFF" />
@@ -404,7 +452,30 @@ const GoLive = (): React.ReactElement => {
 				) : null}
 			</MapView>
 
-			<View style={styles.mapButtons}>
+			{/* Someone to pick up or drop off close by: big, so the driver doesn't miss them */}
+			{near.length ? (
+				<TouchableOpacity style={[styles.nearBanner, { backgroundColor: kindColor(near[0].kind) }]} activeOpacity={0.9}
+					onPress={() => showEvent(nearIndex)} accessibilityRole="button" accessibilityLiveRegion="assertive"
+					accessibilityLabel={`${near[0].kind === "pickup" ? "Pick up" : "Drop off"} ${near.map((ev) => ev.name).join(", ")}, ${nearDistance !== null && nearDistance <= AT_METRES ? "here now" : `${formatDistance(Math.round(nearDistance || 0))} away`}`}>
+					<Animated.View style={[styles.nearDot, { opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 0.3] }), transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.5] }) }] }]} />
+					<View style={styles.flex}>
+						<Text style={styles.nearLabel}>
+							{near.every((ev) => ev.kind === near[0].kind) ? (near[0].kind === "pickup" ? "PICK UP" : "DROP OFF") : "PICK UP & DROP OFF"}
+							{" · "}{nearDistance !== null && nearDistance <= AT_METRES ? "HERE NOW" : `${formatDistance(Math.round(nearDistance || 0))}`}
+						</Text>
+						<Text style={styles.nearName} numberOfLines={1}>{near[0].name}{near.length > 1 ? ` +${near.length - 1} more` : ""}</Text>
+						<Text style={styles.nearPlace} numberOfLines={1}>{near[0].place || "Their place on the map"}</Text>
+					</View>
+					{near[0].mobileNumber ? (
+						<TouchableOpacity style={styles.nearCall} onPress={() => Linking.openURL(`tel:${near[0].mobileNumber}`).catch(() => {})} hitSlop={6}
+							accessibilityRole="button" accessibilityLabel={`Call ${near[0].name}`}>
+							<MaterialIcons name="call" size={22} color={kindColor(near[0].kind)} />
+						</TouchableOpacity>
+					) : null}
+				</TouchableOpacity>
+			) : null}
+
+			<View style={[styles.mapButtons, near.length ? { top: 104 } : null]}>
 				<TouchableOpacity style={styles.round} onPress={() => { setFollow(false); fit(); }} activeOpacity={0.85}
 					accessibilityRole="button" accessibilityLabel="Show the whole journey">
 					<MaterialIcons name="zoom-out-map" size={20} color={PRIMARY} />
@@ -431,8 +502,9 @@ const GoLive = (): React.ReactElement => {
 							<PassengerCard
 								name={ev.name} mobileNumber={ev.mobileNumber} place={ev.place} kind={ev.kind} onMap
 								number={numbers.get(spotKey(ev.point))} pending={ev.pending} showKind passed={passed}
-								note={!passed && busAlong !== null ? `${formatDistance(Math.max(0, Math.round(ev.along - busAlong)))} ahead` : undefined}
-								active={index === shownIndex} width={cardWidth} onPress={() => showEvent(index)}
+								note={nearSet.has(index) ? (nearDistance !== null && nearDistance <= AT_METRES ? "Here now" : `Near · ${formatDistance(Math.round(aheadOf(ev) ?? 0))}`)
+									: !passed && busAlong !== null ? `${formatDistance(Math.max(0, Math.round(ev.along - busAlong)))} ahead` : undefined}
+								alert={nearSet.has(index)} active={index === shownIndex} width={cardWidth} onPress={() => showEvent(index)}
 							/>
 						);
 					}}
@@ -578,6 +650,13 @@ const styles = StyleSheet.create({
 	cards: { position: "absolute", left: 0, right: 0, height: PASSENGER_CARD_HEIGHT },
 	personPinWrap: { alignItems: "center", paddingTop: 4, paddingRight: 6 },
 	personPin: { borderRadius: 18, borderWidth: 3, backgroundColor: "#FFFFFF", ...shadow },
+	personPinNear: { borderRadius: 25, borderWidth: 4 },
+	nearBanner: { position: "absolute", top: 12, left: 12, right: 12, minHeight: 80, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18, ...shadow },
+	nearDot: { width: 14, height: 14, borderRadius: 7, backgroundColor: "#FFFFFF" },
+	nearLabel: { fontSize: 12, fontWeight: "900", color: "#FFFFFF", letterSpacing: 0.6 },
+	nearName: { fontSize: 20, fontWeight: "900", color: "#FFFFFF", marginTop: 1 },
+	nearPlace: { fontSize: 13, color: "#FFFFFFDD", marginTop: 1 },
+	nearCall: { width: 46, height: 46, borderRadius: 23, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
 	personPinTag: { position: "absolute", top: 0, right: 0, minWidth: 18, height: 18, paddingHorizontal: 3, borderRadius: 9, borderWidth: 1.5, borderColor: "#FFFFFF", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 1 },
 
 	awake: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "flex-start", paddingVertical: 2 },

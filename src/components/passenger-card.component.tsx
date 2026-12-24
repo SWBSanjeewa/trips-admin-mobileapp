@@ -26,6 +26,7 @@ export type PassengerCardProps = {
 	passed?: boolean; // the bus is already past their place
 	showKind?: boolean; // "Pick up" / "Drop off" tag, when both kinds are listed
 	note?: string; // e.g. "1.2 km ahead"
+	alert?: boolean; // the bus is close: shown so it can't be missed
 	active?: boolean;
 	width: number;
 	onPress?: () => void;
@@ -38,7 +39,8 @@ export const PassengerCard = (p: PassengerCardProps): React.ReactElement => {
 	const color = kindColor(p.kind);
 	const numberColor = !p.onMap ? "#E5E7EB" : p.offRoute || p.passed ? "#9CA3AF" : color;
 	return (
-		<TouchableOpacity style={[styles.card, { width: p.width }, p.active && { borderColor: color }, p.passed && styles.passed]} activeOpacity={0.85}
+		<TouchableOpacity style={[styles.card, { width: p.width }, p.active && { borderColor: color }, p.passed && styles.passed,
+			p.alert && { borderColor: color, borderWidth: 3, backgroundColor: color + "14" }]} activeOpacity={0.85}
 			disabled={!p.onMap || !p.onPress} onPress={p.onPress} accessibilityRole="button"
 			accessibilityLabel={`${p.number ? `${p.number}. ` : ""}${p.name}, ${p.kind === "pickup" ? "pick up" : "drop off"} at ${p.place || "no place set"}${p.passed ? ", passed" : ""}${p.note ? `, ${p.note}` : ""}`}>
 			<View style={styles.top}>
@@ -67,7 +69,7 @@ export const PassengerCard = (p: PassengerCardProps): React.ReactElement => {
 				{p.passed ? <Text style={styles.grey}>Passed</Text> : null}
 				{p.pending ? <Text style={styles.pending}>Pending</Text> : null}
 				{p.offRoute ? <Text style={styles.grey}>Off route</Text> : null}
-				{p.note ? <Text style={styles.note} numberOfLines={1}>{p.note}</Text> : null}
+				{p.note ? <Text style={[styles.note, p.alert && { color, fontWeight: "900" }]} numberOfLines={1}>{p.note}</Text> : null}
 			</View>
 			<View style={styles.placeRow}>
 				<View style={[styles.dot, { backgroundColor: p.onMap ? color : "#D1D5DB" }]} />
