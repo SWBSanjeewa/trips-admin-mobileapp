@@ -1,1061 +1,483 @@
-import { BottomNavigation, BottomNavigationTab, Button, Card, List, Text ,Input, IndexPath, SelectItem} from "@ui-kitten/components";
-import React,{useState,useEffect,useCallback,useRef, forwardRef} from "react";
-import { TextInput, ListRenderItemInfo, StyleSheet, View , ScrollView,Pressable, ActivityIndicator, TouchableOpacity, Text as RNText} from "react-native";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, FlatList, Keyboard, ListRenderItemInfo, RefreshControl, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-import { getComfortClassStyle } from "../../../app/schedule-format";
-import { useRoute } from "@react-navigation/native";
-import { RouteBus } from "./extra/data";
-
-import { CachedImage } from '@georstat/react-native-image-cache';
-import { Image } from 'expo-image';
-import { SafeAreaProvider } from "react-native-safe-area-context";
-import { SafeAreaLayout } from "./../../../components/safe-area-layout.component";
-
-import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
+import { useFocusEffect, useRoute } from "@react-navigation/native";
+import { observer } from "mobx-react";
+import { useStore } from "mobx-store-provider";
+import { Image } from "expo-image";
+import axios from "axios";
 
 import AppStore from "../../../store/AppStore";
-import { useStore } from "mobx-store-provider";
-import { HomeOutlineIcon, PersonOutlineIcon } from "../../../components/icons";
-import { useFocusEffect } from '@react-navigation/native';
-import EvilIcons from '@expo/vector-icons/EvilIcons';
+import { getComfortClassStyle } from "../../../app/schedule-format";
+import { getRouteBusThemePhotoUrl, operatorTypes, routeBusTypes } from "../../../app/routes-common";
+import { BASE_URL } from "../../../config";
 
-import {routeBusTypes, operatorTypes, getRouteBusThemePhotoUrl, getSelectedDaysFromNumbers}  from "../../../app/routes-common";
+const PRIMARY = "#4F46E5";
+const FROM_COLOR = "#059669";
+const TO_COLOR = "#DC2626";
+const client = axios.create({ baseURL: BASE_URL, timeout: 20000 });
 
-import { TranportServiceSuggestions}  from "./extra/transportservices-auto-suggestions";
-import { StoppingsSuggestions}  from "./extra/stoppings-auto-suggestions";
+type Request = { url: string; params?: Record<string, string> };
+const ALL_ROUTES: Request = { url: "/routeBuses/getAll" };
+const SEARCH_URL = "/routebuses/search/buses";
 
-const client = axios.create({
-	baseURL: BASE_URL
-});
+const errorMessage = (err: any): string => {
+	if (err?.response) return err.response.data?.message || `The server returned an error (${err.response.status}).`;
+	if (err?.request) return "Please check your connection and try again.";
+	return err?.message || "Please try again.";
+};
 
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+/** A stop name, with the stops the server knows offered under it as you type. */
+const StopField = ({ label, color, icon, value, onChange, token, onFocus }: {
+	label: string; color: string; icon: any; value: string; onChange: (value: string) => void; token: string; onFocus?: () => void;
+}) => {
+	const [focused, setFocused] = useState(false);
+	const [suggestions, setSuggestions] = useState<string[]>([]);
+	const [looking, setLooking] = useState(false);
+	const asked = useRef("");
 
-import {routeTypes, getRouteColor, vehcileTypes, getTourTypeColor}  from "../../../app/routes-common";
+	// Asks a moment after typing stops; only the latest answer counts.
+	useEffect(() => {
+		const q = value.trim();
+		if (!focused || q.length < 2) {
+			setSuggestions([]);
+			setLooking(false);
+			return;
+		}
+		const timer = setTimeout(async () => {
+			asked.current = q;
+			setLooking(true);
+			try {
+				const { data } = await client.get(`/routebuses/stoppings/search/${encodeURIComponent(q)}`, { headers: { Accept: "application/json", token } });
+				if (asked.current !== q) return;
+				const names = (Array.isArray(data) ? data : []).filter((name: any) => typeof name === "string" && name);
+				// A stop already typed out in full needs no list.
+				setSuggestions(names.length === 1 && names[0].toLowerCase() === q.toLowerCase() ? [] : names);
+			} catch (err) {
+				console.log("Stop suggestions", err);
+				if (asked.current === q) setSuggestions([]);
+			} finally {
+				if (asked.current === q) setLooking(false);
+			}
+		}, 300);
+		return () => clearTimeout(timer);
+	}, [value, focused]);
 
-//import * as Device from 'expo-device';
-//import * as Notifications from 'expo-notifications';
-import Constants from 'expo-constants';
+	const pick = (name: string) => {
+		asked.current = "";
+		setSuggestions([]);
+		onChange(name);
+		Keyboard.dismiss();
+	};
 
-import { AutocompleteDropdown ,IAutocompleteDropdownRef} from 'react-native-autocomplete-dropdown';
+	return (
+		<View>
+			<View style={styles.stopRow}>
+				<View style={styles.stopMarker}>
+					<MaterialIcons name={icon} size={18} color={color} />
+				</View>
+				<View style={[styles.stopInputBox, focused && styles.stopInputBoxFocused]}>
+					<Text style={styles.stopLabel}>{label}</Text>
+					<TextInput
+						style={styles.stopInput}
+						value={value}
+						onChangeText={onChange}
+						placeholder={`Type a stop, e.g. ${label === "From" ? "Colombo" : "Kandy"}`}
+						placeholderTextColor="#9CA3AF"
+						autoCorrect={false}
+						autoCapitalize="words"
+						returnKeyType="done"
+						onFocus={() => { setFocused(true); onFocus?.(); }}
+						onBlur={() => setFocused(false)}
+						accessibilityLabel={`${label} stop`} />
+				</View>
+				{looking ? (
+					<ActivityIndicator style={styles.stopAction} size="small" color={PRIMARY} />
+				) : value ? (
+					<TouchableOpacity style={styles.stopAction} onPress={() => onChange("")} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Clear ${label}`}>
+						<MaterialIcons name="cancel" size={18} color="#9CA3AF" />
+					</TouchableOpacity>
+				) : null}
+			</View>
+			{focused && suggestions.length > 0 ? (
+				<View style={styles.suggestions}>
+					{suggestions.map((name) => (
+						<TouchableOpacity key={name} style={styles.suggestion} onPress={() => pick(name)} activeOpacity={0.7} accessibilityRole="button">
+							<MaterialIcons name="place" size={16} color="#9CA3AF" />
+							<Text style={styles.suggestionText} numberOfLines={1}>{name}</Text>
+						</TouchableOpacity>
+					))}
+				</View>
+			) : null}
+		</View>
+	);
+};
 
-import AntDesign from '@expo/vector-icons/AntDesign';
-
-import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
-
-import { toJS } from "mobx";
-
-import DateTimePickerModal from "react-native-modal-datetime-picker";
-
-import { format ,add} from 'date-fns'
-import { BASE_URL } from '../../../config';
-
-export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
-	
-	const { refFrom, refTo ,refScrollView} = ref;
-	//const refAutoCompleteFrom = useRef();
-
-	const refAutoCompleteTo = useRef();
-
-	const insetsConfig = useSafeAreaInsets();
-
-	const routeTypeRef = useRef<typeof IAutocompleteDropdownRef>();
-
-	const GOOGLE_GEO_API_KEY="AIzaSyDmFlx79dIq9lzTupQGttpE8m8eQ5ZS5yA"
-
-	const route = useRoute();
-
-	const [selectedDate, setSelectedDate] = useState();
-	
-	const [isDatePickerVisible, setDatePickerVisibility] = useState(false);
-
-	
-	const [searchClose, setSearchClose] = React.useState(false);
-
-	const [forceRefresh, setForceRefresh] = React.useState(false);
-
-	const [localSearch, setLocalSearch] = React.useState(true);
+/** Route buses: every route, or the ones that run between two stops. */
+const RouteBusList = React.forwardRef(({ navigation, searchCallback, search }: any, ref: any) => {
+	const { refScrollView } = ref || {};
+	const appStore = useStore(AppStore);
+	const route: any = useRoute();
 
 	const [loading, setLoading] = useState(true);
+	const [refreshing, setRefreshing] = useState(false);
+	const [error, setError] = useState("");
+	const [from, setFrom] = useState(appStore.searchContext.from || "");
+	const [to, setTo] = useState(appStore.searchContext.to || "");
+	// The stops of the results shown, once a search has run.
+	const [searched, setSearched] = useState<{ from: string; to: string } | null>(null);
+	const lastRequest = useRef<Request>(ALL_ROUTES);
+	const requestNo = useRef(0);
+	// Theme pictures that failed to load; their cards show a bus icon instead.
+	const [failedPhotos, setFailedPhotos] = useState<string[]>([]);
 
-	const [routeType, setRouteType] = React.useState("");
-
-	const [transportService, setTransportService] = React.useState("");
-
-	const [transportServiceId, setTransportServiceId] = React.useState("");
-
-	const [expoPushToken, setExpoPushToken] = React.useState("");
-
-	const [transportServiceSuggestionsList, setTransportServiceSuggestionsList] = useState(null)
-
-	const dropdownController = useRef(null)
-
-  	const searchRef = useRef(null);
-
-	const [defaultDate, setDefaultDate] = React.useState<Date>(new Date());
-
-	const [searchFrom, setSearchFrom] = React.useState("");
-
-	const [searchTo, setSearchTo] = React.useState("");
-
-	const [selectedIndexBusType, setSelectedIndexBusType] = React.useState<IndexPath | IndexPath[]>(new IndexPath(0));
-	const searchRouteType = routeTypes[selectedIndexBusType.row];
-
-	const ItemSeparatorComponent = () => <View style={{ height: 1, width: '100%', backgroundColor: '#d8e1e6' }} />
-
-	const InputComponent = () => <TextInput  value={appStore.searchContext.type} />
-	
-
-	const appStore = useStore(AppStore);
-
-	const [reload, setReload] = React.useState(false);
-
-	const hideDatePicker = () => {
-		setDatePickerVisibility(false);
-	};
-
-	// Route numbers whose theme picture failed to load; their cards show a bus icon instead.
-	const [failedThemePhotos, setFailedThemePhotos] = useState<string[]>([]);
-	
-	const isTourOwner = (): boolean => {
-		
-		console.log("isBusOwner"+appStore.user.mobileNumber);
-		if(appStore.user.role == "admin"){
-			console.log("role is admin");
-			return true;
-		}
-
-		return false;
-	};
-
-	function handleRegistrationError(errorMessage: string) {
-		alert(errorMessage);
-		throw new Error(errorMessage);
-	  }
-
-	//  ExponentPushToken[OyLQqtNccNC_aSC5SchhdR]
-	/*
-	async function registerForPushNotificationsAsync() {
-		if (Platform.OS === 'android') {
-		  Notifications.setNotificationChannelAsync('default', {
-			name: 'default',
-			importance: Notifications.AndroidImportance.MAX,
-			vibrationPattern: [0, 250, 250, 250],
-			lightColor: '#FF231F7C',
-		  });
-		}
-	  
-		if (Device.isDevice) {
-		  const { status: existingStatus } = await Notifications.getPermissionsAsync();
-		  let finalStatus = existingStatus;
-		  if (existingStatus !== 'granted') {
-			const { status } = await Notifications.requestPermissionsAsync();
-			finalStatus = status;
-		  }
-		  console.log("Permission Granted:"+finalStatus);
-		  if (finalStatus !== 'granted') {
-			handleRegistrationError('Permission not granted to get push token for push notification!');
-			return;
-		  }
-		  console.log();
-		  const projectId =
-			Constants?.expoConfig?.extra?.eas?.projectId ?? Constants?.easConfig?.projectId;
-		  if (!projectId) {
-			handleRegistrationError('Project ID not found');
-		  }
-		  try {
-			const pushTokenString = (
-			  await Notifications.getExpoPushTokenAsync({
-				projectId,
-			  })
-			).data;
-			console.log(pushTokenString);
-			return pushTokenString;
-		  } catch (e: unknown) {
-			handleRegistrationError(`${e}`);
-		  }
-		} else {
-		  handleRegistrationError('Must use physical device for push notifications');
-		}
-	  }
-		*/
-	// /byRouteType/:routeType"
-	const loadRouteBuses = async(searchUrl) => {
-		setLoading(true);
-		const config: AxiosRequestConfig = {
-			
-			headers: {
-			  'Accept': 'application/json',
-			  'token': appStore.user.accessToken
-			} as RawAxiosRequestHeaders,
-		  };
-		  try {
-			console.log("appStore.user.accessToken::####"+appStore.user.accessToken);
-			const userId = appStore.user.mobileNumber;
-			const response: AxiosResponse = await client.get(searchUrl, config);
-			console.log(response.status);
-			console.log(response.data);  
+	const load = async (request: Request, how: "load" | "refresh" = "load") => {
+		lastRequest.current = request;
+		const n = ++requestNo.current;
+		how === "refresh" ? setRefreshing(true) : setLoading(true);
+		setError("");
+		try {
+			const { data } = await client.get(request.url, { params: request.params, headers: { Accept: "application/json", token: appStore.user.accessToken } });
+			if (n !== requestNo.current) return;
 			appStore.routeBuses.reset();
-			response.data.forEach((element) => appStore.routeBuses.addRouteBus(element._id,element.title,element.routeNo,element.operator,element.transportAuthority,element.typeOfService,element.stoppingPlaces, element.distance, element.runningTime,element.journey,element.returnJourney));
-			console.log(">>>"+appStore.routeBuses.routeBuses.length);
-			//var owner = isBusOwner(); 
-			//console.log("Is owner::"+owner);
-		  } catch(err) {
-			console.log(searchUrl);
-			console.log(err);
-			
-		  }  
-		  setLoading(false);
+			(Array.isArray(data) ? data : []).forEach((e: any) => appStore.routeBuses.addRouteBus(e._id, e.title, e.routeNo, e.operator, e.transportAuthority,
+				e.typeOfService, e.stoppingPlaces, e.distance, e.runningTime, e.journey, e.returnJourney));
+		} catch (err) {
+			console.log(request.url, err);
+			if (n === requestNo.current) setError(errorMessage(err));
+		} finally {
+			if (n === requestNo.current) { setLoading(false); setRefreshing(false); }
+		}
 	};
 
-	const searchBussesBck = async(searchUrl) => {
-		JSON.stringify(appStore.searchContext);
-	}
-	
-	const searchBusses = async(searchUrl) => {
-		setLoading(true);
-		const config: AxiosRequestConfig = {
-			params: {
-				"from": appStore.searchContext.from,
-				"to": appStore.searchContext.to,
-			},
-			headers: {
-			  'Accept': 'application/json',
-			  'token': appStore.user.accessToken
-			} as RawAxiosRequestHeaders,
-		  };
-		  console.log("appStore.searchContext.from::"+appStore.searchContext.from);
-		  console.log("appStore.searchContext.to::"+appStore.searchContext.to);
-		  try {
-			console.log("appStore.user.accessToken::####"+appStore.user.accessToken);
-			const userId = appStore.user.mobileNumber;
-			
-			const response: AxiosResponse = await client.get(searchUrl, config);
-			console.log(response.status);
-			console.log(response.data);  
-			appStore.routeBuses.reset();
-			response.data.forEach((element) => appStore.routeBuses.addRouteBus(element._id,element.title,element.routeNo,element.operator,element.transportAuthority,element.typeOfService,element.stoppingPlaces, element.distance, element.runningTime,element.journey,element.returnJourney));
-			
-		  } catch(err) {
-			console.log(searchUrl);
-			console.log(err);
-			
-		  }  
-		  setLoading(false);
+	useFocusEffect(useCallback(() => {
+		if (route.params?.reload) load(ALL_ROUTES);
+		else setLoading(false);
+	}, [route.params?.reload]));
+
+	// Opening the panel brings back the stops of the last search.
+	useEffect(() => {
+		if (search) {
+			setFrom(appStore.searchContext.from || "");
+			setTo(appStore.searchContext.to || "");
+		}
+	}, [search]);
+
+	const onFromChange = (value: string) => { setFrom(value); appStore.searchContext.setFrom(value); };
+	const onToChange = (value: string) => { setTo(value); appStore.searchContext.setTo(value); };
+	const onSwap = () => { const f = from; onFromChange(to); onToChange(f); };
+
+	const canSearch = !!from.trim() && !!to.trim() && from.trim().toLowerCase() !== to.trim().toLowerCase();
+	const onSearch = () => {
+		if (!canSearch) return;
+		Keyboard.dismiss();
+		const stops = { from: from.trim(), to: to.trim() };
+		setSearched(stops);
+		load({ url: SEARCH_URL, params: stops });
 	};
 
-
-	const onSearchClosePress = (): void => {	
+	const clearSearch = () => {
 		appStore.searchContext.reset();
+		setFrom("");
+		setTo("");
+		setSearched(null);
+		load(ALL_ROUTES);
+	};
+	const onClosePanel = () => {
 		searchCallback(false);
-		loadRouteBuses("/routebuses/getAll");	
+		if (searched) clearSearch();
 	};
 
-	const onSearchPress = (): void => {
-		console.log(JSON.stringify(toJS(appStore.searchContext)));	
-		searchBusses("/routebuses/search/buses");
-		//loadBusses("/buses/search/routeType/"+appStore.searchContext.type+
-		//"/transportService/"+appStore.searchContext.transportServiceName+
-		//"/from/"+appStore.searchContext.from+
-		//"/to/"+appStore.searchContext.to);
+	const routes = appStore.routeBuses.routeBuses;
+
+	const onItemPress = (index: number) => {
+		const routeBus = routes[index];
+		navigation?.navigate("RouteBusDetails", { id: routeBus.objectId, reload: true, runningTime: routeBus.runningTime });
 	};
 
-
-	const onItemPress = (info: ListRenderItemInfo<RouteBus>): void => {
-		
-		
-		const routeBus = appStore.routeBuses.routeBuses[info.index];
-		//console.log(bus.title);
-		//console.log(" info.item._id"+ info.item._id+" journeyStartLatitude:"+bus.journey.stoppings[0].latitude);
-		console.log(JSON.stringify(routeBus));
-		navigation && navigation.navigate("RouteBusDetails", { id: routeBus.objectId , reload: true, runningTime: routeBus.runningTime});
-	};
-
-	
-
-	const [selectedIndex, setSelectedIndex] = React.useState(0);
-
-	
-	const onSelect = (index: number): void => {
-		if(index == 1)
-			navigation.navigate("UserProfile");
-	};
-
-	const onTransportServicePress = (item): void => {
-		
-		setTransportService(item.transportServiceName);
-		setTransportServiceId(item.transportServiceId);
-
-		var url;
-		if(routeType == ""){
-			url = "/routebuses/byTransportService/"+item.transportServiceId;
-		}else{
-			url = "/routebuses/search/routeType/"+routeType+"/transportService/"+item.transportServiceId;
-		}
-		console.log("url::"+url);
-		loadRouteBuses(url);	
-	};
-
-	const onRouteTypePress = (routeType): void => {
-		setRouteType(routeType);
-		var url;
-		if(transportService == ""){
-			url = "/routebuses/byRouteType/"+routeType;
-		}else{
-			url = "/routebuses/search/routeType/"+routeType+"/transportService/"+transportServiceId;
-		}
-		console.log("url::"+url);
-		loadRouteBuses(url);	
-	};
-
-	
-
-	const onTransportServiceClosePress = (): void => {
-		setTransportService("");
-		setTransportServiceId("");
-		var url;
-		if(routeType == ""){
-			url = "/routebuses/getAll";
-		}else{
-			url = "/routebuses/byRouteType/"+routeType;
-		}
-		loadRouteBuses(url);	
-	};
-
-	const onRouteTypeClosePress = (): void => {
-		setRouteType("");
-		var url;
-		if(transportService == ""){
-			url = "/routebuses/getAll";
-		}else{
-			url = "/routebuses/byTransportService/"+transportServiceId;
-		}
-		loadRouteBuses(url);	
-	};
-
-	function searchCloseOk(){
-		if(localSearch)
-			return true;
-		else{
-			if(!search){
-				return true;
-			}
-		}
-		return false;
-	};
-
-	const getOpenStatus = (index) => {
-		if(index==0){
-			return true;
-		}
-		return false;
-	};
-
-	
-	const getTimetableTypeText = (timetable) => {
-		if(timetable.type =="Selected Days"){
-			return getSelectedDaysFromNumbers(timetable.runningDays);
-		}
-		return timetable.type;
-	};
-
-	const renderItem = (info: ListRenderItemInfo<any>): React.ReactElement => {
-		const item = info.item;
-		const places: any[] = item.stoppingPlaces ?? [];
+	const renderItem = ({ item, index }: ListRenderItemInfo<any>) => {
+		const places: any[] = (item.stoppingPlaces ?? []).filter((p: any) => p?.place);
+		const first = places[0]?.place, last = places.length > 1 ? places[places.length - 1].place : "";
+		const via = places.slice(1, -1).map((p) => p.place);
 		const service = item.typeOfService ? getComfortClassStyle(item.typeOfService) : null;
-		const serviceInfo = routeBusTypes.find(t => t.name === item.typeOfService);
-		const operatorColor = operatorTypes.find(o => o.name === item.operator)?.themeColor || "#4B5563";
+		const serviceInfo = routeBusTypes.find((t) => t.name === item.typeOfService);
+		const operatorColor = operatorTypes.find((o) => o.name === item.operator)?.themeColor || "#4B5563";
 		const themePhoto = getRouteBusThemePhotoUrl(item.operator, item.typeOfService);
 		const themeUrl = themePhoto ? BASE_URL + "/route_buses/" + themePhoto : "";
-		const showPhoto = !!themeUrl && !failedThemePhotos.includes(themeUrl);
-		const hasStats = !!item.distance || !!item.runningTime;
+		const showPhoto = !!themeUrl && !failedPhotos.includes(themeUrl);
 		return (
-			<TouchableOpacity
-				style={styles.routeCard}
-				key={"route_" + info.index}
-				activeOpacity={0.88}
-				onPress={() => onItemPress(info)}
-				accessibilityRole="button"
-				accessibilityLabel={`Route ${item.routeNo} ${item.title}`}>
-
-				{/* Route number and title */}
+			<TouchableOpacity style={styles.card} activeOpacity={0.85} onPress={() => onItemPress(index)}
+				accessibilityRole="button" accessibilityLabel={`Route ${item.routeNo || ""} ${item.title || ""}`}>
 				<View style={styles.cardTop}>
-					{!!item.routeNo && (
-						<View style={styles.routeNoBadge}>
-							<RNText style={styles.routeNoText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{item.routeNo}</RNText>
-						</View>
-					)}
-					<RNText style={styles.routeTitle} numberOfLines={2}>{item.title || "Untitled route"}</RNText>
-				</View>
-
-				{/* Bus picture and stops */}
-				<View style={styles.cardMiddle}>
-					<View style={styles.themeFrame}>
+					<View style={styles.thumb}>
 						{showPhoto ? (
-							<Image
-								contentFit="contain"
-								source={themeUrl}
-								style={styles.themeImage}
-								transition={200}
-								onError={() => setFailedThemePhotos(prev => prev.includes(themeUrl) ? prev : [...prev, themeUrl])}
-							/>
+							<Image source={themeUrl} style={styles.thumbImage} contentFit="contain" transition={150}
+								onError={() => setFailedPhotos((prev) => prev.includes(themeUrl) ? prev : [...prev, themeUrl])} />
 						) : (
-							<MaterialIcons name="directions-bus" size={36} color="#A5B4FC" />
+							<MaterialIcons name="directions-bus" size={30} color="#A5B4FC" />
 						)}
 					</View>
-					<View style={styles.stopsColumn}>
-						{places.length > 0 ? (
-							<RNText style={styles.routeText} numberOfLines={4}>
-								{places.map((stopping, i) => (
-									<RNText key={"stop_" + i}>
-										{i > 0 && <RNText style={styles.routeArrow}>  →  </RNText>}
-										<RNText style={i === 0 || i === places.length - 1 ? styles.routeEndpoint : undefined}>
-											{stopping.place}
-										</RNText>
-									</RNText>
-								))}
-							</RNText>
+					<View style={styles.cardHeading}>
+						<View style={styles.titleRow}>
+							{item.routeNo ? (
+								<View style={styles.routeNo}>
+									<Text style={styles.routeNoText} numberOfLines={1}>{item.routeNo}</Text>
+								</View>
+							) : null}
+							<Text style={styles.title} numberOfLines={1}>{item.title || "Untitled route"}</Text>
+						</View>
+						{first ? (
+							<View style={styles.endsRow}>
+								<View style={[styles.endDot, { backgroundColor: FROM_COLOR }]} />
+								<Text style={styles.endText} numberOfLines={1}>{first}</Text>
+								{last ? (
+									<>
+										<MaterialIcons name="arrow-forward" size={14} color="#9CA3AF" style={{ marginHorizontal: 4 }} />
+										<View style={[styles.endDot, { backgroundColor: TO_COLOR }]} />
+										<Text style={styles.endText} numberOfLines={1}>{last}</Text>
+									</>
+								) : null}
+							</View>
 						) : (
-							<RNText style={styles.mutedText}>No stops added yet</RNText>
+							<Text style={styles.muted}>No stops added yet</Text>
 						)}
 					</View>
+					<MaterialIcons name="chevron-right" size={22} color="#C7D2FE" />
 				</View>
 
-				{/* Authority, operator, service type */}
-				<View style={styles.chipRow}>
-					{!!service && (
-						<View style={[styles.chip, { backgroundColor: service.bg, borderColor: service.border }]}>
-							<MaterialIcons name={service.icon} size={13} color={service.fg} />
-							<RNText style={[styles.chipText, { color: service.fg }]}>{item.typeOfService}</RNText>
-							{serviceInfo?.ac && (
-								<View style={styles.acBadge}>
-									<MaterialIcons name="ac-unit" size={10} color="#0369A1" />
-									<RNText style={styles.acBadgeText}>AC</RNText>
-								</View>
-							)}
-						</View>
-					)}
-					{!!item.operator && (
-						<View style={[styles.chip, { backgroundColor: operatorColor + "12", borderColor: operatorColor + "40" }]}>
-							<View style={[styles.chipDot, { backgroundColor: operatorColor }]} />
-							<RNText style={[styles.chipText, { color: operatorColor }]}>{item.operator}</RNText>
-						</View>
-					)}
-					{!!item.transportAuthority && (
-						<View style={[styles.chip, styles.authorityChip]}>
-							<MaterialIcons name="account-balance" size={12} color="#4B5563" />
-							<RNText style={[styles.chipText, { color: "#4B5563" }]}>{item.transportAuthority}</RNText>
-						</View>
-					)}
-				</View>
+				{via.length > 0 ? (
+					<Text style={styles.via} numberOfLines={2}>
+						<Text style={styles.viaLabel}>Via </Text>{via.join(" · ")}
+					</Text>
+				) : null}
 
-				{/* Distance and running time */}
-				<View style={styles.cardFooter}>
-					{hasStats ? (
-						<View style={styles.statsRow}>
-							{!!item.distance && (
-								<View style={styles.stat}>
-									<MaterialIcons name="straighten" size={15} color="#4F46E5" />
-									<RNText style={styles.statText}>{item.distance} km</RNText>
-								</View>
-							)}
-							{!!item.runningTime && (
-								<View style={styles.stat}>
-									<MaterialIcons name="schedule" size={15} color="#0E7490" />
-									<RNText style={styles.statText}>{item.runningTime}</RNText>
-								</View>
-							)}
-						</View>
-					) : (
-						<RNText style={styles.cardFooterLink}>View details</RNText>
-					)}
-					<View style={styles.cardFooterArrow}>
-						<MaterialIcons name="arrow-forward" size={16} color="#FFFFFF" />
+				{service || item.operator || item.transportAuthority ? (
+					<View style={styles.chips}>
+						{service ? (
+							<View style={[styles.chip, { backgroundColor: service.bg, borderColor: service.border }]}>
+								<MaterialIcons name={service.icon} size={12} color={service.fg} />
+								<Text style={[styles.chipText, { color: service.fg }]}>{item.typeOfService}</Text>
+								{serviceInfo?.ac ? <Text style={styles.acText}>AC</Text> : null}
+							</View>
+						) : null}
+						{item.operator ? (
+							<View style={[styles.chip, { backgroundColor: operatorColor + "12", borderColor: operatorColor + "40" }]}>
+								<View style={[styles.chipDot, { backgroundColor: operatorColor }]} />
+								<Text style={[styles.chipText, { color: operatorColor }]}>{item.operator}</Text>
+							</View>
+						) : null}
+						{item.transportAuthority ? (
+							<View style={[styles.chip, styles.authorityChip]}>
+								<MaterialIcons name="account-balance" size={12} color="#4B5563" />
+								<Text style={[styles.chipText, { color: "#4B5563" }]}>{item.transportAuthority}</Text>
+							</View>
+						) : null}
 					</View>
+				) : null}
+
+				<View style={styles.stats}>
+					<View style={styles.stat}>
+						<MaterialIcons name="place" size={14} color="#6B7280" />
+						<Text style={styles.statText}>{places.length} {places.length === 1 ? "stop" : "stops"}</Text>
+					</View>
+					{item.distance ? (
+						<View style={styles.stat}>
+							<MaterialIcons name="straighten" size={14} color="#6B7280" />
+							<Text style={styles.statText}>{item.distance} km</Text>
+						</View>
+					) : null}
+					{item.runningTime ? (
+						<View style={styles.stat}>
+							<MaterialIcons name="schedule" size={14} color="#6B7280" />
+							<Text style={styles.statText}>{item.runningTime}</Text>
+						</View>
+					) : null}
 				</View>
 			</TouchableOpacity>
 		);
 	};
 
-	const renderEmpty = (): React.ReactElement | null => (
-		loading ? null : (
-			<View style={styles.emptyState}>
-				<View style={styles.emptyIcon}>
-					<MaterialIcons name="alt-route" size={40} color="#4F46E5" />
-				</View>
-				<RNText style={styles.emptyTitle}>{search ? "No routes found" : "No routes yet"}</RNText>
-				<RNText style={styles.emptySubtitle}>
-					{search ? "Try different From and To stops." : "Tap the + button above to add a route."}
-				</RNText>
+	const searchPanel = search ? (
+		<View style={styles.panel}>
+			<View style={styles.panelHeader}>
+				<Text style={styles.panelTitle}>Find a route</Text>
+				<TouchableOpacity style={styles.panelClose} onPress={onClosePanel} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close search">
+					<MaterialIcons name="close" size={18} color="#6B7280" />
+				</TouchableOpacity>
 			</View>
-		)
+			<View style={styles.stops}>
+				<View style={{ flex: 1 }}>
+					<StopField label="From" color={FROM_COLOR} icon="trip-origin" value={from} onChange={onFromChange} token={appStore.user.accessToken} />
+					<View style={styles.connector} />
+					<StopField label="To" color={TO_COLOR} icon="place" value={to} onChange={onToChange} token={appStore.user.accessToken} />
+				</View>
+				<TouchableOpacity style={styles.swap} onPress={onSwap} disabled={!from && !to} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Swap From and To">
+					<MaterialIcons name="swap-vert" size={22} color={PRIMARY} />
+				</TouchableOpacity>
+			</View>
+			{from.trim() && to.trim() && !canSearch ? <Text style={styles.panelHint}>From and To must be different stops.</Text> : null}
+			<TouchableOpacity style={[styles.searchButton, !canSearch && styles.searchButtonOff]} onPress={onSearch} disabled={!canSearch || loading}
+				activeOpacity={0.85} accessibilityRole="button" accessibilityState={{ disabled: !canSearch }}>
+				{loading && searched ? <ActivityIndicator size="small" color="#FFFFFF" /> : <MaterialIcons name="search" size={20} color="#FFFFFF" />}
+				<Text style={styles.searchButtonText}>Search Routes</Text>
+			</TouchableOpacity>
+		</View>
+	) : null;
+
+	const showSkeleton = loading && !refreshing && routes.length === 0 && !error;
+	const header = (
+		<View>
+			{searchPanel}
+			{error ? (
+				<View style={styles.errorBox}>
+					<MaterialIcons name="error-outline" size={20} color="#B91C1C" />
+					<View style={{ flex: 1 }}>
+						<Text style={styles.errorTitle}>Couldn't load the routes</Text>
+						<Text style={styles.errorText}>{error}</Text>
+					</View>
+					<TouchableOpacity style={styles.retry} onPress={() => load(lastRequest.current)} accessibilityRole="button">
+						<Text style={styles.retryText}>Retry</Text>
+					</TouchableOpacity>
+				</View>
+			) : null}
+			{!showSkeleton && (routes.length > 0 || searched) ? (
+				<View style={styles.resultsHeader}>
+					<View style={{ flex: 1 }}>
+						<Text style={styles.resultsCount}>
+							{routes.length} {routes.length === 1 ? "route" : "routes"}{searched ? " found" : ""}
+						</Text>
+						{searched ? <Text style={styles.resultsFor} numberOfLines={1}>{searched.from} → {searched.to}</Text> : null}
+					</View>
+					{searched ? (
+						<TouchableOpacity style={styles.clearLink} onPress={clearSearch} hitSlop={8} accessibilityRole="button">
+							<MaterialIcons name="close" size={14} color={PRIMARY} />
+							<Text style={styles.clearLinkText}>Clear search</Text>
+						</TouchableOpacity>
+					) : null}
+				</View>
+			) : null}
+			{showSkeleton ? [0, 1, 2].map((i) => (
+				<View key={i} style={[styles.card, { opacity: 1 - i * 0.25 }]}>
+					<View style={styles.cardTop}>
+						<View style={[styles.thumb, styles.skeleton]} />
+						<View style={styles.cardHeading}>
+							<View style={[styles.skeleton, { height: 16, width: "70%", borderRadius: 6 }]} />
+							<View style={[styles.skeleton, { height: 12, width: "45%", borderRadius: 6, marginTop: 10 }]} />
+						</View>
+					</View>
+					<View style={[styles.skeleton, { height: 22, width: "55%", borderRadius: 11, marginTop: 14 }]} />
+				</View>
+			)) : null}
+		</View>
 	);
 
-	const getTransportServiceSuggestions = useCallback(async q => {
-		const filterToken = q.toLowerCase()
-		console.log('getSuggestions', q)
-		if (typeof q !== 'string' || q.length < 3) {
-		  setTransportServiceSuggestionsList(null)
-		  return
-		}
-		setLoading(true)
-		
-		const config: AxiosRequestConfig = {
-			headers: {
-			  'Accept': 'application/json',
-			  'token': appStore.user.accessToken
-			} as RawAxiosRequestHeaders,
-		  };
-		  try {	
-			const response: AxiosResponse = await client.get(`/transportServices/list` , config);
-			setLoading(false);
-			console.log(response.status);
-			console.log(response.data);  
-			//setTransportServices(response.data); 
-			const items = await response.data;
-			const suggestions = items
-		  	.filter(item => item.name.toLowerCase().includes(filterToken))
-			.map(item => ({
-				id: item._id,
-				title: item.name,
-			}))
-			setTransportServiceSuggestionsList(suggestions)
-			setLoading(false) 
-		  } catch(err) {
-			console.log(err);
-			setLoading(false);
-		  }  
-		
-		
-	  }, [])
-
-	const onBusTypeSelect = (index): void => {
-		setSelectedIndexBusType(index);
-		appStore.searchContext.setType(routeTypes[index-1].name);
-	};
-	
-	/*
-	useEffect(() => {
-		registerForPushNotificationsAsync()
-      .then(token => setExpoPushToken(token ?? ''))
-      .catch((error: any) => setExpoPushToken(`${error}`));
-	}, []);
-	*/
-
-	
-	
-	const renderOptionBusTypes = (routeType): React.ReactElement => (
-		<SelectItem key={routeType.name} title={evaProps => <View style={{ flexDirection: "row",  justifyContent: 'space-between'}}>
-			<FontAwesome5 name="bus" size={24} color={getRouteColor(routeType.name)} />
-			<Text style={{ paddingHorizontal: 5}}>{routeType.name}</Text>
-		</View>} />
+	const empty = loading || error ? null : (
+		<View style={styles.empty}>
+			<View style={styles.emptyIcon}>
+				<MaterialIcons name={searched ? "search-off" : "alt-route"} size={36} color={PRIMARY} />
+			</View>
+			<Text style={styles.emptyTitle}>{searched ? "No routes between these stops" : "No routes yet"}</Text>
+			<Text style={styles.emptyText}>
+				{searched ? "Try nearby stops, or pick the names from the suggestions as you type." : "Tap + at the top to add a route."}
+			</Text>
+		</View>
 	);
-
-	const onRouteTypeSelect = (value): void => {
-		console.log("Selected route Id:"+value?.id);
-		appStore.searchContext.setRouteTypeIndex(value?.id);
-		appStore.searchContext.setType(value?.title);
-	};
-
-	const handleConfirm = (date) => {
-				//console.warn("A date has been picked: ", date);
-				//setTime(date);
-			//	var newdate  = new TZDate("2024-09-12T00:00:00Z", "Asia/Singapore");
-		
-				hideDatePicker();  
-				setDefaultDate(date);
-				//const timeZoneOffsetInMinutes = date.getTimezoneOffset();
-				//console.log(">>"+timeZoneOffsetInMinutes);
-				//const utcTime = date.getTime() - (timeZoneOffsetInMinutes * 60000);
-				//const actualDate = new Date(utcTime); //setting the actual date on dateTimePicker renders the correct date on calendar.
-				console.warn("A date has been actualDate: ", date);
-				console.warn("A date has been actualDate: ", format(date, 'yyyy-MM-dd'));
-	
-				console.warn("A date has been actualDate +2 : ", add(date, { days: 2 }));
-	
-				//appStore.tour.addSchedule("","",format(date, 'yyyy-MM-dd'), format(date, 'yyyy-MM-dd'),format(date, 'yyyy-MM-dd'),format(date, 'yyyy-MM-dd'),"",[]);
-				//appStore.tour.addSc.setTime(format(date, 'hh:mm a'));
-	
-				//setStartDate(date);
-				
-		};
-
-	/*
-	useFocusEffect(
-		React.useCallback(() => {
-			console.log("reload::::"+route.params?.reload);
-			//if(route.params?.reload){
-				loadBusses("/buses/getAll");
-			//}
-			
-		  return () => {
-			
-		  };
-		}, [route.params?.reload])
-	);
-	*/
-
-	// appStore.bus.setRouteType("school-service");
-	useFocusEffect(
-		React.useCallback(() => {
-			
-			console.log("reload::::"+route.params?.reload);
-			if(route.params?.reload){
-				loadRouteBuses("/routeBuses/getAll");
-			}else{
-				setLoading(false);
-			}
-			console.log("tours:::"+appStore.routeBuses.routeBuses.length);
-			
-		  return () => {
-			
-		  };
-		}, [route.params?.reload])
-	);
-	
-	const onClearPress = useCallback(() => {
-		setTransportServiceSuggestionsList(null)
-	  }, [])
-	
-	  const onOpenSuggestionsList = useCallback(isOpened => {}, [])
 
 	return (
-		<SafeAreaLayout style={styles.parentContainer}>
-		
-		<ScrollView ref={refScrollView } keyboardShouldPersistTaps="always"> 
-			
-			{search && (
-				//!appStore.searchContext.close && (
-				<View style={styles.searchPanel}>
-					<View style={styles.searchPanelHeader}>
-						<RNText style={styles.searchPanelTitle}>Find routes</RNText>
-						<TouchableOpacity onPress={onSearchClosePress} style={styles.searchCloseButton} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityRole="button" accessibilityLabel="Close search">
-							<MaterialIcons name="close" size={18} color="#4F46E5" />
-						</TouchableOpacity>
-					</View>
-
-					<View style={[styles.searchField, { zIndex: 3 }]}>
-						<View style={styles.searchLabelRow}>
-							<View style={[styles.searchLabelDot, { backgroundColor: "#059669" }]} />
-							<RNText style={styles.searchLabel}>From</RNText>
-						</View>
-						<StoppingsSuggestions stoppingType="from"/>
-					</View>
-
-					<View style={[styles.searchField, { zIndex: 2 }]}>
-						<View style={styles.searchLabelRow}>
-							<View style={[styles.searchLabelDot, { backgroundColor: "#DC2626" }]} />
-							<RNText style={styles.searchLabel}>To</RNText>
-						</View>
-						<StoppingsSuggestions stoppingType="to"/>
-					</View>
-
-					<View style={styles.searchField}>
-						<View style={styles.searchLabelRow}>
-							<MaterialIcons name="event" size={13} color="#6B7280" />
-							<RNText style={[styles.searchLabel, { marginLeft: 4 }]}>Date</RNText>
-						</View>
-						<TouchableOpacity
-							style={styles.dateField}
-							onPress={() => setDatePickerVisibility(true)}
-							activeOpacity={0.8}
-							accessibilityRole="button"
-							accessibilityLabel={`Date, ${format(defaultDate, 'EEEE d MMMM yyyy')}`}>
-							<RNText style={styles.dateFieldText}>{format(defaultDate, 'EEE, d MMM yyyy')}</RNText>
-							<MaterialIcons name="keyboard-arrow-down" size={22} color="#6B7280" />
-						</TouchableOpacity>
-					</View>
-
-					<View style={{paddingTop: 12, flexDirection: "row", justifyContent: "flex-end"}}>
-						<TouchableOpacity style={styles.searchButton} onPress={()=>onSearchPress()} activeOpacity={0.85} accessibilityRole="button">
-							<MaterialIcons name="search" size={18} color="#FFFFFF" />
-							<RNText style={styles.searchButtonText}>Search</RNText>
-						</TouchableOpacity>
-					</View>
-				</View>
-				//)
-			)}
-
-			{(routeType != "" || transportService != "") && (
-				<View style={styles.filterRow}>
-					{routeType != "" && (
-						<TouchableOpacity style={styles.filterChip} onPress={() => onRouteTypeClosePress()} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Remove route filter ${routeType}`}>
-							<RNText style={styles.filterChipText}>Route: {routeType}</RNText>
-							<MaterialIcons name="close" size={14} color="#4F46E5" />
-						</TouchableOpacity>
-					)}
-					{transportService != "" && (
-						<TouchableOpacity style={styles.filterChip} onPress={() => onTransportServiceClosePress()} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Remove service filter ${transportService}`}>
-							<RNText style={styles.filterChipText}>Service: {transportService}</RNText>
-							<MaterialIcons name="close" size={14} color="#4F46E5" />
-						</TouchableOpacity>
-					)}
-				</View>
-			)}
-
-			{loading && (
-				<View style={styles.loadingBox}>
-					<ActivityIndicator size="large" color="#4F46E5" />
-					<RNText style={styles.loadingText}>Loading routes…</RNText>
-				</View>
-			)}
-
-			<List
-				style={styles.list}
-				contentContainerStyle={styles.listContent}
-				data={appStore.routeBuses.routeBuses}
-				extraData={failedThemePhotos}
-				renderItem={renderItem}
-				ListEmptyComponent={renderEmpty}
-			/>
-				</ScrollView>
-
-				<DateTimePickerModal
-											isVisible= {isDatePickerVisible}
-											date={selectedDate}
-											mode="date"
-											display="inline"
-											onConfirm={handleConfirm}
-											onCancel={hideDatePicker}/>	
-			
-		</SafeAreaLayout>
+		<FlatList
+			ref={refScrollView}
+			style={styles.screen}
+			contentContainerStyle={styles.content}
+			data={showSkeleton ? [] : routes.slice()}
+			keyExtractor={(item: any, i) => item.objectId || String(i)}
+			renderItem={renderItem}
+			extraData={failedPhotos}
+			ListHeaderComponent={header}
+			ListEmptyComponent={empty}
+			keyboardShouldPersistTaps="handled"
+			keyboardDismissMode="on-drag"
+			refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(lastRequest.current, "refresh")} tintColor={PRIMARY} colors={[PRIMARY]} />}
+		/>
 	);
 });
 
+export default observer(RouteBusList);
+
 const styles = StyleSheet.create({
-
-	inputContainerLabel: {
-		flex: 1,
-		flexDirection: "row", 
-		justifyContent: "space-between",
-        padding: 2, // Also used to make it look nicer
-    },
-	inputContainerFocus: {
-		flex: 5,
-		flexDirection: "row", 
-		justifyContent: "space-between",
-		borderColor: "#142169",
-        borderWidth: 1, // Create border
-        borderRadius: 8, // Not needed. Just make it look nicer.
-        padding: 2, // Also used to make it look nicer
-        zIndex: 0, // Ensure border has z-index of 0
-    },
-	parentContainer: {
-		flex: 1,
-		backgroundColor: "#F5F7FF",
-	},
-	list: {
-		backgroundColor: "transparent",
-	},
-	listContent: {
-		paddingHorizontal: 14,
-		paddingTop: 6,
-		paddingBottom: 24,
-	},
-
-	// Route card
-	routeCard: {
-		backgroundColor: "#FFFFFF",
-		borderRadius: 20,
-		padding: 16,
-		marginVertical: 8,
-		shadowColor: "#312E81",
-		shadowOffset: { width: 0, height: 6 },
-		shadowOpacity: 0.1,
-		shadowRadius: 14,
-		elevation: 5,
-	},
-	cardTop: {
-		flexDirection: "row",
-		alignItems: "center",
-	},
-	routeNoBadge: {
-		minWidth: 56,
-		maxWidth: 110,
-		height: 44,
-		paddingHorizontal: 10,
-		borderRadius: 12,
-		backgroundColor: "#1E1B4B",
-		alignItems: "center",
-		justifyContent: "center",
-		marginRight: 12,
-	},
-	routeNoText: {
-		color: "#FDE047",
-		fontSize: 18,
-		fontWeight: "900",
-		letterSpacing: 0.5,
-	},
-	routeTitle: {
-		flex: 1,
-		fontSize: 18,
-		fontWeight: "800",
-		color: "#111827",
-	},
-	cardMiddle: {
-		flexDirection: "row",
-		alignItems: "center",
-		marginTop: 14,
-	},
-	themeFrame: {
-		width: 84,
-		height: 84,
-		borderRadius: 14,
-		backgroundColor: "#F5F7FF",
-		borderWidth: 1,
-		borderColor: "#E0E7FF",
-		alignItems: "center",
-		justifyContent: "center",
-		overflow: "hidden",
-		marginRight: 12,
-	},
-	themeImage: {
-		width: 78,
-		height: 78,
-	},
-	stopsColumn: {
-		flex: 1,
-	},
-	routeText: {
-		fontSize: 14,
-		lineHeight: 20,
-		color: "#6B7280",
-	},
-	routeEndpoint: {
-		color: "#1F2937",
-		fontWeight: "700",
-	},
-	routeArrow: {
-		color: "#A5B4FC",
-		fontWeight: "700",
-	},
-	mutedText: {
-		fontSize: 14,
-		color: "#9CA3AF",
-	},
-	chipRow: {
-		flexDirection: "row",
-		flexWrap: "wrap",
-		marginTop: 14,
-	},
-	chip: {
-		flexDirection: "row",
-		alignItems: "center",
-		borderWidth: 1,
-		borderRadius: 12,
-		paddingVertical: 4,
-		paddingHorizontal: 10,
-		marginRight: 6,
-		marginBottom: 6,
-	},
-	chipDot: {
-		width: 6,
-		height: 6,
-		borderRadius: 3,
-	},
-	chipText: {
-		marginLeft: 5,
-		fontSize: 12,
-		fontWeight: "700",
-	},
-	authorityChip: {
-		backgroundColor: "#F3F4F6",
-		borderColor: "#E5E7EB",
-	},
-	acBadge: {
-		flexDirection: "row",
-		alignItems: "center",
-		backgroundColor: "#E0F2FE",
-		borderRadius: 8,
-		paddingHorizontal: 5,
-		paddingVertical: 1,
-		marginLeft: 6,
-	},
-	acBadgeText: {
-		marginLeft: 2,
-		fontSize: 10,
-		fontWeight: "800",
-		color: "#0369A1",
-	},
-	cardFooter: {
-		flexDirection: "row",
-		alignItems: "center",
-		justifyContent: "space-between",
-		marginTop: 6,
-		paddingTop: 12,
-		borderTopWidth: 1,
-		borderTopColor: "#EEF2FF",
-	},
-	statsRow: {
-		flexDirection: "row",
-		alignItems: "center",
-		flex: 1,
-	},
-	stat: {
-		flexDirection: "row",
-		alignItems: "center",
-		marginRight: 16,
-	},
-	statText: {
-		marginLeft: 5,
-		fontSize: 14,
-		fontWeight: "700",
-		color: "#1F2937",
-	},
-	cardFooterLink: {
-		color: "#4F46E5",
-		fontSize: 14,
-		fontWeight: "700",
-	},
-	cardFooterArrow: {
-		width: 30,
-		height: 30,
-		borderRadius: 10,
-		backgroundColor: "#4F46E5",
-		alignItems: "center",
-		justifyContent: "center",
-	},
+	screen: { flex: 1, backgroundColor: "#F5F7FF" },
+	content: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 28 },
 
 	// Search panel
-	searchPanel: {
-		backgroundColor: "#FFFFFF",
-		borderRadius: 18,
-		marginHorizontal: 14,
-		marginTop: 10,
-		padding: 14,
-		shadowColor: "#312E81",
-		shadowOffset: { width: 0, height: 4 },
-		shadowOpacity: 0.08,
-		shadowRadius: 10,
-		elevation: 3,
+	panel: {
+		backgroundColor: "#FFFFFF", borderRadius: 18, padding: 14, marginBottom: 12,
+		shadowColor: "#312E81", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.08, shadowRadius: 10, elevation: 3,
 	},
-	searchPanelHeader: {
-		flexDirection: "row",
-		alignItems: "center",
-		justifyContent: "space-between",
-		marginBottom: 4,
-	},
-	searchPanelTitle: {
-		fontSize: 17,
-		fontWeight: "800",
-		color: "#1E1B4B",
-	},
-	searchCloseButton: {
-		width: 30,
-		height: 30,
-		borderRadius: 15,
-		backgroundColor: "#EEF2FF",
-		alignItems: "center",
-		justifyContent: "center",
-	},
-	searchField: {
-		marginTop: 10,
-	},
-	searchLabelRow: {
-		flexDirection: "row",
-		alignItems: "center",
-		marginBottom: 6,
-	},
-	searchLabelDot: {
-		width: 8,
-		height: 8,
-		borderRadius: 4,
-		marginRight: 6,
-	},
-	searchLabel: {
-		fontSize: 12,
-		fontWeight: "700",
-		color: "#6B7280",
-		textTransform: "uppercase",
-		letterSpacing: 0.4,
-	},
-	dateField: {
-		flexDirection: "row",
-		alignItems: "center",
-		justifyContent: "space-between",
-		minHeight: 44,
-		paddingHorizontal: 12,
-		borderRadius: 10,
-		borderWidth: 1,
-		borderColor: "#E4E9F2",
-		backgroundColor: "#F7F9FC",
-	},
-	dateFieldText: {
-		fontSize: 15,
-		fontWeight: "600",
-		color: "#111827",
-	},
-	searchButton: {
-		flexDirection: "row",
-		alignItems: "center",
-		backgroundColor: "#4F46E5",
-		paddingVertical: 10,
-		paddingHorizontal: 18,
-		borderRadius: 12,
-	},
-	searchButtonText: {
-		color: "#FFFFFF",
-		fontSize: 15,
-		fontWeight: "700",
-		marginLeft: 6,
-	},
+	panelHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
+	panelTitle: { fontSize: 16, fontWeight: "800", color: "#1E1B4B" },
+	panelClose: { width: 30, height: 30, borderRadius: 15, backgroundColor: "#F3F4F6", alignItems: "center", justifyContent: "center" },
+	stops: { flexDirection: "row", alignItems: "center" },
+	stopRow: { flexDirection: "row", alignItems: "center" },
+	stopMarker: { width: 28, alignItems: "center" },
+	stopInputBox: { flex: 1, borderRadius: 12, borderWidth: 1, borderColor: "#E4E9F2", backgroundColor: "#F7F9FC", paddingHorizontal: 12, paddingTop: 6, paddingBottom: 4, marginLeft: 6 },
+	stopInputBoxFocused: { borderColor: PRIMARY, backgroundColor: "#FFFFFF" },
+	stopLabel: { fontSize: 11, fontWeight: "700", color: "#6B7280", letterSpacing: 0.4, textTransform: "uppercase" },
+	stopInput: { fontSize: 15, fontWeight: "600", color: "#111827", paddingVertical: 4, paddingHorizontal: 0, minHeight: 28 },
+	stopAction: { position: "absolute", right: 10, top: 0, bottom: 0, justifyContent: "center" },
+	// The dotted line from the From marker down to the To marker.
+	connector: { width: 0, height: 14, marginLeft: 13, borderLeftWidth: 2, borderColor: "#D1D5DB", borderStyle: "dotted" },
+	suggestions: { marginLeft: 34, marginTop: 4, borderRadius: 12, borderWidth: 1, borderColor: "#EEF0F5", backgroundColor: "#FFFFFF", overflow: "hidden" },
+	suggestion: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: "#F3F4F6" },
+	suggestionText: { flex: 1, fontSize: 14, color: "#1F2937" },
+	swap: { width: 40, height: 40, borderRadius: 20, marginLeft: 8, backgroundColor: "#EEF2FF", alignItems: "center", justifyContent: "center" },
+	panelHint: { marginTop: 10, fontSize: 12, color: "#B45309" },
+	searchButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, height: 48, borderRadius: 14, backgroundColor: PRIMARY, marginTop: 14 },
+	searchButtonOff: { backgroundColor: "#A5B4FC" },
+	searchButtonText: { fontSize: 15, fontWeight: "700", color: "#FFFFFF" },
 
-	// Filters, loading, empty
-	filterRow: {
-		flexDirection: "row",
-		flexWrap: "wrap",
-		paddingHorizontal: 14,
-		paddingTop: 10,
+	// Results
+	resultsHeader: { flexDirection: "row", alignItems: "center", marginBottom: 8, marginHorizontal: 4 },
+	resultsCount: { fontSize: 13, fontWeight: "700", color: "#6B7280", letterSpacing: 0.3 },
+	resultsFor: { marginTop: 2, fontSize: 15, fontWeight: "800", color: "#1E1B4B" },
+	clearLink: { flexDirection: "row", alignItems: "center", gap: 2, paddingHorizontal: 10, height: 30, borderRadius: 15, backgroundColor: "#EEF2FF" },
+	clearLinkText: { fontSize: 12, fontWeight: "700", color: PRIMARY },
+
+	card: {
+		backgroundColor: "#FFFFFF", borderRadius: 18, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: "#EEF0F5",
+		shadowColor: "#312E81", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 2,
 	},
-	filterChip: {
-		flexDirection: "row",
-		alignItems: "center",
-		backgroundColor: "#EEF2FF",
-		borderColor: "#C7D2FE",
-		borderWidth: 1,
-		borderRadius: 16,
-		paddingVertical: 6,
-		paddingHorizontal: 12,
-		marginRight: 8,
-		marginBottom: 6,
-	},
-	filterChipText: {
-		color: "#3730A3",
-		fontSize: 13,
-		fontWeight: "600",
-		marginRight: 6,
-	},
-	loadingBox: {
-		alignItems: "center",
-		paddingVertical: 30,
-	},
-	loadingText: {
-		marginTop: 10,
-		color: "#6B7280",
-		fontSize: 14,
-	},
-	emptyState: {
-		alignItems: "center",
-		paddingVertical: 60,
-		paddingHorizontal: 30,
-	},
-	emptyIcon: {
-		width: 80,
-		height: 80,
-		borderRadius: 40,
-		backgroundColor: "#EEF2FF",
-		alignItems: "center",
-		justifyContent: "center",
-		marginBottom: 16,
-	},
-	emptyTitle: {
-		fontSize: 18,
-		fontWeight: "800",
-		color: "#1E1B4B",
-	},
-	emptySubtitle: {
-		marginTop: 6,
-		fontSize: 14,
-		color: "#6B7280",
-		textAlign: "center",
-	},
+	cardTop: { flexDirection: "row", alignItems: "center" },
+	thumb: { width: 60, height: 60, borderRadius: 14, backgroundColor: "#F5F7FF", borderWidth: 1, borderColor: "#E0E7FF", alignItems: "center", justifyContent: "center", overflow: "hidden" },
+	thumbImage: { width: 56, height: 56 },
+	cardHeading: { flex: 1, marginLeft: 12, marginRight: 4 },
+	titleRow: { flexDirection: "row", alignItems: "center" },
+	routeNo: { backgroundColor: "#1E1B4B", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, marginRight: 8, maxWidth: 90 },
+	routeNoText: { color: "#FDE047", fontSize: 13, fontWeight: "900", letterSpacing: 0.4 },
+	title: { flex: 1, fontSize: 16, fontWeight: "800", color: "#111827" },
+	endsRow: { flexDirection: "row", alignItems: "center", marginTop: 6 },
+	endDot: { width: 7, height: 7, borderRadius: 4, marginRight: 5 },
+	endText: { flexShrink: 1, fontSize: 13, fontWeight: "600", color: "#374151" },
+	muted: { marginTop: 6, fontSize: 13, color: "#9CA3AF" },
+	via: { marginTop: 10, fontSize: 12, lineHeight: 18, color: "#6B7280" },
+	viaLabel: { fontWeight: "700", color: "#9CA3AF" },
+	chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 },
+	chip: { flexDirection: "row", alignItems: "center", gap: 4, borderWidth: 1, borderRadius: 10, paddingVertical: 3, paddingHorizontal: 8 },
+	chipDot: { width: 6, height: 6, borderRadius: 3 },
+	chipText: { fontSize: 11, fontWeight: "700" },
+	acText: { fontSize: 10, fontWeight: "800", color: "#0369A1", backgroundColor: "#E0F2FE", borderRadius: 6, paddingHorizontal: 4, overflow: "hidden" },
+	authorityChip: { backgroundColor: "#F3F4F6", borderColor: "#E5E7EB" },
+	stats: { flexDirection: "row", alignItems: "center", gap: 16, marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: "#F3F4F6" },
+	stat: { flexDirection: "row", alignItems: "center", gap: 4 },
+	statText: { fontSize: 12, fontWeight: "700", color: "#374151" },
+	skeleton: { backgroundColor: "#EEF0F5", borderColor: "#EEF0F5" },
+
+	// Error and empty
+	errorBox: { flexDirection: "row", alignItems: "center", gap: 10, padding: 12, marginBottom: 12, borderRadius: 14, backgroundColor: "#FEF2F2", borderWidth: 1, borderColor: "#FECACA" },
+	errorTitle: { fontSize: 14, fontWeight: "700", color: "#991B1B" },
+	errorText: { marginTop: 2, fontSize: 12, color: "#B91C1C" },
+	retry: { paddingHorizontal: 12, height: 32, borderRadius: 16, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#FECACA", justifyContent: "center" },
+	retryText: { fontSize: 13, fontWeight: "700", color: "#B91C1C" },
+	empty: { alignItems: "center", paddingVertical: 50, paddingHorizontal: 30 },
+	emptyIcon: { width: 72, height: 72, borderRadius: 36, backgroundColor: "#EEF2FF", alignItems: "center", justifyContent: "center", marginBottom: 14 },
+	emptyTitle: { fontSize: 17, fontWeight: "800", color: "#1E1B4B", textAlign: "center" },
+	emptyText: { marginTop: 6, fontSize: 14, color: "#6B7280", textAlign: "center" },
 });

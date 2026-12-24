@@ -60,15 +60,15 @@ export const RouteBusListScreen = ({ navigation }): React.ReactElement => {
 		console.log("appStore.searchContext.from:"+appStore.searchContext.from);
 		refFrom.current?.setAddressText(appStore.searchContext.from);
 		refTo.current?.setAddressText(appStore.searchContext.to);
-		refScrollView.current?.scrollTo({}); 
+		refScrollView.current?.scrollToOffset?.({ offset: 0, animated: true });
 		//appStore.searchContext.setClose(false);
 	};
 
 	return (
 		<SafeAreaLayout style={styles.container} insets="top">
 			<SafeAreaLayout style={styles.container} insets="bottom">
-			<TopNavigation title={props => (	
-				<Text style={{fontWeight: '500', fontSize: 18}}>
+			<TopNavigation style={{ backgroundColor: "#F5F7FF" }} title={props => (
+				<Text style={{ fontWeight: "600", fontSize: 18, color: "#1E1B4B" }}>
 					Buses
 				</Text>)}  accessoryLeft={renderBackAction} accessoryRight={renderAddAction}/>
 			<ContentView navigation={navigation} searchCallback={setSearchCallback} search={search} ref={{refFrom: refFrom,refTo: refTo, refScrollView: refScrollView}}/>
