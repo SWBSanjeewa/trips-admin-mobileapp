@@ -14,7 +14,8 @@ import { format } from "date-fns";
 import AppStore from "../../../store/AppStore";
 import { BASE_URL } from "../../../config";
 import { dashPattern } from "../../../app/map-dash";
-import { RoadRoute, fetchRoadRoute, formatDistance } from "../../../app/road-route";
+import { formatDistance } from "../../../app/road-route";
+import { PassengerOrder, loadPassengerOrder, passengerKey } from "../../../app/passenger-order";
 import { lengthsAlong, positionAlong } from "../../../app/route-position";
 import { GoLiveStatus, PassedStop, currentGoLive, startGoLive, stopGoLive, watchGoLive } from "../../../app/go-live-task";
 import { stopTime, toDate } from "../journey-stops/stop-time";
@@ -136,17 +137,23 @@ const GoLive = (): React.ReactElement => {
 		return () => { deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {}); };
 	}, [liveHere, keepAwake]);
 
-	// The road through the stops, as on Journey Stops; straight lines until it comes or when it can't be had.
-	const [road, setRoad] = useState<RoadRoute | null>(null);
+	// The road through the stops and the passengers' places along it, as saved by the Pick Up page, or worked out
+	// and saved here when the stops or someone's places changed. Straight lines until it comes or when it can't be had.
+	const prefix = isReturn ? "returnJourney" : "journey";
+	const passengers: any[] = (appStore.bus.passengers || []) as any[];
+	const [order, setOrder] = useState<PassengerOrder | null>(null);
 	const stopsKey = located.map((p) => `${p.latitude},${p.longitude}`).join("|");
+	const placesKey = passengers.map((p) => `${passengerKey(p)}:${p[`${prefix}StartLatitude`]},${p[`${prefix}StartLongitude`]}:${p[`${prefix}EndLatitude`]},${p[`${prefix}EndLongitude`]}`).join("|");
 	useEffect(() => {
-		setRoad(null);
-		if (located.length < 2) return;
+		setOrder(null);
 		let active = true;
-		fetchRoadRoute(located).then((r) => active && setRoad(r)).catch((err) => console.log("Road route", err?.message));
+		loadPassengerOrder(busId, journeyType, appStore.user.accessToken, located, passengers)
+			.then((o) => active && setOrder(o))
+			.catch((err) => console.log("Passenger order", err?.message));
 		return () => { active = false; };
-	}, [stopsKey]);
-	const line = useMemo(() => (road?.coordinates?.length ? road.coordinates : located), [road, stopsKey]);
+	}, [stopsKey, placesKey, journeyType]);
+	const road = order?.road || null;
+	const line = useMemo(() => road || located, [road, stopsKey]);
 	const lengths = useMemo(() => lengthsAlong(line), [line]);
 	const stopAlong = useMemo(() => stops.map((s) => (s.point ? positionAlong(line, s.point, lengths).along : null)), [lengths, stopsKey]);
 
@@ -185,8 +192,6 @@ const GoLive = (): React.ReactElement => {
 	})();
 
 	// Today's passengers on the route, where they get on and off, each place in road order.
-	const prefix = isReturn ? "returnJourney" : "journey";
-	const passengers: any[] = (appStore.bus.passengers || []) as any[];
 	const passengersKey = passengers.map((p) => `${p.mobileNumber}:${p.status}:${p[`${prefix}StartLatitude`]}:${p[`${prefix}EndLatitude`]}`).join("|");
 	const riders = useMemo(() => {
 		const today = new Date();
@@ -194,15 +199,17 @@ const GoLive = (): React.ReactElement => {
 			.filter((p) => !LEFT.includes(p.status) && ridesOn(p[`${prefix}Weekdays`], today))
 			.map((p) => {
 				const point = pointOf(p[`${field}Latitude`], p[`${field}Longitude`]);
-				if (!point || line.length < 2) return null;
-				const at = positionAlong(line, point, lengths);
+				if (!point) return null;
+				const saved = order ? order[field.endsWith("Start") ? "pickup" : "dropoff"].get(passengerKey(p)) : undefined;
+				const at = saved || (line.length > 1 ? positionAlong(line, point, lengths) : null);
+				if (!at) return null;
 				if (at.off > OFF_ROUTE_METRES) return null;
 				return { name: p.name || p.mobileNumber || "Passenger", mobileNumber: p.mobileNumber || "", place: p[field] || "", point, along: at.along, pending: p.status === "PENDING" };
 			})
 			.filter(Boolean)
 			.sort((a: any, b: any) => a.along - b.along) as Rider[];
 		return { pickup: on(`${prefix}Start`), dropoff: on(`${prefix}End`) };
-	}, [lengths, passengersKey, prefix]);
+	}, [lengths, passengersKey, prefix, order]);
 
 	// The first place ahead of the bus, with everyone there.
 	const nextOf = (kind: "pickup" | "dropoff"): NextPlace | null => {
@@ -332,7 +339,7 @@ const GoLive = (): React.ReactElement => {
 				onPanDrag={() => setFollow(false)}
 				mapPadding={{ top: 0, right: 0, bottom: cardHeight, left: 0 }}>
 				{road ? (
-					<Polyline coordinates={road.coordinates} strokeColor="#A5B4FC" strokeWidth={5} lineJoin="round" lineCap="round" />
+					<Polyline coordinates={road} strokeColor="#A5B4FC" strokeWidth={5} lineJoin="round" lineCap="round" />
 				) : located.length > 1 ? (
 					<Polyline coordinates={located} strokeColor="#A5B4FC" strokeWidth={3} lineDashPattern={dashPattern(located)} lineJoin="round" lineCap="round" />
 				) : null}

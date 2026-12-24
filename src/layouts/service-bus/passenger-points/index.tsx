@@ -10,7 +10,7 @@ import { useStore } from "mobx-store-provider";
 import AppStore from "../../../store/AppStore";
 import { PersonAvatar } from "../../../components/person-avatar.component";
 import { dashPattern } from "../../../app/map-dash";
-import { RoadRoute, fetchRoadRoute } from "../../../app/road-route";
+import { PassengerOrder, loadPassengerOrder, passengerKey } from "../../../app/passenger-order";
 import { lengthsAlong, positionAlong } from "../../../app/route-position";
 
 const PRIMARY = "#4F46E5";
@@ -27,7 +27,7 @@ const LEFT = ["REJECTED", "UNSUBSCRIBE"];
 
 export type PointKind = "pickup" | "dropoff";
 type LatLng = { latitude: number; longitude: number };
-type Person = { name: string; mobileNumber: string; place: string; point: LatLng | null; pending: boolean; today: boolean;
+type Person = { key: string; name: string; mobileNumber: string; place: string; point: LatLng | null; pending: boolean; today: boolean;
 	// Metres along the route from its start, and whether the place is too far from it; set once the route is known.
 	along: number; offRoute: boolean };
 // n: the pin's number, in the order the bus comes to it.
@@ -59,31 +59,34 @@ const PassengerPoints = (): React.ReactElement => {
 	// Drawn pins are kept as pictures after they have been drawn once, so redraw them when they change.
 	const [tracks, setTracks] = useState(true);
 
-	// The journey's stops, and the road through them from Google (the same, kept answer as on Journey Stops).
+	// The journey's stops, and the order the bus reaches the passengers along the road. The order is saved on the
+	// server and used again while the stops and everyone's places stay the same; otherwise it is worked out again.
 	const journey: any = isReturn ? appStore.bus.returnJourney : appStore.bus.journey;
 	const stops = ((journey?.stoppings || []) as any[]).map((s) => pointOf(s.latitude, s.longitude)).filter(Boolean) as LatLng[];
-	const [road, setRoad] = useState<RoadRoute | null>(null);
-	const [roadFailed, setRoadFailed] = useState(false);
+	const allPassengers: any[] = (appStore.bus.passengers || []) as any[];
+	const [order, setOrder] = useState<PassengerOrder | null>(null);
 	const stopsKey = stops.map((p) => `${p.latitude},${p.longitude}`).join("|");
+	const placesKey = allPassengers.map((p) => `${passengerKey(p)}:${p[`${prefix}StartLatitude`]},${p[`${prefix}StartLongitude`]}:${p[`${prefix}EndLatitude`]},${p[`${prefix}EndLongitude`]}`).join("|");
 	useEffect(() => {
-		setRoad(null);
-		setRoadFailed(false);
-		if (stops.length < 2) return;
+		setOrder(null);
 		let active = true;
-		fetchRoadRoute(stops).then((r) => active && setRoad(r)).catch((err) => {
-			console.log("Road route", err?.response?.data?.error?.message || err?.message);
-			if (active) setRoadFailed(true);
-		});
+		loadPassengerOrder(appStore.bus.objectId, isReturn ? "ReturnJourney" : "Journey", appStore.user.accessToken, stops, allPassengers)
+			.then((o) => active && setOrder(o))
+			.catch((err) => console.log("Passenger order", err?.message));
 		return () => { active = false; };
-	}, [stopsKey]);
-	// Passengers are put in order along the road; until it comes, or when it can't be had, along the stops.
-	const line = road?.coordinates?.length ? road.coordinates : stops;
+	}, [stopsKey, placesKey, isReturn]);
+	const road = order?.road || null;
+	const roadFailed = !!order && !order.road && stops.length > 1;
+	const placed = order ? order[kind] : null;
+	// Until the order comes, passengers are put in order along the stops.
+	const line = stops;
 	const lengths = lengthsAlong(line);
 
 	const today = new Date();
 	const everyone: Person[] = (appStore.bus.passengers || [])
 		.filter((p: any) => !LEFT.includes(p.status))
 		.map((p: any) => ({
+			key: passengerKey(p),
 			name: p.name || p.mobileNumber || "Passenger",
 			mobileNumber: p.mobileNumber || "",
 			place: p[field] || "",
@@ -94,8 +97,10 @@ const PassengerPoints = (): React.ReactElement => {
 			offRoute: false,
 		}));
 	everyone.forEach((person) => {
-		if (!person.point || line.length < 2) return;
-		const pos = positionAlong(line, person.point, lengths);
+		if (!person.point) return;
+		const saved = placed?.get(person.key);
+		const pos = saved || (line.length > 1 ? positionAlong(line, person.point, lengths) : null);
+		if (!pos) return;
 		person.along = pos.along;
 		person.offRoute = pos.off > OFF_ROUTE_METRES;
 	});
@@ -181,7 +186,7 @@ const PassengerPoints = (): React.ReactElement => {
 					onMapReady={() => fit(false)}
 					onPress={(e) => { if (e.nativeEvent.action !== "marker-press") setSelected(""); }}>
 					{road ? (
-						<Polyline coordinates={road.coordinates} strokeColor="#A5B4FC" strokeWidth={4} lineJoin="round" lineCap="round" />
+						<Polyline coordinates={road} strokeColor="#A5B4FC" strokeWidth={4} lineJoin="round" lineCap="round" />
 					) : stops.length > 1 ? (
 						<Polyline coordinates={stops} strokeColor="#A5B4FC" strokeWidth={3} lineDashPattern={dashPattern(stops)} lineJoin="round" lineCap="round" />
 					) : null}
@@ -273,7 +278,7 @@ const PassengerPoints = (): React.ReactElement => {
 				</Text>
 				{people.length > 1 && stops.length > 1 ? (
 					<Text style={styles.orderNote}>
-						{road ? "In the order the bus reaches them, along the road." : roadFailed ? "In the order along the stops: the road route couldn't be loaded." : "In the order along the stops, until the road route loads…"}
+						{road ? "In the order the bus reaches them, along the road." : roadFailed ? "In the order along the stops: the road route couldn't be loaded." : "In the order along the stops, until the road order loads…"}
 					</Text>
 				) : null}
 				{people.length ? (
