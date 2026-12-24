@@ -18,6 +18,7 @@ import { RoadRoute, fetchRoadRoute, formatDistance } from "../../../app/road-rou
 import { lengthsAlong, positionAlong } from "../../../app/route-position";
 import { GoLiveStatus, PassedStop, currentGoLive, startGoLive, stopGoLive, watchGoLive } from "../../../app/go-live-task";
 import { stopTime, toDate } from "../journey-stops/stop-time";
+import { PersonAvatar } from "../../../components/person-avatar.component";
 
 const PRIMARY = "#4F46E5";
 const GREEN = "#16A34A";
@@ -29,12 +30,28 @@ const KEEP_AWAKE_TAG = "go-live";
 const OTHER_PHONE_SECONDS = 120;
 // After this long without a send while live, the page warns.
 const QUIET_SECONDS = 60;
+const PICK_UP = "#0E7490";
+const DROP_OFF = "#B45309";
+// Further than this from the route, a passenger's place isn't counted as on the way.
+const OFF_ROUTE_METRES = 1500;
+// A place this far behind the bus still counts as next, for a bus that stopped just past it.
+const BEHIND_METRES = 60;
+// Passengers who have left the bus, or were turned down.
+const LEFT = ["REJECTED", "UNSUBSCRIBE"];
 
 const client = axios.create({ baseURL: BASE_URL, timeout: 15000 });
 
 type LatLng = { latitude: number; longitude: number };
 type Stop = { place: string; point: LatLng | null; time: string };
 type ServerState = { live: boolean; secondsAgo: number | null; stoppings: PassedStop[] };
+type Rider = { name: string; mobileNumber: string; place: string; point: LatLng; along: number; pending: boolean };
+// The passengers at the next place to pick up or drop off, and how far along the road it is.
+type NextPlace = { kind: "pickup" | "dropoff"; place: string; point: LatLng; riders: Rider[]; along: number };
+
+const ridesOn = (weekdays: string, date: Date) => (weekdays || "").split(",").map((d) => parseInt(d, 10)).includes(date.getDay() + 1);
+// About 10 m apart counts as the same place.
+const spotKey = (p: LatLng) => `${p.latitude.toFixed(4)},${p.longitude.toFixed(4)}`;
+const call = (mobileNumber: string) => Linking.openURL(`tel:${mobileNumber}`).catch(() => {});
 
 const pointOf = (latitude: any, longitude: any): LatLng | null => {
 	const lat = Number(latitude), lng = Number(longitude);
@@ -129,7 +146,7 @@ const GoLive = (): React.ReactElement => {
 		fetchRoadRoute(located).then((r) => active && setRoad(r)).catch((err) => console.log("Road route", err?.message));
 		return () => { active = false; };
 	}, [stopsKey]);
-	const line = road?.coordinates?.length ? road.coordinates : located;
+	const line = useMemo(() => (road?.coordinates?.length ? road.coordinates : located), [road, stopsKey]);
 	const lengths = useMemo(() => lengthsAlong(line), [line]);
 	const stopAlong = useMemo(() => stops.map((s) => (s.point ? positionAlong(line, s.point, lengths).along : null)), [lengths, stopsKey]);
 
@@ -158,9 +175,55 @@ const GoLive = (): React.ReactElement => {
 		return left >= 0 ? left : null;
 	})();
 
+	// How far along the road the bus is: from the phone's position on the route, else the last stop passed.
+	const busAlong = (() => {
+		if (here && line.length > 1) {
+			const at = positionAlong(line, here, lengths);
+			if (at.off <= OFF_ROUTE_METRES) return at.along;
+		}
+		return lastPassedIndex >= 0 ? stopAlong[lastPassedIndex] : null;
+	})();
+
+	// Today's passengers on the route, where they get on and off, each place in road order.
+	const prefix = isReturn ? "returnJourney" : "journey";
+	const passengers: any[] = (appStore.bus.passengers || []) as any[];
+	const passengersKey = passengers.map((p) => `${p.mobileNumber}:${p.status}:${p[`${prefix}StartLatitude`]}:${p[`${prefix}EndLatitude`]}`).join("|");
+	const riders = useMemo(() => {
+		const today = new Date();
+		const on = (field: string): Rider[] => passengers
+			.filter((p) => !LEFT.includes(p.status) && ridesOn(p[`${prefix}Weekdays`], today))
+			.map((p) => {
+				const point = pointOf(p[`${field}Latitude`], p[`${field}Longitude`]);
+				if (!point || line.length < 2) return null;
+				const at = positionAlong(line, point, lengths);
+				if (at.off > OFF_ROUTE_METRES) return null;
+				return { name: p.name || p.mobileNumber || "Passenger", mobileNumber: p.mobileNumber || "", place: p[field] || "", point, along: at.along, pending: p.status === "PENDING" };
+			})
+			.filter(Boolean)
+			.sort((a: any, b: any) => a.along - b.along) as Rider[];
+		return { pickup: on(`${prefix}Start`), dropoff: on(`${prefix}End`) };
+	}, [lengths, passengersKey, prefix]);
+
+	// The first place ahead of the bus, with everyone there.
+	const nextOf = (kind: "pickup" | "dropoff"): NextPlace | null => {
+		const ahead = riders[kind].filter((r) => busAlong === null || r.along >= busAlong - BEHIND_METRES);
+		if (!ahead.length) return null;
+		const key = spotKey(ahead[0].point);
+		return { kind, place: ahead[0].place, point: ahead[0].point, along: ahead[0].along, riders: ahead.filter((r) => spotKey(r.point) === key) };
+	};
+	const nextPickUp = nextOf("pickup");
+	const nextDropOff = nextOf("dropoff");
+	const showPlace = (next: NextPlace) => {
+		setFollow(false);
+		map.current?.animateCamera({ center: next.point, zoom: 16 }, { duration: 500 });
+	};
+
+	// The card covers the bottom of the map; the map keeps its controls and the blue dot above it.
+	const [cardHeight, setCardHeight] = useState(260);
+
 	// Stop pins are drawn as pictures; redraw them when passed or next changes.
 	const [tracks, setTracks] = useState(true);
-	const pinsKey = `${passedCount}_${nextIndex}`;
+	const pinsKey = `${passedCount}_${nextIndex}_${nextPickUp ? spotKey(nextPickUp.point) : ""}_${nextDropOff ? spotKey(nextDropOff.point) : ""}`;
 	useEffect(() => {
 		setTracks(true);
 		const timer = setTimeout(() => setTracks(false), 1500);
@@ -267,7 +330,7 @@ const GoLive = (): React.ReactElement => {
 					if (c && mounted.current) setMe({ latitude: c.latitude, longitude: c.longitude });
 				}}
 				onPanDrag={() => setFollow(false)}
-				mapPadding={{ top: 0, right: 0, bottom: 260, left: 0 }}>
+				mapPadding={{ top: 0, right: 0, bottom: cardHeight, left: 0 }}>
 				{road ? (
 					<Polyline coordinates={road.coordinates} strokeColor="#A5B4FC" strokeWidth={5} lineJoin="round" lineCap="round" />
 				) : located.length > 1 ? (
@@ -292,6 +355,21 @@ const GoLive = (): React.ReactElement => {
 						</Marker>
 					);
 				})}
+				{[nextPickUp, nextDropOff].map((next) => next ? (
+					<Marker key={`next_${next.kind}_${spotKey(next.point)}`} coordinate={next.point} anchor={{ x: 0.5, y: 1 }} zIndex={8}
+						tracksViewChanges={tracks} title={`${next.kind === "pickup" ? "Pick up" : "Drop off"}: ${next.riders.map((r) => r.name).join(", ")}`}
+						description={next.place || undefined}>
+						<View style={styles.personPinWrap}>
+							<View style={[styles.personPin, { borderColor: next.kind === "pickup" ? PICK_UP : DROP_OFF }]}>
+								<PersonAvatar name={next.riders[0].name} mobileNumber={next.riders[0].mobileNumber} size={30} />
+							</View>
+							<View style={[styles.personPinTag, { backgroundColor: next.kind === "pickup" ? PICK_UP : DROP_OFF }]}>
+								<MaterialIcons name={next.kind === "pickup" ? "login" : "logout"} size={10} color="#FFFFFF" />
+								{next.riders.length > 1 ? <Text style={styles.personPinCount}>{next.riders.length}</Text> : null}
+							</View>
+						</View>
+					</Marker>
+				) : null)}
 			</MapView>
 
 			<View style={styles.mapButtons}>
@@ -308,7 +386,7 @@ const GoLive = (): React.ReactElement => {
 				) : null}
 			</View>
 
-			<View style={[styles.card, { paddingBottom: 16 + insets.bottom }]}>
+			<View style={[styles.card, { paddingBottom: 16 + insets.bottom }]} onLayout={(e) => setCardHeight(Math.round(e.nativeEvent.layout.height))}>
 				<View style={styles.cardHeader}>
 					<View style={[styles.cardIcon, { backgroundColor: tint }]}>
 						<MaterialIcons name={isReturn ? "west" : "east"} size={22} color={color} />
@@ -369,6 +447,52 @@ const GoLive = (): React.ReactElement => {
 									</Text>
 								</View>
 							</>
+						) : null}
+
+						{riders.pickup.length || riders.dropoff.length ? (
+							<View style={styles.people}>
+								{[nextPickUp, nextDropOff].map((next, i) => {
+									const kind = i === 0 ? "pickup" : "dropoff";
+									const tone = kind === "pickup" ? PICK_UP : DROP_OFF;
+									const label = kind === "pickup" ? "NEXT PICK UP" : "NEXT DROP OFF";
+									if (!next) {
+										return (
+											<View key={kind} style={[styles.personRow, i > 0 && styles.personBorder]}>
+												<View style={[styles.kindIcon, { backgroundColor: "#F3F4F6" }]}>
+													<MaterialIcons name={kind === "pickup" ? "login" : "logout"} size={18} color="#9CA3AF" />
+												</View>
+												<View style={styles.flex}>
+													<Text style={styles.kindLabel}>{label}</Text>
+													<Text style={styles.personPlace}>{riders[kind].length ? "Everyone done" : kind === "pickup" ? "Nobody to pick up today" : "Nobody to drop off today"}</Text>
+												</View>
+											</View>
+										);
+									}
+									const first = next.riders[0];
+									const away = busAlong !== null ? Math.max(0, next.along - busAlong) : null;
+									return (
+										<TouchableOpacity key={kind} style={[styles.personRow, i > 0 && styles.personBorder]} onPress={() => showPlace(next)} activeOpacity={0.7}
+											accessibilityRole="button" accessibilityLabel={`${label.toLowerCase()}: ${next.riders.map((r) => r.name).join(", ")}, ${next.place}`}>
+											<View style={[styles.avatarRing, { borderColor: tone }]}>
+												<PersonAvatar name={first.name} mobileNumber={first.mobileNumber} size={36} />
+											</View>
+											<View style={styles.flex}>
+												<Text style={[styles.kindLabel, { color: tone }]}>{label}{away !== null ? ` · ${formatDistance(away)}` : ""}</Text>
+												<Text style={styles.personName} numberOfLines={1}>
+													{first.name}{next.riders.length > 1 ? ` +${next.riders.length - 1} more` : ""}{first.pending ? " · Pending" : ""}
+												</Text>
+												<Text style={styles.personPlace} numberOfLines={1}>{next.place || "Place on the map"}</Text>
+											</View>
+											{first.mobileNumber ? (
+												<TouchableOpacity style={[styles.call, { backgroundColor: tone }]} onPress={() => call(first.mobileNumber)} hitSlop={6}
+													accessibilityRole="button" accessibilityLabel={`Call ${first.name}`}>
+													<MaterialIcons name="call" size={18} color="#FFFFFF" />
+												</TouchableOpacity>
+											) : null}
+										</TouchableOpacity>
+									);
+								})}
+							</View>
 						) : null}
 
 						{liveHere ? (
@@ -435,6 +559,20 @@ const styles = StyleSheet.create({
 	help: { fontSize: 13, color: "#6B7280", lineHeight: 18 },
 	note: { flexDirection: "row", gap: 8, padding: 10, borderRadius: 12, backgroundColor: "#FEF3C7" },
 	noteText: { flex: 1, fontSize: 13, color: "#92400E" },
+
+	people: { borderRadius: 14, borderWidth: 1, borderColor: "#EEF0F5", paddingHorizontal: 10 },
+	personRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8 },
+	personBorder: { borderTopWidth: 1, borderTopColor: "#EEF0F5" },
+	kindIcon: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+	kindLabel: { fontSize: 11, fontWeight: "800", color: "#6B7280", letterSpacing: 0.4 },
+	avatarRing: { borderWidth: 2, borderRadius: 20, padding: 0 },
+	personName: { fontSize: 15, fontWeight: "800", color: "#1E1B4B", marginTop: 1 },
+	personPlace: { fontSize: 13, color: "#6B7280", marginTop: 1 },
+	call: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+	personPinWrap: { alignItems: "center", paddingTop: 4, paddingRight: 6 },
+	personPin: { borderRadius: 18, borderWidth: 3, backgroundColor: "#FFFFFF", ...shadow },
+	personPinTag: { position: "absolute", top: 0, right: 0, minWidth: 18, height: 18, paddingHorizontal: 3, borderRadius: 9, borderWidth: 1.5, borderColor: "#FFFFFF", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 1 },
+	personPinCount: { fontSize: 10, fontWeight: "900", color: "#FFFFFF" },
 
 	awake: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "flex-start", paddingVertical: 2 },
 	awakeText: { fontSize: 14, color: "#374151" },
