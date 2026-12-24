@@ -23,6 +23,7 @@ import { BusHomeScreen } from "../scenes/auth/bus-home.component";
 import { AccountScreen } from "../scenes/auth/account.component";
 import { TopUpScreen } from "../scenes/auth/top-up.component";
 import { BankTransfersScreen } from "../scenes/auth/bank-transfers.component";
+import { AdminDashboardScreen } from "../scenes/auth/admin-dashboard.component";
 import { UserProfileScreen } from "../scenes/auth/user-profile.component";
 import { NotificationsScreen } from "../scenes/auth/notifications.component";
 import { BusLiveScreen } from "../scenes/auth/bus-live.component";
@@ -164,6 +165,7 @@ export const AppNavigator = (): React.ReactElement => {
 				<Stack.Screen name="Account" component={AccountScreen} />
 				<Stack.Screen name="TopUp" component={TopUpScreen} />
 				<Stack.Screen name="BankTransfers" component={BankTransfersScreen} />
+				<Stack.Screen name="AdminDashboard" component={AdminDashboardScreen} />
 				<Stack.Screen name="Notifications" component={NotificationsScreen} />
 				<Stack.Screen name="BusLive" component={BusLiveScreen} />
 				<Stack.Screen name="BusJourneyStoppings" component={BusJourneyStoppingsScreen} />
