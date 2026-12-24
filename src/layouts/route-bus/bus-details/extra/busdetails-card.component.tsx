@@ -365,10 +365,10 @@ const BusDetailsCard = React.forwardRef(({navigation},refStandard) => {
 						<RNText style={styles.routeNoCaption}>ROUTE</RNText>
 						<RNText style={styles.routeNoText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{bus.routeNo || "—"}</RNText>
 					</View>
+					{/* The route's title is the page title. */}
 					<View style={{ flex: 1 }}>
-						<RNText style={styles.heroTitle} numberOfLines={3}>{bus.title || "Untitled route"}</RNText>
 						{!!authorityInfo?.details && (
-							<RNText style={styles.heroSubtitle} numberOfLines={1}>{authorityInfo.details}</RNText>
+							<RNText style={styles.heroSubtitle} numberOfLines={2}>{authorityInfo.details}</RNText>
 						)}
 					</View>
 				</View>
@@ -576,14 +576,8 @@ const styles = StyleSheet.create({
 		fontWeight: "900",
 		letterSpacing: 0.5,
 	},
-	heroTitle: {
-		fontSize: 20,
-		fontWeight: "800",
-		color: "#111827",
-	},
 	heroSubtitle: {
-		marginTop: 3,
-		fontSize: 12,
+		fontSize: 13,
 		color: "#6B7280",
 	},
 	heroBottom: {

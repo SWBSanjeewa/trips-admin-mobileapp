@@ -10,6 +10,17 @@ import RBSheet from 'react-native-raw-bottom-sheet';
 import { useRoute } from "@react-navigation/native";
 import ContentView from "../../layouts/route-bus/bus-details";
 import { BackButton } from "../../components/back-button.component";
+import { MarqueeText } from "../../components/marquee-text.component";
+import { observer } from "mobx-react";
+
+// The route's title, sliding when wider than the header. A component of its own (not an inline
+// function) so the header keeps it between renders and the slide isn't restarted.
+const HeaderTitleText = observer((): React.ReactElement => {
+	const appStore = useStore(AppStore);
+	return <MarqueeText style={styles.title} containerStyle={styles.titleBox}>{appStore.routeBus.title || "Route Bus"}</MarqueeText>;
+});
+// TopNavigation only renders a plain function as the title, and observer() returns an object.
+const HeaderTitle = (): React.ReactElement => <HeaderTitleText />;
 
 
 export const RouteBusDetailsScreen = ({ navigation }): React.ReactElement => {
@@ -55,10 +66,7 @@ export const RouteBusDetailsScreen = ({ navigation }): React.ReactElement => {
 	return (
 		<SafeAreaLayout style={styles.container} insets="top">
 			<SafeAreaLayout style={styles.container} insets="bottom">
-			<TopNavigation title={props => (
-				<RNText {...props} style={{fontWeight: "500", fontSize: 18}}>
-					Bus Details
-				</RNText>)} accessoryLeft={renderBackAction} accessoryRight={renderMoreAction}/>
+			<TopNavigation title={HeaderTitle} accessoryLeft={renderBackAction} accessoryRight={renderMoreAction}/>
 				<ContentView navigation={navigation} ref={ref}/>	
 		</SafeAreaLayout>	
 		</SafeAreaLayout>
@@ -70,5 +78,14 @@ export const RouteBusDetailsScreen = ({ navigation }): React.ReactElement => {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
+	},
+	titleBox: {
+		alignSelf: "stretch",
+		marginHorizontal: 64,
+	},
+	title: {
+		fontWeight: "600",
+		fontSize: 18,
+		color: "#1E1B4B",
 	},
 });
