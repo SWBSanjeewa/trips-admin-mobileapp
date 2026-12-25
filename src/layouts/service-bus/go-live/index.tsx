@@ -497,7 +497,8 @@ const GoLive = (): React.ReactElement => {
 					data={events}
 					keyExtractor={(ev, i) => `${ev.kind}_${ev.key}_${i}`}
 					renderItem={({ item: ev, index }) => {
-						const passed = busAlong !== null && (nextEvent < 0 || index < nextEvent);
+						// Only while live: before that, the phone may be anywhere.
+						const passed = liveHere && busAlong !== null && (nextEvent < 0 || index < nextEvent);
 						return (
 							<PassengerCard
 								name={ev.name} mobileNumber={ev.mobileNumber} place={ev.place} kind={ev.kind} onMap
