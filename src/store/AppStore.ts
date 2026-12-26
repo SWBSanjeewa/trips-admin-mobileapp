@@ -895,6 +895,14 @@ const isSameArea = (a: { place: string; latitude: number; longitude: number }, p
   a.place.trim().toLowerCase() === place.trim().toLowerCase()
   || (Math.abs(a.latitude - latitude) < 0.001 && Math.abs(a.longitude - longitude) < 0.001);
 
+// Where the service keeps its vehicles, picked on the map.
+const ParkingLocation = types.model({
+  id: types.optional(types.string, ""),
+  location_name: types.optional(types.string, ""),
+  latitude: types.optional(types.number, 0),
+  longitude: types.optional(types.number, 0),
+});
+
 const TransportService = types.model({
   id: types.optional(types.string, ""),
   name: types.optional(types.string, ""),
@@ -905,6 +913,7 @@ const TransportService = types.model({
   owners: types.array(Owner),
   vehicles: types.array(Vehicle),
   preferredServiceAreas: types.array(ServiceArea),
+  parkingLocations: types.array(ParkingLocation),
   countryCode: types.optional(types.string, "")
 })
 .actions((self) => ({
@@ -924,6 +933,20 @@ const TransportService = types.model({
     self.preferredServiceAreas = cast((transportService.preferredServiceAreas || [])
       .filter((a) => a && a.place && Number.isFinite(Number(a.latitude)) && Number.isFinite(Number(a.longitude)))
       .map((a) => ({ id: String(a.id || ""), place: String(a.place), latitude: Number(a.latitude), longitude: Number(a.longitude) })));
+    self.parkingLocations = cast((transportService.parkingLocations || [])
+      .filter((l) => l && l.location_name && Number.isFinite(Number(l.latitude)) && Number.isFinite(Number(l.longitude)))
+      .map((l) => ({ id: String(l.id || ""), location_name: String(l.location_name), latitude: Number(l.latitude), longitude: Number(l.longitude) })));
+  },
+  // False when that place is already in the list: the same name, or within about 100 m.
+  addParkingLocation(locationName: string, latitude: number, longitude: number): boolean {
+    const name = (locationName || "").trim();
+    if (!name || self.parkingLocations.some((l) => isSameArea({ place: l.location_name, latitude: l.latitude, longitude: l.longitude }, name, latitude, longitude))) return false;
+    self.parkingLocations.push({ id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, location_name: name, latitude, longitude });
+    return true;
+  },
+  removeParkingLocation(id: string) {
+    const location = self.parkingLocations.find((l) => l.id === id);
+    if (location) self.parkingLocations.remove(location);
   },
   // False when that place is already in the list.
   addServiceArea(place: string, latitude: number, longitude: number): boolean {
@@ -1070,6 +1093,7 @@ const TransportService = types.model({
     self.owners = Owner[0];
     self.vehicles = Vehicle[0];
     self.preferredServiceAreas = cast([]);
+    self.parkingLocations = cast([]);
   },
 }))
 

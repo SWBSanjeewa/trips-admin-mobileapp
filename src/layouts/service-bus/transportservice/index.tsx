@@ -183,6 +183,30 @@ const TransportService = ({ navigation }): React.ReactElement => {
 		});
 	};
 
+	// A parking location picked on the map page comes back in the params.
+	const pickedParking = route.params?.parkingLocation;
+	useEffect(() => {
+		if (!pickedParking?.at) return;
+		const added = appStore.transportService.addParkingLocation(pickedParking.location_name, Number(pickedParking.latitude), Number(pickedParking.longitude));
+		if (added) setDirty(true);
+		else Alert.alert("Already added", `${pickedParking.location_name || "That place"} is already a parking location.`);
+	}, [pickedParking?.at]);
+
+	const onAddParkingLocationPress = () => {
+		const locations = appStore.transportService.parkingLocations;
+		const last = locations.length ? locations[locations.length - 1] : undefined;
+		navigation.navigate("LocationAdd", {
+			id: "parking-location",
+			returnroute: "TransportService",
+			...(last ? { latitude: last.latitude, longitude: last.longitude } : {}),
+		});
+	};
+
+	const onRemoveParkingLocationPress = (id: string) => {
+		appStore.transportService.removeParkingLocation(id);
+		setDirty(true);
+	};
+
 	const onRemoveServiceAreaPress = (id: string) => {
 		appStore.transportService.removeServiceArea(id);
 		setDirty(true);
@@ -203,6 +227,7 @@ const TransportService = ({ navigation }): React.ReactElement => {
 	const driverCount = (service.drivers || []).length;
 	const vehicleCount = (service.vehicles || []).length;
 	const serviceAreas = service.preferredServiceAreas || [];
+	const parkingLocations = service.parkingLocations || [];
 	const hasChanges = dirty || (peopleBaseline.current !== null && peopleSignature() !== peopleBaseline.current);
 
 	const renderRow = (
@@ -364,6 +389,37 @@ const TransportService = ({ navigation }): React.ReactElement => {
 						<MaterialIcons name="add-location-alt" size={19} color={PRIMARY} />
 					</View>
 					<RNText style={[styles.rowTitle, { flex: 1, color: PRIMARY }]}>Add service area</RNText>
+					<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+				</TouchableOpacity>
+			</View>
+
+			{/* Parking locations */}
+			<RNText style={styles.sectionTitle}>Parking Locations</RNText>
+			<View style={styles.card}>
+				{parkingLocations.length === 0 && (
+					<RNText style={styles.areaEmpty}>No parking locations yet. Add the places where this service keeps its vehicles.</RNText>
+				)}
+				{parkingLocations.map((location) => (
+					<View key={location.id} style={[styles.row, styles.rowDivider]}>
+						<View style={[styles.rowIcon, { backgroundColor: "#EFF6FF" }]}>
+							<MaterialIcons name="local-parking" size={19} color="#1D4ED8" />
+						</View>
+						<RNText style={[styles.rowTitle, { flex: 1 }]} numberOfLines={2}>{location.location_name}</RNText>
+						<TouchableOpacity
+							style={styles.areaRemove}
+							onPress={() => onRemoveParkingLocationPress(location.id)}
+							hitSlop={8}
+							accessibilityRole="button"
+							accessibilityLabel={`Remove ${location.location_name}`}>
+							<MaterialIcons name="close" size={18} color="#6B7280" />
+						</TouchableOpacity>
+					</View>
+				))}
+				<TouchableOpacity style={styles.row} onPress={onAddParkingLocationPress} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Add parking location">
+					<View style={[styles.rowIcon, { backgroundColor: "#EEF2FF" }]}>
+						<MaterialIcons name="add-location-alt" size={19} color={PRIMARY} />
+					</View>
+					<RNText style={[styles.rowTitle, { flex: 1, color: PRIMARY }]}>Add parking location</RNText>
 					<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
 				</TouchableOpacity>
 			</View>
