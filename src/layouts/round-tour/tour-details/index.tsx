@@ -385,12 +385,12 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 					</>
 				) : null}
 
-				{/* Preferred vehicles and places, for admins: the vehicles in a card per seat layout */}
+				{/* Preferred vehicles and places, for admins: a card per seat layout, the schedules' layouts first */}
 				{appStore.user.isAdmin ? (
 					<>
 						<Text style={[styles.sectionTitle, styles.sectionGap]}>PREFERRED VEHICLES</Text>
 						{(() => {
-							const groups = groupBySeatLayout(tour.preferredVehicles || []);
+							const groups = groupBySeatLayout(tour.preferredVehicles || [], tour.scheduleSeatLayouts || []);
 							if (!groups.length) {
 								return (
 									<TouchableOpacity style={[styles.card, styles.padded, styles.locationsButton]} activeOpacity={0.8}
@@ -413,12 +413,15 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 												key={group.key}
 												style={styles.layoutButton}
 												activeOpacity={0.8}
-												onPress={() => navigation.navigate("TourPreferredVehicles", { seatLayoutKey: group.key, seatLayoutTitle: group.title })}
+												onPress={() => navigation.navigate("TourPreferredVehicles", { seatLayoutKey: group.key, seatLayoutTitle: group.title, scheduleCount: group.scheduleCount })}
 												accessibilityRole="button"
-												accessibilityLabel={`${group.title} preferred vehicles, ${group.count}`}>
+												accessibilityLabel={`${group.title}, ${group.count} preferred ${group.count === 1 ? "vehicle" : "vehicles"}, ${group.scheduleCount} ${group.scheduleCount === 1 ? "schedule" : "schedules"}`}>
 												<View style={styles.layoutIcon}><MaterialIcons name={icon} size={20} color={PRIMARY} /></View>
 												<Text style={styles.layoutButtonText} numberOfLines={2}>{group.title}</Text>
-												<Text style={styles.classButtonCount}>{group.count} {group.count === 1 ? "vehicle" : "vehicles"}</Text>
+												<Text style={[styles.layoutCount, !group.count && group.scheduleCount ? { color: "#B45309" } : null]}>{group.count} {group.count === 1 ? "vehicle" : "vehicles"}</Text>
+												{group.key !== ANY_VEHICLE_KEY && group.key !== NO_LAYOUT_KEY && (
+													<Text style={styles.classButtonCount}>{group.scheduleCount ? `${group.scheduleCount} ${group.scheduleCount === 1 ? "schedule" : "schedules"}` : "No schedules"}</Text>
+												)}
 											</TouchableOpacity>
 										);
 									})}
@@ -579,6 +582,7 @@ const styles = StyleSheet.create({
 	layoutButtons: { gap: 10, paddingHorizontal: 16 },
 	layoutButton: { width: 140, alignItems: "flex-start", gap: 6, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: "#E0E7FF", backgroundColor: "#FFFFFF" },
 	layoutIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: "#EEF2FF", alignItems: "center", justifyContent: "center" },
+	layoutCount: { fontSize: 12, fontWeight: "700", color: "#374151" },
 	layoutButtonText: { fontSize: 14, fontWeight: "800", color: "#1E1B4B", minHeight: 36 },
 	classButtonCount: { fontSize: 11, color: "#6B7280" },
 	locationsButton: { flexDirection: "row", alignItems: "center", gap: 12 },

@@ -62,7 +62,7 @@ const TourPreferredVehicles = (): React.ReactElement => {
 				<View style={styles.flex}>
 					<Text style={[styles.className, { color: classStyle.fg }]}>{byLayout ? params.seatLayoutTitle || "Seat layout" : comfortClass}</Text>
 					{byLayout
-						? <Text style={styles.classDetails}>{seatLayoutKey === ANY_VEHICLE_KEY ? "Whichever vehicle the service sends" : seatLayoutKey === NO_LAYOUT_KEY ? "Vehicles without a seat layout" : "Seat layout"}</Text>
+						? <Text style={styles.classDetails}>{seatLayoutKey === ANY_VEHICLE_KEY ? "Whichever vehicle the service sends" : seatLayoutKey === NO_LAYOUT_KEY ? "Vehicles without a seat layout" : params.scheduleCount ? `Seat layout of ${params.scheduleCount} ${params.scheduleCount === 1 ? "schedule" : "schedules"}` : "Seat layout, no schedules use it"}</Text>
 						: !!classInfo?.details && <Text style={styles.classDetails}>{classInfo.details.replace(/\s*\/\s*/g, " / ")}</Text>}
 				</View>
 				<Text style={[styles.classCount, { color: classStyle.fg }]}>{count} {count === 1 ? "vehicle" : "vehicles"}</Text>
@@ -105,7 +105,7 @@ const TourPreferredVehicles = (): React.ReactElement => {
 				<View style={[styles.card, styles.empty]}>
 					<MaterialIcons name="directions-bus" size={32} color="#A5B4FC" />
 					<Text style={styles.emptyTitle}>No preferred vehicles</Text>
-					<Text style={styles.emptyText}>{byLayout ? "None with this seat layout." : `None has been chosen for ${comfortClass} schedules yet.`}</Text>
+					<Text style={styles.emptyText}>{byLayout ? "None of the preferred vehicles has this seat layout yet." : `None has been chosen for ${comfortClass} schedules yet.`}</Text>
 					{appStore.user.isAdmin && (
 						<TouchableOpacity style={styles.editBtn} onPress={() => navigation.navigate("TourEdit")} accessibilityRole="button">
 							<MaterialIcons name="edit" size={16} color={PRIMARY} />
