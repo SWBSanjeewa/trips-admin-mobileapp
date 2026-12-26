@@ -12,13 +12,15 @@ import { BASE_URL } from "../../../config";
 
 const PRIMARY = "#4F46E5";
 
-type Service = { id: string; name: string; address: string; officeNumber: string; themeColor: string };
+type Owner = { name: string; mobileNumber: string };
+type Service = { id: string; name: string; address: string; officeNumber: string; themeColor: string; owners?: Owner[] };
 type Vehicle = { id: string; title: string; regNumber: string; vehicleType: string; photo: string; transportService: Service };
 
 const initials = (name: string): string =>
 	(name || "?").trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() || "").join("") || "?";
 const photoUrl = (path: string) => (!path ? "" : path.startsWith("http") ? path : BASE_URL + path);
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const call = (number: string) => Linking.openURL("tel:" + number.replace(/[^\d+]/g, "")).catch(() => {});
 
 const SeatLayoutVehicles = ({ navigation }): React.ReactElement => {
 	const appStore = useStore(AppStore);
@@ -152,12 +154,25 @@ const SeatLayoutVehicles = ({ navigation }): React.ReactElement => {
 							</View>
 							<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
 						</TouchableOpacity>
-						{!!service.officeNumber && (
-							<TouchableOpacity style={styles.callRow} onPress={() => Linking.openURL("tel:" + service.officeNumber).catch(() => {})}
-								accessibilityRole="button" accessibilityLabel={`Call ${service.name || "the office"}, ${service.officeNumber}`}>
-								<MaterialIcons name="call" size={15} color="#047857" />
-								<Text style={styles.callText}>{service.officeNumber}</Text>
-							</TouchableOpacity>
+						{(!!service.officeNumber || (service.owners || []).length > 0) && (
+							<View style={styles.contacts}>
+								{!!service.officeNumber && (
+									<TouchableOpacity style={styles.callChip} onPress={() => call(service.officeNumber)}
+										accessibilityRole="button" accessibilityLabel={`Call the office of ${service.name || "the transport service"}, ${service.officeNumber}`}>
+										<MaterialIcons name="business" size={14} color="#047857" />
+										<Text style={styles.callLabel}>Office</Text>
+										<Text style={styles.callText}>{service.officeNumber}</Text>
+									</TouchableOpacity>
+								)}
+								{(service.owners || []).map((o) => (
+									<TouchableOpacity key={o.mobileNumber} style={styles.callChip} onPress={() => call(o.mobileNumber)}
+										accessibilityRole="button" accessibilityLabel={`Call ${o.name || "the owner"}, ${o.mobileNumber}`}>
+										<MaterialIcons name="call" size={14} color="#047857" />
+										{!!o.name && <Text style={styles.callLabel} numberOfLines={1}>{o.name}</Text>}
+										<Text style={styles.callText}>{o.mobileNumber}</Text>
+									</TouchableOpacity>
+								))}
+							</View>
 						)}
 						<View style={styles.vehicles}>
 							<Text style={styles.vehiclesLabel}>{plural(list.length, "vehicle", "vehicles")}</Text>
@@ -185,8 +200,10 @@ const styles = StyleSheet.create({
 	serviceName: { fontSize: 16, fontWeight: "800", color: "#111827" },
 	serviceLine: { flexDirection: "row", alignItems: "center", marginTop: 3, gap: 3 },
 	serviceLineText: { flex: 1, fontSize: 13, color: "#6B7280" },
-	callRow: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 5, marginTop: 10, marginLeft: 56, paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, backgroundColor: "#ECFDF5" },
-	callText: { fontSize: 13, fontWeight: "700", color: "#047857" },
+	contacts: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10, marginLeft: 56 },
+	callChip: { flexDirection: "row", alignItems: "center", gap: 5, maxWidth: "100%", paddingVertical: 5, paddingHorizontal: 10, borderRadius: 999, backgroundColor: "#ECFDF5", borderWidth: 1, borderColor: "#A7F3D0" },
+	callLabel: { flexShrink: 1, fontSize: 13, fontWeight: "600", color: "#065F46" },
+	callText: { fontSize: 13, fontWeight: "800", color: "#047857" },
 	vehicles: { marginTop: 12, borderTopWidth: 1, borderTopColor: "#F3F4F6", paddingTop: 8 },
 	vehiclesLabel: { fontSize: 11, fontWeight: "800", color: "#9CA3AF", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 2 },
 	vehicleRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10 },
