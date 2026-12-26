@@ -16,9 +16,10 @@ import AppStore from "../../../store/AppStore";
 import { BackButton } from "../../../components/back-button.component";
 import { MarqueeText } from "../../../components/marquee-text.component";
 import { RouteLine } from "../../../components/route-line.component";
-import { getTagColor, routeBusTypes } from "../../../app/routes-common";
+import { getTagColor } from "../../../app/routes-common";
 import { PLACE_TAGS } from "../../../app/preferred-places";
-import { countBookedSeats, formatAmount, getComfortClassStyle, getScheduleStatus, scheduleStatusNow } from "../../../app/schedule-format";
+import { ANY_VEHICLE_KEY, NO_LAYOUT_KEY, groupBySeatLayout } from "../../../app/preferred-vehicles";
+import { countBookedSeats, formatAmount, getScheduleStatus, scheduleStatusNow } from "../../../app/schedule-format";
 import { BASE_URL } from "../../../config";
 
 const PRIMARY = "#4F46E5";
@@ -384,29 +385,46 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 					</>
 				) : null}
 
-				{/* Preferred vehicles and places: a button per comfort class, for admins */}
+				{/* Preferred vehicles and places, for admins: the vehicles in a card per seat layout */}
 				{appStore.user.isAdmin ? (
 					<>
 						<Text style={[styles.sectionTitle, styles.sectionGap]}>PREFERRED VEHICLES</Text>
-						<View style={styles.classButtons}>
-							{routeBusTypes.map(({ name }) => {
-								const classStyle = getComfortClassStyle(name);
-								const count = (tour.preferredVehicles || []).filter((v: any) => v.comfortClass === name).length;
+						{(() => {
+							const groups = groupBySeatLayout(tour.preferredVehicles || []);
+							if (!groups.length) {
 								return (
-									<TouchableOpacity
-										key={name}
-										style={[styles.classButton, { backgroundColor: classStyle.bg, borderColor: classStyle.border }]}
-										activeOpacity={0.8}
-										onPress={() => navigation.navigate("TourPreferredVehicles", { comfortClass: name })}
-										accessibilityRole="button"
-										accessibilityLabel={`${name} preferred vehicles, ${count}`}>
-										<MaterialIcons name={classStyle.icon} size={20} color={classStyle.fg} />
-										<Text style={[styles.classButtonText, { color: classStyle.fg }]} numberOfLines={1}>{name}</Text>
-										<Text style={styles.classButtonCount}>{count} {count === 1 ? "vehicle" : "vehicles"}</Text>
+									<TouchableOpacity style={[styles.card, styles.padded, styles.locationsButton]} activeOpacity={0.8}
+										onPress={() => navigation.navigate("TourEdit")} accessibilityRole="button" accessibilityLabel="No preferred vehicles, add them on Edit Tour">
+										<View style={styles.locationsIcon}><MaterialIcons name="directions-bus" size={22} color={PRIMARY} /></View>
+										<View style={styles.flex}>
+											<Text style={styles.rowTitle}>No preferred vehicles</Text>
+											<Text style={styles.rowText} numberOfLines={1}>Add them on Edit Tour</Text>
+										</View>
+										<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
 									</TouchableOpacity>
 								);
-							})}
-						</View>
+							}
+							return (
+								<ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.layoutScroll} contentContainerStyle={styles.layoutButtons}>
+									{groups.map((group) => {
+										const icon = group.key === ANY_VEHICLE_KEY ? "all-inclusive" : group.key === NO_LAYOUT_KEY ? "help-outline" : "event-seat";
+										return (
+											<TouchableOpacity
+												key={group.key}
+												style={styles.layoutButton}
+												activeOpacity={0.8}
+												onPress={() => navigation.navigate("TourPreferredVehicles", { seatLayoutKey: group.key, seatLayoutTitle: group.title })}
+												accessibilityRole="button"
+												accessibilityLabel={`${group.title} preferred vehicles, ${group.count}`}>
+												<View style={styles.layoutIcon}><MaterialIcons name={icon} size={20} color={PRIMARY} /></View>
+												<Text style={styles.layoutButtonText} numberOfLines={2}>{group.title}</Text>
+												<Text style={styles.classButtonCount}>{group.count} {group.count === 1 ? "vehicle" : "vehicles"}</Text>
+											</TouchableOpacity>
+										);
+									})}
+								</ScrollView>
+							);
+						})()}
 
 						<Text style={[styles.sectionTitle, styles.sectionGap]}>VEHICLES FOR SCHEDULES</Text>
 						{(() => {
@@ -557,9 +575,11 @@ const styles = StyleSheet.create({
 	itineraryRow: { flexDirection: "row", gap: 12, paddingVertical: 7 },
 	itineraryTime: { width: 70, fontSize: 13, fontWeight: "700", color: "#4B5563", marginTop: 1 },
 
-	classButtons: { flexDirection: "row", gap: 10 },
-	classButton: { flex: 1, alignItems: "center", gap: 4, paddingVertical: 14, paddingHorizontal: 6, borderRadius: 16, borderWidth: 1 },
-	classButtonText: { fontSize: 13, fontWeight: "800" },
+	layoutScroll: { marginHorizontal: -16 },
+	layoutButtons: { gap: 10, paddingHorizontal: 16 },
+	layoutButton: { width: 140, alignItems: "flex-start", gap: 6, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: "#E0E7FF", backgroundColor: "#FFFFFF" },
+	layoutIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: "#EEF2FF", alignItems: "center", justifyContent: "center" },
+	layoutButtonText: { fontSize: 14, fontWeight: "800", color: "#1E1B4B", minHeight: 36 },
 	classButtonCount: { fontSize: 11, color: "#6B7280" },
 	locationsButton: { flexDirection: "row", alignItems: "center", gap: 12 },
 	locationsIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: "#EEF2FF", alignItems: "center", justifyContent: "center" },

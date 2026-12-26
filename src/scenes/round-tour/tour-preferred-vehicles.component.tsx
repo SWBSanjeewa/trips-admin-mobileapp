@@ -9,7 +9,7 @@ import ContentView from "../../layouts/round-tour/tour-preferred-vehicles";
 export const TourPreferredVehiclesScreen = ({ navigation, route }: any): React.ReactElement => (
 	<SafeAreaLayout style={styles.container} insets="top">
 		<TopNavigation
-			title={props => <Text {...props} style={styles.title} numberOfLines={1}>{route.params?.comfortClass || "Preferred Vehicles"}</Text>}
+			title={props => <Text {...props} style={styles.title} numberOfLines={1}>{route.params?.seatLayoutTitle || route.params?.comfortClass || "Preferred Vehicles"}</Text>}
 			accessoryLeft={() => <BackButton onPress={navigation.goBack} />}
 		/>
 		<ContentView />

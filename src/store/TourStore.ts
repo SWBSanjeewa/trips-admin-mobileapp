@@ -70,10 +70,14 @@ export const PreferredVehicle = types.model({
   vehicleTitle: types.optional(types.string, ""),
   vehicleType: types.optional(types.string, ""),
   regNumber: types.optional(types.string, ""),
+  // The vehicle's seat layout, as the tour's page reads it; "" when not known.
+  vehicleSeatLayoutId: types.optional(types.string, ""),
+  vehicleSeatLayoutTitle: types.optional(types.string, ""),
 });
 export type PreferredVehicleData = {
   comfortClass: string; transportServiceId: string; transportServiceName: string; vehicleId: string;
   vehicleTitle: string; vehicleType: string; regNumber: string;
+  vehicleSeatLayoutId?: string; vehicleSeatLayoutTitle?: string;
 };
 
 const TourStore = types
@@ -130,6 +134,8 @@ const TourStore = types
         vehicleTitle: String(v.vehicleTitle || ""),
         vehicleType: String(v.vehicleType || ""),
         regNumber: String(v.regNumber || ""),
+        vehicleSeatLayoutId: String(v.vehicleSeatLayoutId || ""),
+        vehicleSeatLayoutTitle: String(v.vehicleSeatLayoutTitle || ""),
       })) : []);
       self.preferredPlaces = Array.isArray(tour.preferredPlaces) ? tour.preferredPlaces : [];
     },

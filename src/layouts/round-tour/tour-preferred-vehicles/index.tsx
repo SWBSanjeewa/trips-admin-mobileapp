@@ -9,32 +9,47 @@ import { useStore } from "mobx-store-provider";
 import AppStore from "../../../store/AppStore";
 import { routeBusTypes } from "../../../app/routes-common";
 import { getComfortClassStyle } from "../../../app/schedule-format";
+import { ANY_VEHICLE_KEY, NO_LAYOUT_KEY, seatLayoutKeyOf } from "../../../app/preferred-vehicles";
 
 const PRIMARY = "#4F46E5";
 
-type Entry = { rank: number; vehicleId: string; vehicleTitle: string; vehicleType: string; regNumber: string };
+type Entry = { rank: number; vehicleId: string; vehicleTitle: string; vehicleType: string; regNumber: string; classes: string[] };
 type ServiceGroup = { transportServiceId: string; name: string; entries: Entry[] };
 
-/** One comfort class's preferred vehicles of the open tour, grouped by transport service. For admins. */
+/**
+ * The open tour's preferred vehicles, grouped by transport service. For admins.
+ * Opened for one comfort class ({ comfortClass }), or for one seat layout ({ seatLayoutKey, seatLayoutTitle }),
+ * where a vehicle wanted for several classes is listed once, with its classes.
+ */
 const TourPreferredVehicles = (): React.ReactElement => {
 	const appStore = useStore(AppStore);
 	const navigation = useNavigation<any>();
 	const insets = useSafeAreaInsets();
-	const comfortClass: string = (useRoute().params as any)?.comfortClass || "";
-	const classStyle = getComfortClassStyle(comfortClass);
+	const params = (useRoute().params as any) || {};
+	const seatLayoutKey: string = params.seatLayoutKey || "";
+	const byLayout = !!seatLayoutKey;
+	const comfortClass: string = byLayout ? "" : params.comfortClass || "";
+	const classStyle = byLayout
+		? { fg: PRIMARY, bg: "#EEF2FF", border: "#C7D2FE", icon: "event-seat" as any }
+		: getComfortClassStyle(comfortClass);
 	const classInfo = routeBusTypes.find((t) => t.name === comfortClass);
 
 	// In order of preference; each service is placed where its most wanted vehicle is.
 	const groups: ServiceGroup[] = [];
 	appStore.tour.preferredVehicles
-		.filter((v: any) => v.comfortClass === comfortClass)
+		.filter((v: any) => byLayout ? seatLayoutKeyOf(v) === seatLayoutKey : v.comfortClass === comfortClass)
 		.forEach((v: any, i: number) => {
 			let group = groups.find((g) => g.transportServiceId === v.transportServiceId);
 			if (!group) {
 				group = { transportServiceId: v.transportServiceId, name: v.transportServiceName || "Transport service", entries: [] };
 				groups.push(group);
 			}
-			group.entries.push({ rank: i + 1, vehicleId: v.vehicleId, vehicleTitle: v.vehicleTitle, vehicleType: v.vehicleType, regNumber: v.regNumber });
+			const same = byLayout ? group.entries.find((e) => e.vehicleId === v.vehicleId) : null;
+			if (same) {
+				if (v.comfortClass && !same.classes.includes(v.comfortClass)) same.classes.push(v.comfortClass);
+				return;
+			}
+			group.entries.push({ rank: i + 1, vehicleId: v.vehicleId, vehicleTitle: v.vehicleTitle, vehicleType: v.vehicleType, regNumber: v.regNumber, classes: v.comfortClass ? [v.comfortClass] : [] });
 		});
 	const count = groups.reduce((sum, g) => sum + g.entries.length, 0);
 
@@ -45,8 +60,10 @@ const TourPreferredVehicles = (): React.ReactElement => {
 					<MaterialIcons name={classStyle.icon} size={22} color={classStyle.fg} />
 				</View>
 				<View style={styles.flex}>
-					<Text style={[styles.className, { color: classStyle.fg }]}>{comfortClass}</Text>
-					{!!classInfo?.details && <Text style={styles.classDetails}>{classInfo.details.replace(/\s*\/\s*/g, " / ")}</Text>}
+					<Text style={[styles.className, { color: classStyle.fg }]}>{byLayout ? params.seatLayoutTitle || "Seat layout" : comfortClass}</Text>
+					{byLayout
+						? <Text style={styles.classDetails}>{seatLayoutKey === ANY_VEHICLE_KEY ? "Whichever vehicle the service sends" : seatLayoutKey === NO_LAYOUT_KEY ? "Vehicles without a seat layout" : "Seat layout"}</Text>
+						: !!classInfo?.details && <Text style={styles.classDetails}>{classInfo.details.replace(/\s*\/\s*/g, " / ")}</Text>}
 				</View>
 				<Text style={[styles.classCount, { color: classStyle.fg }]}>{count} {count === 1 ? "vehicle" : "vehicles"}</Text>
 			</View>
@@ -61,13 +78,25 @@ const TourPreferredVehicles = (): React.ReactElement => {
 					</View>
 					{group.entries.map((e) => (
 						<View key={`${e.rank}_${e.vehicleId}`} style={styles.vehicleRow}>
-							<View style={styles.rank}><Text style={styles.rankText}>{e.rank}</Text></View>
+							{!byLayout && <View style={styles.rank}><Text style={styles.rankText}>{e.rank}</Text></View>}
 							<MaterialIcons name={e.vehicleId ? "directions-bus" : "all-inclusive"} size={20} color="#6B7280" />
 							<View style={[styles.flex, { marginLeft: 10 }]}>
 								<Text style={styles.vehicleTitle} numberOfLines={1}>{e.vehicleId ? (e.vehicleTitle || e.regNumber || "Unnamed vehicle") : "Any vehicle"}</Text>
 								<Text style={styles.vehicleText} numberOfLines={1}>
 									{e.vehicleId ? [e.regNumber, e.vehicleType].filter(Boolean).join(" · ") || " " : "Whichever vehicle the service sends"}
 								</Text>
+								{byLayout && e.classes.length > 0 && (
+									<View style={styles.classChips}>
+										{e.classes.map((name) => {
+											const style = getComfortClassStyle(name);
+											return (
+												<View key={name} style={[styles.classChip, { backgroundColor: style.bg, borderColor: style.border }]}>
+													<Text style={[styles.classChipText, { color: style.fg }]}>{name}</Text>
+												</View>
+											);
+										})}
+									</View>
+								)}
 							</View>
 						</View>
 					))}
@@ -76,7 +105,7 @@ const TourPreferredVehicles = (): React.ReactElement => {
 				<View style={[styles.card, styles.empty]}>
 					<MaterialIcons name="directions-bus" size={32} color="#A5B4FC" />
 					<Text style={styles.emptyTitle}>No preferred vehicles</Text>
-					<Text style={styles.emptyText}>None has been chosen for {comfortClass} schedules yet.</Text>
+					<Text style={styles.emptyText}>{byLayout ? "None with this seat layout." : `None has been chosen for ${comfortClass} schedules yet.`}</Text>
 					{appStore.user.isAdmin && (
 						<TouchableOpacity style={styles.editBtn} onPress={() => navigation.navigate("TourEdit")} accessibilityRole="button">
 							<MaterialIcons name="edit" size={16} color={PRIMARY} />
@@ -85,7 +114,7 @@ const TourPreferredVehicles = (): React.ReactElement => {
 					)}
 				</View>
 			)}
-			{count > 1 && <Text style={styles.note}>Numbers show the order of preference, 1 is wanted most.</Text>}
+			{!byLayout && count > 1 && <Text style={styles.note}>Numbers show the order of preference, 1 is wanted most.</Text>}
 		</ScrollView>
 	);
 };
@@ -116,5 +145,8 @@ const styles = StyleSheet.create({
 	emptyText: { marginTop: 4, fontSize: 13, color: "#6B7280", textAlign: "center" },
 	editBtn: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 14, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 12, backgroundColor: "#EEF2FF" },
 	editText: { fontSize: 14, fontWeight: "700", color: PRIMARY },
+	classChips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 },
+	classChip: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 1 },
+	classChipText: { fontSize: 11, fontWeight: "700" },
 	note: { marginTop: 4, marginLeft: 4, fontSize: 12, color: "#6B7280" },
 });
