@@ -18,7 +18,7 @@ import { MarqueeText } from "../../../components/marquee-text.component";
 import { RouteLine } from "../../../components/route-line.component";
 import { getTagColor } from "../../../app/routes-common";
 import { PLACE_TAGS } from "../../../app/preferred-places";
-import { ANY_VEHICLE_KEY, NO_LAYOUT_KEY, groupBySeatLayout } from "../../../app/preferred-vehicles";
+import { ANY_VEHICLE_KEY, NO_LAYOUT_KEY, groupBySeatLayout, isSeatLayoutKey } from "../../../app/preferred-vehicles";
 import { countBookedSeats, formatAmount, getScheduleStatus, scheduleStatusNow } from "../../../app/schedule-format";
 import { BASE_URL } from "../../../config";
 
@@ -413,10 +413,19 @@ const TourDetails = ({ navigation }): React.ReactElement => {
 												key={group.key}
 												style={styles.layoutButton}
 												activeOpacity={0.8}
-												onPress={() => navigation.navigate("TourPreferredVehicles", { seatLayoutKey: group.key, seatLayoutTitle: group.title, scheduleCount: group.scheduleCount })}
+												onPress={() => navigation.navigate("TourPreferredVehicles", { seatLayoutKey: group.key, seatLayoutTitle: group.title, scheduleCount: group.scheduleCount, comfortClasses: group.comfortClasses })}
 												accessibilityRole="button"
 												accessibilityLabel={`${group.title}, ${group.count} preferred ${group.count === 1 ? "vehicle" : "vehicles"}, ${group.scheduleCount} ${group.scheduleCount === 1 ? "schedule" : "schedules"}`}>
-												<View style={styles.layoutIcon}><MaterialIcons name={icon} size={20} color={PRIMARY} /></View>
+												<View style={styles.layoutTop}>
+													<View style={styles.layoutIcon}><MaterialIcons name={icon} size={20} color={PRIMARY} /></View>
+													{isSeatLayoutKey(group.key) && (
+														<TouchableOpacity style={styles.layoutAdd} hitSlop={8}
+															onPress={() => navigation.navigate("SeatLayoutVehicles", { id: group.key, title: group.title, forTour: true, comfortClasses: group.comfortClasses })}
+															accessibilityRole="button" accessibilityLabel={`Add vehicles with the ${group.title} layout`}>
+															<MaterialIcons name="add" size={18} color="#FFFFFF" />
+														</TouchableOpacity>
+													)}
+												</View>
 												<Text style={styles.layoutButtonText} numberOfLines={2}>{group.title}</Text>
 												<Text style={[styles.layoutCount, !group.count && group.scheduleCount ? { color: "#B45309" } : null]}>{group.count} {group.count === 1 ? "vehicle" : "vehicles"}</Text>
 												{group.key !== ANY_VEHICLE_KEY && group.key !== NO_LAYOUT_KEY && (
@@ -581,6 +590,8 @@ const styles = StyleSheet.create({
 	layoutScroll: { marginHorizontal: -16 },
 	layoutButtons: { gap: 10, paddingHorizontal: 16 },
 	layoutButton: { width: 140, alignItems: "flex-start", gap: 6, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: "#E0E7FF", backgroundColor: "#FFFFFF" },
+	layoutTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", alignSelf: "stretch" },
+	layoutAdd: { width: 28, height: 28, borderRadius: 14, backgroundColor: PRIMARY, alignItems: "center", justifyContent: "center" },
 	layoutIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: "#EEF2FF", alignItems: "center", justifyContent: "center" },
 	layoutCount: { fontSize: 12, fontWeight: "700", color: "#374151" },
 	layoutButtonText: { fontSize: 14, fontWeight: "800", color: "#1E1B4B", minHeight: 36 },

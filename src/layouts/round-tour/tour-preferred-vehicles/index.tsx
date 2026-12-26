@@ -9,7 +9,7 @@ import { useStore } from "mobx-store-provider";
 import AppStore from "../../../store/AppStore";
 import { routeBusTypes } from "../../../app/routes-common";
 import { getComfortClassStyle } from "../../../app/schedule-format";
-import { ANY_VEHICLE_KEY, NO_LAYOUT_KEY, seatLayoutKeyOf } from "../../../app/preferred-vehicles";
+import { ANY_VEHICLE_KEY, NO_LAYOUT_KEY, isSeatLayoutKey, seatLayoutKeyOf } from "../../../app/preferred-vehicles";
 
 const PRIMARY = "#4F46E5";
 
@@ -52,6 +52,11 @@ const TourPreferredVehicles = (): React.ReactElement => {
 			group.entries.push({ rank: i + 1, vehicleId: v.vehicleId, vehicleTitle: v.vehicleTitle, vehicleType: v.vehicleType, regNumber: v.regNumber, classes: v.comfortClass ? [v.comfortClass] : [] });
 		});
 	const count = groups.reduce((sum, g) => sum + g.entries.length, 0);
+	// A real layout's vehicles can be added from the list of the vehicles that use it.
+	const canAdd = byLayout && isSeatLayoutKey(seatLayoutKey) && appStore.user.isAdmin;
+	const onAddPress = () => navigation.navigate("SeatLayoutVehicles", {
+		id: seatLayoutKey, title: params.seatLayoutTitle || "Seat layout", forTour: true, comfortClasses: params.comfortClasses || [],
+	});
 
 	return (
 		<ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom }]}>
@@ -67,6 +72,13 @@ const TourPreferredVehicles = (): React.ReactElement => {
 				</View>
 				<Text style={[styles.classCount, { color: classStyle.fg }]}>{count} {count === 1 ? "vehicle" : "vehicles"}</Text>
 			</View>
+
+			{canAdd && (
+				<TouchableOpacity style={styles.addBtn} onPress={onAddPress} accessibilityRole="button" accessibilityLabel={`Add vehicles with the ${params.seatLayoutTitle || "seat"} layout`}>
+					<MaterialIcons name="add" size={18} color="#FFFFFF" />
+					<Text style={styles.addText}>Add vehicles with this layout</Text>
+				</TouchableOpacity>
+			)}
 
 			{!!appStore.tour.title && <Text style={styles.tourTitle}>{appStore.tour.title}</Text>}
 
@@ -106,7 +118,7 @@ const TourPreferredVehicles = (): React.ReactElement => {
 					<MaterialIcons name="directions-bus" size={32} color="#A5B4FC" />
 					<Text style={styles.emptyTitle}>No preferred vehicles</Text>
 					<Text style={styles.emptyText}>{byLayout ? "None of the preferred vehicles has this seat layout yet." : `None has been chosen for ${comfortClass} schedules yet.`}</Text>
-					{appStore.user.isAdmin && (
+					{appStore.user.isAdmin && !canAdd && (
 						<TouchableOpacity style={styles.editBtn} onPress={() => navigation.navigate("TourEdit")} accessibilityRole="button">
 							<MaterialIcons name="edit" size={16} color={PRIMARY} />
 							<Text style={styles.editText}>Add them on Edit Tour</Text>
@@ -144,6 +156,8 @@ const styles = StyleSheet.create({
 	emptyTitle: { marginTop: 10, fontSize: 15, fontWeight: "800", color: "#1E1B4B" },
 	emptyText: { marginTop: 4, fontSize: 13, color: "#6B7280", textAlign: "center" },
 	editBtn: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 14, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 12, backgroundColor: "#EEF2FF" },
+	addBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 12, paddingVertical: 12, borderRadius: 14, backgroundColor: PRIMARY },
+	addText: { fontSize: 14, fontWeight: "800", color: "#FFFFFF" },
 	editText: { fontSize: 14, fontWeight: "700", color: PRIMARY },
 	classChips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 },
 	classChip: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 1 },

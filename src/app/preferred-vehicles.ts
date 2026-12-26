@@ -5,8 +5,12 @@
 export const ANY_VEHICLE_KEY = "any";
 export const NO_LAYOUT_KEY = "none";
 
-export type ScheduleSeatLayout = { id: string; title: string; scheduleCount: number };
-export type SeatLayoutGroup = { key: string; title: string; vehicles: any[]; count: number; scheduleCount: number };
+export type ScheduleSeatLayout = { id: string; title: string; scheduleCount: number; comfortClasses?: string[] };
+// comfortClasses: those of the schedules using the layout, for adding vehicles to it.
+export type SeatLayoutGroup = { key: string; title: string; vehicles: any[]; count: number; scheduleCount: number; comfortClasses: string[] };
+
+/** A real seat layout, one whose vehicles can be listed; not "any vehicle" or "no seat layout". */
+export const isSeatLayoutKey = (key: string): boolean => !!key && key !== ANY_VEHICLE_KEY && key !== NO_LAYOUT_KEY;
 
 export const seatLayoutKeyOf = (v: any): string =>
 	v?.vehicleSeatLayoutId || (v?.vehicleId ? NO_LAYOUT_KEY : ANY_VEHICLE_KEY);
@@ -15,6 +19,7 @@ export const seatLayoutKeyOf = (v: any): string =>
 export const groupBySeatLayout = (list: any[] = [], scheduleLayouts: ScheduleSeatLayout[] = []): SeatLayoutGroup[] => {
 	const groups: SeatLayoutGroup[] = scheduleLayouts.map((l) => ({
 		key: l.id, title: l.title || "Untitled seat layout", vehicles: [], count: 0, scheduleCount: l.scheduleCount || 0,
+		comfortClasses: Array.isArray(l.comfortClasses) ? l.comfortClasses : [],
 	}));
 	const fromSchedules = groups.length;
 	list.forEach((v) => {
@@ -22,7 +27,7 @@ export const groupBySeatLayout = (list: any[] = [], scheduleLayouts: ScheduleSea
 		let group = groups.find((g) => g.key === key);
 		if (!group) {
 			const title = key === ANY_VEHICLE_KEY ? "Any vehicle" : key === NO_LAYOUT_KEY ? "No seat layout" : v.vehicleSeatLayoutTitle || "Untitled seat layout";
-			group = { key, title, vehicles: [], count: 0, scheduleCount: 0 };
+			group = { key, title, vehicles: [], count: 0, scheduleCount: 0, comfortClasses: [] };
 			groups.push(group);
 		}
 		group.vehicles.push(v);

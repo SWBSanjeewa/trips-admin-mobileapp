@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Linking, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, Linking, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useRoute } from "@react-navigation/native";
 import { Image } from "expo-image";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
@@ -9,6 +9,9 @@ import { useStore } from "mobx-store-provider";
 
 import AppStore from "../../../store/AppStore";
 import { BASE_URL } from "../../../config";
+import { routeBusTypes } from "../../../app/routes-common";
+import { getComfortClassStyle } from "../../../app/schedule-format";
+import type { PreferredVehicleData } from "../../../store/TourStore";
 
 const PRIMARY = "#4F46E5";
 
@@ -22,10 +25,30 @@ const photoUrl = (path: string) => (!path ? "" : path.startsWith("http") ? path 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const call = (number: string) => Linking.openURL("tel:" + number.replace(/[^\d+]/g, "")).catch(() => {});
 
+const COMFORT_CLASSES = routeBusTypes.map((t) => t.name);
+const MAX_PREFERRED_VEHICLES = 20;
+const errorMessage = (err: any): string => {
+	if (err?.response) return err.response.data?.message || `The server returned an error (${err.response.status}).`;
+	if (err?.request) return "Please check your connection and try again.";
+	return err?.message || "Please try again.";
+};
+
+/**
+ * The vehicles that use one seat layout, by transport service.
+ * Opened with { forTour: true } from a tour, it adds them to the open tour's preferred vehicles, for the comfort
+ * class chosen at the top: the first of { comfortClasses }, the classes of the tour's schedules on this layout.
+ */
 const SeatLayoutVehicles = ({ navigation }): React.ReactElement => {
 	const appStore = useStore(AppStore);
 	const route = useRoute<any>();
 	const layoutId: string = route.params?.id || "";
+	const forTour: boolean = !!route.params?.forTour && appStore.user.isAdmin;
+	const scheduleClasses: string[] = (route.params?.comfortClasses || []).filter((c: string) => COMFORT_CLASSES.includes(c));
+	const tour = appStore.tour;
+	// The store is reused for other tours, so a slow answer must not land on the wrong one.
+	const [tourId] = useState<string>(tour.id);
+	const [comfortClass, setComfortClass] = useState<string>(scheduleClasses[0] || "");
+	const [saving, setSaving] = useState("");
 
 	const [vehicles, setVehicles] = useState<Vehicle[]>([]);
 	const [loading, setLoading] = useState(true);
@@ -66,6 +89,48 @@ const SeatLayoutVehicles = ({ navigation }): React.ReactElement => {
 		return [...byService.values()];
 	}, [vehicles]);
 
+	const vehicleKey = (v: Vehicle) => `${v.transportService.id}_${v.id}`;
+	// The classes each vehicle is already preferred for.
+	const classesOf = (v: Vehicle): string[] => tour.preferredVehicles
+		.filter((p: any) => p.transportServiceId === v.transportService.id && p.vehicleId === v.id)
+		.map((p: any) => p.comfortClass);
+
+	const onTogglePreferred = async (v: Vehicle) => {
+		if (saving || tour.id !== tourId) return;
+		if (!comfortClass) {
+			Alert.alert("Choose a comfort class", "Pick the comfort class these vehicles are for, at the top.");
+			return;
+		}
+		const current: PreferredVehicleData[] = tour.preferredVehicles.map((p: any) => ({ ...p }));
+		const isThis = (p: PreferredVehicleData) => p.comfortClass === comfortClass && p.transportServiceId === v.transportService.id && p.vehicleId === v.id;
+		const adding = !current.some(isThis);
+		if (adding && current.length >= MAX_PREFERRED_VEHICLES) {
+			Alert.alert("List is full", `A tour can have at most ${MAX_PREFERRED_VEHICLES} preferred vehicles.`);
+			return;
+		}
+		const next = adding
+			? [...current, {
+				comfortClass, transportServiceId: v.transportService.id, transportServiceName: v.transportService.name,
+				vehicleId: v.id, vehicleTitle: v.title, vehicleType: v.vehicleType, regNumber: v.regNumber,
+				vehicleSeatLayoutId: layoutId, vehicleSeatLayoutTitle: route.params?.title || "",
+			}]
+			: current.filter((p) => !isThis(p));
+		setSaving(vehicleKey(v));
+		try {
+			const body = { preferredVehicles: next.map(({ comfortClass: c, transportServiceId, vehicleId }) => ({ comfortClass: c, transportServiceId, vehicleId })) };
+			const response = await axios.put(`${BASE_URL}/tours/${encodeURIComponent(tourId)}/preferredVehicles`, body, {
+				headers: { Accept: "application/json", token: appStore.user.accessToken },
+			});
+			if (response.data?.success !== "true") throw new Error(response.data?.message || "The server refused the change");
+			if (tour.id === tourId) tour.setPreferredVehicles(next);
+		} catch (err) {
+			console.log(err);
+			Alert.alert("Not saved", errorMessage(err));
+		} finally {
+			setSaving("");
+		}
+	};
+
 	if (loading) {
 		return (
 			<View style={styles.center}>
@@ -99,7 +164,33 @@ const SeatLayoutVehicles = ({ navigation }): React.ReactElement => {
 						)}
 						{!!v.vehicleType && <Text style={styles.metaText}>{v.vehicleType}</Text>}
 					</View>
+					{forTour && classesOf(v).length > 0 && (
+						<View style={styles.classChips}>
+							{classesOf(v).map((name) => {
+								const style = getComfortClassStyle(name);
+								return (
+									<View key={name || "none"} style={[styles.classChip, { backgroundColor: style.bg, borderColor: style.border }]}>
+										<Text style={[styles.classChipText, { color: style.fg }]}>{name || "No class"}</Text>
+									</View>
+								);
+							})}
+						</View>
+					)}
 				</View>
+				{forTour && (() => {
+					const added = !!comfortClass && classesOf(v).includes(comfortClass);
+					const busy = saving === vehicleKey(v);
+					return (
+						<TouchableOpacity style={[styles.addButton, added && styles.addedButton, !!saving && !busy && { opacity: 0.5 }]}
+							onPress={() => onTogglePreferred(v)} disabled={!!saving} hitSlop={6}
+							accessibilityRole="button"
+							accessibilityLabel={added ? `Remove ${v.title || "this vehicle"} from ${comfortClass} preferred vehicles` : `Add ${v.title || "this vehicle"} to ${comfortClass || "the"} preferred vehicles`}>
+							{busy ? <ActivityIndicator size="small" color={added ? "#047857" : "#FFFFFF"} />
+								: <MaterialIcons name={added ? "check" : "add"} size={16} color={added ? "#047857" : "#FFFFFF"} />}
+							<Text style={[styles.addText, added && styles.addedText]}>{added ? "Added" : "Add"}</Text>
+						</TouchableOpacity>
+					);
+				})()}
 			</View>
 		);
 	};
@@ -107,6 +198,30 @@ const SeatLayoutVehicles = ({ navigation }): React.ReactElement => {
 	return (
 		<ScrollView style={styles.screen} contentContainerStyle={styles.content}
 			refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={PRIMARY} />}>
+			{forTour && (
+				<View style={styles.pickCard}>
+					<Text style={styles.pickTitle} numberOfLines={2}>Preferred vehicles of {tour.title || "the tour"}</Text>
+					<Text style={styles.pickText}>
+						{scheduleClasses.length
+							? `Schedules on this layout are ${scheduleClasses.join(", ")}. Tap Add on a vehicle to prefer it for the class below.`
+							: "Choose the comfort class, then tap Add on a vehicle to prefer it for that class."}
+					</Text>
+					<View style={styles.classPicker}>
+						{COMFORT_CLASSES.map((name) => {
+							const style = getComfortClassStyle(name);
+							const on = name === comfortClass;
+							return (
+								<TouchableOpacity key={name} style={[styles.classOption, { borderColor: on ? style.fg : "#E5E7EB", backgroundColor: on ? style.bg : "#FFFFFF" }]}
+									onPress={() => setComfortClass(name)} accessibilityRole="radio" accessibilityState={{ selected: on }}>
+									<MaterialIcons name={style.icon} size={16} color={on ? style.fg : "#9CA3AF"} />
+									<Text style={[styles.classOptionText, { color: on ? style.fg : "#6B7280" }]} numberOfLines={1}>{name}</Text>
+								</TouchableOpacity>
+							);
+						})}
+					</View>
+				</View>
+			)}
+
 			{!!error && (
 				<View style={styles.errorBox}>
 					<MaterialIcons name="error-outline" size={20} color="#B91C1C" />
@@ -215,6 +330,19 @@ const styles = StyleSheet.create({
 	regPill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: "#F3F4F6", borderWidth: 1, borderColor: "#E5E7EB" },
 	regPillText: { fontSize: 12, fontWeight: "800", color: "#374151", letterSpacing: 0.5 },
 	metaText: { fontSize: 13, color: "#6B7280" },
+	pickCard: { backgroundColor: "#FFFFFF", borderRadius: 18, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: "#E0E7FF" },
+	pickTitle: { fontSize: 15, fontWeight: "800", color: "#1E1B4B" },
+	pickText: { marginTop: 4, fontSize: 13, color: "#6B7280" },
+	classPicker: { flexDirection: "row", gap: 8, marginTop: 12 },
+	classOption: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, paddingVertical: 9, paddingHorizontal: 6, borderRadius: 12, borderWidth: 1.5 },
+	classOptionText: { fontSize: 12, fontWeight: "800" },
+	classChips: { flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 5 },
+	classChip: { paddingHorizontal: 7, paddingVertical: 1, borderRadius: 999, borderWidth: 1 },
+	classChipText: { fontSize: 11, fontWeight: "700" },
+	addButton: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 999, backgroundColor: PRIMARY, minWidth: 76, justifyContent: "center" },
+	addedButton: { backgroundColor: "#ECFDF5", borderWidth: 1, borderColor: "#A7F3D0" },
+	addText: { fontSize: 13, fontWeight: "800", color: "#FFFFFF" },
+	addedText: { color: "#047857" },
 	errorBox: { flexDirection: "row", alignItems: "center", gap: 8, padding: 12, borderRadius: 12, backgroundColor: "#FEF2F2", borderWidth: 1, borderColor: "#FECACA", marginBottom: 12 },
 	errorText: { flex: 1, fontSize: 13, color: "#991B1B" },
 	retry: { fontSize: 14, fontWeight: "800", color: PRIMARY },
