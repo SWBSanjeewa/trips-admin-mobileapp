@@ -164,6 +164,30 @@ const TransportService = ({ navigation }): React.ReactElement => {
 		fetch();
 	}, []);
 
+	// A service area picked on the map page comes back in the params.
+	const pickedArea = route.params?.serviceArea;
+	useEffect(() => {
+		if (!pickedArea?.at) return;
+		const added = appStore.transportService.addServiceArea(pickedArea.place, Number(pickedArea.latitude), Number(pickedArea.longitude));
+		if (added) setDirty(true);
+		else Alert.alert("Already added", `${pickedArea.place || "That place"} is already a preferred service area.`);
+	}, [pickedArea?.at]);
+
+	const onAddServiceAreaPress = () => {
+		const areas = appStore.transportService.preferredServiceAreas;
+		const last = areas.length ? areas[areas.length - 1] : undefined;
+		navigation.navigate("LocationAdd", {
+			id: "service-area",
+			returnroute: "TransportService",
+			...(last ? { latitude: last.latitude, longitude: last.longitude } : {}),
+		});
+	};
+
+	const onRemoveServiceAreaPress = (id: string) => {
+		appStore.transportService.removeServiceArea(id);
+		setDirty(true);
+	};
+
 	if (loading) {
 		return (
 			<View style={styles.loadingBox}>
@@ -178,6 +202,7 @@ const TransportService = ({ navigation }): React.ReactElement => {
 	const ownerCount = (service.owners || []).length;
 	const driverCount = (service.drivers || []).length;
 	const vehicleCount = (service.vehicles || []).length;
+	const serviceAreas = service.preferredServiceAreas || [];
 	const hasChanges = dirty || (peopleBaseline.current !== null && peopleSignature() !== peopleBaseline.current);
 
 	const renderRow = (
@@ -308,6 +333,37 @@ const TransportService = ({ navigation }): React.ReactElement => {
 						<RNText style={styles.rowSubtitle}>{themeColor.toUpperCase()}</RNText>
 					</View>
 					<View style={[styles.swatch, { backgroundColor: themeColor }]} />
+					<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+				</TouchableOpacity>
+			</View>
+
+			{/* Preferred service area */}
+			<RNText style={styles.sectionTitle}>Preferred Service Area</RNText>
+			<View style={styles.card}>
+				{serviceAreas.length === 0 && (
+					<RNText style={styles.areaEmpty}>No areas yet. Add the towns or places this service would rather work in.</RNText>
+				)}
+				{serviceAreas.map((area) => (
+					<View key={area.id} style={[styles.row, styles.rowDivider]}>
+						<View style={[styles.rowIcon, { backgroundColor: "#ECFDF5" }]}>
+							<MaterialIcons name="place" size={19} color="#047857" />
+						</View>
+						<RNText style={[styles.rowTitle, { flex: 1 }]} numberOfLines={2}>{area.place}</RNText>
+						<TouchableOpacity
+							style={styles.areaRemove}
+							onPress={() => onRemoveServiceAreaPress(area.id)}
+							hitSlop={8}
+							accessibilityRole="button"
+							accessibilityLabel={`Remove ${area.place}`}>
+							<MaterialIcons name="close" size={18} color="#6B7280" />
+						</TouchableOpacity>
+					</View>
+				))}
+				<TouchableOpacity style={styles.row} onPress={onAddServiceAreaPress} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Add service area">
+					<View style={[styles.rowIcon, { backgroundColor: "#EEF2FF" }]}>
+						<MaterialIcons name="add-location-alt" size={19} color={PRIMARY} />
+					</View>
+					<RNText style={[styles.rowTitle, { flex: 1, color: PRIMARY }]}>Add service area</RNText>
 					<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
 				</TouchableOpacity>
 			</View>
@@ -580,6 +636,21 @@ const styles = StyleSheet.create({
 		color: "#B91C1C",
 		marginTop: 2,
 		fontWeight: "600",
+	},
+	areaEmpty: {
+		fontSize: 13,
+		color: "#6B7280",
+		paddingTop: 12,
+		paddingBottom: 4,
+	},
+	areaRemove: {
+		width: 32,
+		height: 32,
+		borderRadius: 16,
+		alignItems: "center",
+		justifyContent: "center",
+		backgroundColor: "#F3F4F6",
+		marginLeft: 8,
 	},
 	countPill: {
 		backgroundColor: "#EEF2FF",

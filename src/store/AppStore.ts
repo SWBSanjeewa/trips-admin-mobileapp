@@ -882,6 +882,19 @@ const Bus = types
   })
 );
 
+// A place on the map where the service would rather work, such as a town.
+const ServiceArea = types.model({
+  id: types.optional(types.string, ""),
+  place: types.optional(types.string, ""),
+  latitude: types.optional(types.number, 0),
+  longitude: types.optional(types.number, 0),
+});
+
+// The same place twice: the same name, or within about 100 m.
+const isSameArea = (a: { place: string; latitude: number; longitude: number }, place: string, latitude: number, longitude: number) =>
+  a.place.trim().toLowerCase() === place.trim().toLowerCase()
+  || (Math.abs(a.latitude - latitude) < 0.001 && Math.abs(a.longitude - longitude) < 0.001);
+
 const TransportService = types.model({
   id: types.optional(types.string, ""),
   name: types.optional(types.string, ""),
@@ -891,6 +904,7 @@ const TransportService = types.model({
   drivers: types.array(Driver),
   owners: types.array(Owner),
   vehicles: types.array(Vehicle),
+  preferredServiceAreas: types.array(ServiceArea),
   countryCode: types.optional(types.string, "")
 })
 .actions((self) => ({
@@ -907,6 +921,20 @@ const TransportService = types.model({
       regNumber: v.regNumber || v.regNo || "",
     }));
     self.countryCode = transportService.countryCode;
+    self.preferredServiceAreas = cast((transportService.preferredServiceAreas || [])
+      .filter((a) => a && a.place && Number.isFinite(Number(a.latitude)) && Number.isFinite(Number(a.longitude)))
+      .map((a) => ({ id: String(a.id || ""), place: String(a.place), latitude: Number(a.latitude), longitude: Number(a.longitude) })));
+  },
+  // False when that place is already in the list.
+  addServiceArea(place: string, latitude: number, longitude: number): boolean {
+    const name = (place || "").trim();
+    if (!name || self.preferredServiceAreas.some((a) => isSameArea(a, name, latitude, longitude))) return false;
+    self.preferredServiceAreas.push({ id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, place: name, latitude, longitude });
+    return true;
+  },
+  removeServiceArea(id: string) {
+    const area = self.preferredServiceAreas.find((a) => a.id === id);
+    if (area) self.preferredServiceAreas.remove(area);
   },
   addTransportService(name, address, officeNumber, themeColor){
       self.name=name;
@@ -1041,6 +1069,7 @@ const TransportService = types.model({
     self.drivers = Driver[0];
     self.owners = Owner[0];
     self.vehicles = Vehicle[0];
+    self.preferredServiceAreas = cast([]);
   },
 }))
 

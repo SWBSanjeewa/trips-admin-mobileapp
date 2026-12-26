@@ -172,6 +172,9 @@ const LocationAdd = ({ navigation }): React.ReactElement => {
 		} else if (p.id == "preferred-place") {
 			// Back to the open preferred place, which keeps what was typed.
 			navigation.popTo(p.returnroute, { preferredPlace: { place: name, latitude: region.latitude, longitude: region.longitude, at: Date.now() } }, { merge: true });
+		} else if (p.id == "service-area") {
+			// Back to the open transport service, which keeps its unsaved changes.
+			navigation.popTo(p.returnroute, { serviceArea: { place: name, latitude: region.latitude, longitude: region.longitude, at: Date.now() } }, { merge: true });
 		} else if (p.id == "tour-plan-place") {
 			// Back to the open plan item, which keeps what was typed.
 			navigation.popTo(p.returnroute, { planPlace: { place: name, latitude: region.latitude, longitude: region.longitude, at: Date.now() } }, { merge: true });
