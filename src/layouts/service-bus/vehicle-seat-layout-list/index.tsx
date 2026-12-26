@@ -660,6 +660,18 @@ export default observer(React.forwardRef(({ navigation,addCallback, add },ref) =
 							{doors.length > 0 && <View style={styles.tag}><RNText style={styles.tagText}>Door {doors.join(", ")}</RNText></View>}
 						</View>
 					)}
+					{!!(item.id || item._id) && (
+						<TouchableOpacity
+							style={styles.vehiclesButton}
+							onPress={() => navigation.navigate("SeatLayoutVehicles", { id: item.id || item._id, title: item.title || "Vehicles" })}
+							hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+							activeOpacity={0.8}
+							accessibilityRole="button"
+							accessibilityLabel={`Vehicles with ${item.title || "this layout"}`}>
+							<MaterialIcons name="airport-shuttle" size={14} color={PRIMARY} />
+							<RNText style={styles.vehiclesButtonText}>Vehicles</RNText>
+						</TouchableOpacity>
+					)}
 				</View>
 				<TouchableOpacity
 					style={styles.moreButton}
@@ -887,6 +899,24 @@ const styles = StyleSheet.create({
 		flexDirection: "row",
 		flexWrap: "wrap",
 		marginTop: 6,
+	},
+	vehiclesButton: {
+		flexDirection: "row",
+		alignItems: "center",
+		alignSelf: "flex-start",
+		gap: 4,
+		marginTop: 8,
+		paddingHorizontal: 10,
+		paddingVertical: 5,
+		borderRadius: 999,
+		backgroundColor: "#EEF2FF",
+		borderWidth: 1,
+		borderColor: "#C7D2FE",
+	},
+	vehiclesButtonText: {
+		fontSize: 12,
+		fontWeight: "800",
+		color: PRIMARY,
 	},
 	tag: {
 		backgroundColor: "#F3F4F6",
