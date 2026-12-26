@@ -12,6 +12,7 @@ import { BASE_URL } from "../../../config";
 import { routeBusTypes } from "../../../app/routes-common";
 import { getComfortClassStyle } from "../../../app/schedule-format";
 import type { PreferredVehicleData } from "../../../store/TourStore";
+import { savePreferredVehicles } from "../../../app/preferred-vehicles";
 
 const PRIMARY = "#4F46E5";
 
@@ -27,11 +28,6 @@ const call = (number: string) => Linking.openURL("tel:" + number.replace(/[^\d+]
 
 const COMFORT_CLASSES = routeBusTypes.map((t) => t.name);
 const MAX_PREFERRED_VEHICLES = 20;
-const errorMessage = (err: any): string => {
-	if (err?.response) return err.response.data?.message || `The server returned an error (${err.response.status}).`;
-	if (err?.request) return "Please check your connection and try again.";
-	return err?.message || "Please try again.";
-};
 
 /**
  * The vehicles that use one seat layout, by transport service.
@@ -117,15 +113,10 @@ const SeatLayoutVehicles = ({ navigation }): React.ReactElement => {
 			: current.filter((p) => !isThis(p));
 		setSaving(vehicleKey(v));
 		try {
-			const body = { preferredVehicles: next.map(({ comfortClass: c, transportServiceId, vehicleId }) => ({ comfortClass: c, transportServiceId, vehicleId })) };
-			const response = await axios.put(`${BASE_URL}/tours/${encodeURIComponent(tourId)}/preferredVehicles`, body, {
-				headers: { Accept: "application/json", token: appStore.user.accessToken },
-			});
-			if (response.data?.success !== "true") throw new Error(response.data?.message || "The server refused the change");
+			await savePreferredVehicles(tourId, appStore.user.accessToken, next);
 			if (tour.id === tourId) tour.setPreferredVehicles(next);
-		} catch (err) {
-			console.log(err);
-			Alert.alert("Not saved", errorMessage(err));
+		} catch (err: any) {
+			Alert.alert("Not saved", err.message);
 		} finally {
 			setSaving("");
 		}

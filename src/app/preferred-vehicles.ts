@@ -2,6 +2,10 @@
 // The layouts the tour's schedules use come first, in their order, even with no vehicles yet. Then other
 // layouts of preferred vehicles, then vehicles without a known layout, then "any vehicle" entries.
 
+import axios from "axios";
+
+import { BASE_URL } from "../config";
+
 export const ANY_VEHICLE_KEY = "any";
 export const NO_LAYOUT_KEY = "none";
 
@@ -37,4 +41,22 @@ export const groupBySeatLayout = (list: any[] = [], scheduleLayouts: ScheduleSea
 	});
 	const last = (g: SeatLayoutGroup, i: number) => (i < fromSchedules ? 0 : g.key === NO_LAYOUT_KEY ? 2 : g.key === ANY_VEHICLE_KEY ? 3 : 1);
 	return groups.map((g, i) => ({ g, i })).sort((a, b) => last(a.g, a.i) - last(b.g, b.i) || a.i - b.i).map(({ g }) => g);
+};
+
+/**
+ * Saves a tour's whole preferred vehicles list, in its order; the server only takes the ids.
+ * Throws with a message to show when it is not saved.
+ */
+export const savePreferredVehicles = async (tourId: string, token: string, list: { comfortClass: string; transportServiceId: string; vehicleId: string }[]): Promise<void> => {
+	try {
+		const body = { preferredVehicles: list.map(({ comfortClass, transportServiceId, vehicleId }) => ({ comfortClass, transportServiceId, vehicleId })) };
+		const response = await axios.put(`${BASE_URL}/tours/${encodeURIComponent(tourId)}/preferredVehicles`, body, {
+			headers: { Accept: "application/json", token }, timeout: 20000,
+		});
+		if (response.data?.success !== "true") throw new Error(response.data?.message || "The server refused the change");
+	} catch (err: any) {
+		console.log(err);
+		throw new Error(err?.response ? err.response.data?.message || `The server returned an error (${err.response.status}).`
+			: err?.request ? "Please check your connection and try again." : err?.message || "Please try again.");
+	}
 };

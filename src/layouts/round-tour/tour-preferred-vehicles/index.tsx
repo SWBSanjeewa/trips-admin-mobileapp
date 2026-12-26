@@ -1,5 +1,5 @@
-import React from "react";
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import React, { useState } from "react";
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
@@ -9,11 +9,12 @@ import { useStore } from "mobx-store-provider";
 import AppStore from "../../../store/AppStore";
 import { routeBusTypes } from "../../../app/routes-common";
 import { getComfortClassStyle } from "../../../app/schedule-format";
-import { ANY_VEHICLE_KEY, NO_LAYOUT_KEY, isSeatLayoutKey, seatLayoutKeyOf } from "../../../app/preferred-vehicles";
+import { ANY_VEHICLE_KEY, NO_LAYOUT_KEY, isSeatLayoutKey, savePreferredVehicles, seatLayoutKeyOf } from "../../../app/preferred-vehicles";
+import type { PreferredVehicleData } from "../../../store/TourStore";
 
 const PRIMARY = "#4F46E5";
 
-type Entry = { rank: number; vehicleId: string; vehicleTitle: string; vehicleType: string; regNumber: string; classes: string[] };
+type Entry = { rank: number; transportServiceId: string; vehicleId: string; vehicleTitle: string; vehicleType: string; regNumber: string; classes: string[] };
 type ServiceGroup = { transportServiceId: string; name: string; entries: Entry[] };
 
 /**
@@ -34,10 +35,15 @@ const TourPreferredVehicles = (): React.ReactElement => {
 		: getComfortClassStyle(comfortClass);
 	const classInfo = routeBusTypes.find((t) => t.name === comfortClass);
 
+	const tour = appStore.tour;
+	const [tourId] = useState<string>(tour.id);
+	const [removing, setRemoving] = useState("");
+	const inList = (v: any) => byLayout ? seatLayoutKeyOf(v) === seatLayoutKey : v.comfortClass === comfortClass;
+
 	// In order of preference; each service is placed where its most wanted vehicle is.
 	const groups: ServiceGroup[] = [];
 	appStore.tour.preferredVehicles
-		.filter((v: any) => byLayout ? seatLayoutKeyOf(v) === seatLayoutKey : v.comfortClass === comfortClass)
+		.filter(inList)
 		.forEach((v: any, i: number) => {
 			let group = groups.find((g) => g.transportServiceId === v.transportServiceId);
 			if (!group) {
@@ -49,11 +55,46 @@ const TourPreferredVehicles = (): React.ReactElement => {
 				if (v.comfortClass && !same.classes.includes(v.comfortClass)) same.classes.push(v.comfortClass);
 				return;
 			}
-			group.entries.push({ rank: i + 1, vehicleId: v.vehicleId, vehicleTitle: v.vehicleTitle, vehicleType: v.vehicleType, regNumber: v.regNumber, classes: v.comfortClass ? [v.comfortClass] : [] });
+			group.entries.push({ rank: i + 1, transportServiceId: v.transportServiceId, vehicleId: v.vehicleId, vehicleTitle: v.vehicleTitle, vehicleType: v.vehicleType, regNumber: v.regNumber, classes: v.comfortClass ? [v.comfortClass] : [] });
 		});
 	const count = groups.reduce((sum, g) => sum + g.entries.length, 0);
 	// A real layout's vehicles can be added from the list of the vehicles that use it.
 	const canAdd = byLayout && isSeatLayoutKey(seatLayoutKey) && appStore.user.isAdmin;
+	const entryKey = (e: Entry) => `${e.transportServiceId}_${e.vehicleId}`;
+	const isEntry = (e: Entry, v: any) => inList(v) && v.transportServiceId === e.transportServiceId && v.vehicleId === e.vehicleId;
+	const nameOf = (e: Entry) => e.vehicleId ? (e.vehicleTitle || e.regNumber || "this vehicle") : "Any vehicle";
+
+	// Takes the vehicle out of this list: for one of its classes, or all of them, when listed by seat layout.
+	const remove = async (e: Entry, onlyClass?: string) => {
+		if (removing || tour.id !== tourId) return;
+		const current: PreferredVehicleData[] = tour.preferredVehicles.map((v: any) => ({ ...v }));
+		const next = current.filter((v) => !(isEntry(e, v) && (!onlyClass || v.comfortClass === onlyClass)));
+		setRemoving(entryKey(e));
+		try {
+			await savePreferredVehicles(tourId, appStore.user.accessToken, next);
+			if (tour.id === tourId) tour.setPreferredVehicles(next);
+		} catch (err: any) {
+			Alert.alert("Not removed", err.message);
+		} finally {
+			setRemoving("");
+		}
+	};
+	const onRemovePress = (e: Entry) => {
+		const where = byLayout ? "" : ` for ${comfortClass || "this class"}`;
+		if (byLayout && e.classes.length > 1) {
+			Alert.alert(`Remove ${nameOf(e)}?`, `It is preferred for ${e.classes.join(", ")}.`, [
+				...e.classes.map((name) => ({ text: `Only ${name}`, onPress: () => remove(e, name) })),
+				{ text: "All classes", style: "destructive" as const, onPress: () => remove(e) },
+				{ text: "Cancel", style: "cancel" as const },
+			]);
+			return;
+		}
+		Alert.alert(`Remove ${nameOf(e)}?`, `It will no longer be a preferred vehicle${where} of ${tour.title || "this tour"}.`, [
+			{ text: "Cancel", style: "cancel" },
+			{ text: "Remove", style: "destructive", onPress: () => remove(e) },
+		]);
+	};
+
 	const onAddPress = () => navigation.navigate("SeatLayoutVehicles", {
 		id: seatLayoutKey, title: params.seatLayoutTitle || "Seat layout", forTour: true, comfortClasses: params.comfortClasses || [],
 	});
@@ -110,6 +151,15 @@ const TourPreferredVehicles = (): React.ReactElement => {
 									</View>
 								)}
 							</View>
+							{appStore.user.isAdmin && (
+								<TouchableOpacity style={[styles.removeBtn, !!removing && removing !== entryKey(e) && { opacity: 0.4 }]}
+									onPress={() => onRemovePress(e)} disabled={!!removing} hitSlop={8}
+									accessibilityRole="button" accessibilityLabel={`Remove ${nameOf(e)} from the preferred vehicles`}>
+									{removing === entryKey(e)
+										? <ActivityIndicator size="small" color="#DC2626" />
+										: <MaterialIcons name="delete-outline" size={20} color="#DC2626" />}
+								</TouchableOpacity>
+							)}
 						</View>
 					))}
 				</View>
@@ -156,6 +206,7 @@ const styles = StyleSheet.create({
 	emptyTitle: { marginTop: 10, fontSize: 15, fontWeight: "800", color: "#1E1B4B" },
 	emptyText: { marginTop: 4, fontSize: 13, color: "#6B7280", textAlign: "center" },
 	editBtn: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 14, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 12, backgroundColor: "#EEF2FF" },
+	removeBtn: { width: 36, height: 36, borderRadius: 18, marginLeft: 8, backgroundColor: "#FEF2F2", alignItems: "center", justifyContent: "center" },
 	addBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 12, paddingVertical: 12, borderRadius: 14, backgroundColor: PRIMARY },
 	addText: { fontSize: 14, fontWeight: "800", color: "#FFFFFF" },
 	editText: { fontSize: 14, fontWeight: "700", color: PRIMARY },
