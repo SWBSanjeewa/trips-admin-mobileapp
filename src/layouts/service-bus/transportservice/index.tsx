@@ -202,6 +202,16 @@ const TransportService = ({ navigation }): React.ReactElement => {
 		});
 	};
 
+	// The map page, with all the parking locations, opened on this one. Unsaved ones show too.
+	const onParkingLocationPress = (location: { id: string }) => {
+		const service = appStore.transportService;
+		navigation.navigate("ParkingLocationMap", {
+			serviceName: service.name || "Parking Locations",
+			selectedId: location.id,
+			locations: service.parkingLocations.map((l) => ({ id: l.id, location_name: l.location_name, latitude: l.latitude, longitude: l.longitude })),
+		});
+	};
+
 	const onRemoveParkingLocationPress = (id: string) => {
 		appStore.transportService.removeParkingLocation(id);
 		setDirty(true);
@@ -401,10 +411,19 @@ const TransportService = ({ navigation }): React.ReactElement => {
 				)}
 				{parkingLocations.map((location) => (
 					<View key={location.id} style={[styles.row, styles.rowDivider]}>
-						<View style={[styles.rowIcon, { backgroundColor: "#EFF6FF" }]}>
-							<MaterialIcons name="local-parking" size={19} color="#1D4ED8" />
-						</View>
-						<RNText style={[styles.rowTitle, { flex: 1 }]} numberOfLines={2}>{location.location_name}</RNText>
+						<TouchableOpacity style={styles.parkingOpen} onPress={() => onParkingLocationPress(location)} activeOpacity={0.75}
+							accessibilityRole="button" accessibilityLabel={`${location.location_name}. Show on the map.`}>
+							<View style={[styles.rowIcon, { backgroundColor: "#EFF6FF" }]}>
+								<MaterialIcons name="local-parking" size={19} color="#1D4ED8" />
+							</View>
+							<View style={{ flex: 1 }}>
+								<RNText style={styles.rowTitle} numberOfLines={2}>{location.location_name}</RNText>
+								<View style={styles.parkingMapHint}>
+									<MaterialIcons name="map" size={13} color="#1D4ED8" />
+									<RNText style={styles.parkingMapText}>Show on map</RNText>
+								</View>
+							</View>
+						</TouchableOpacity>
 						<TouchableOpacity
 							style={styles.areaRemove}
 							onPress={() => onRemoveParkingLocationPress(location.id)}
@@ -699,6 +718,9 @@ const styles = StyleSheet.create({
 		paddingTop: 12,
 		paddingBottom: 4,
 	},
+	parkingOpen: { flex: 1, flexDirection: "row", alignItems: "center" },
+	parkingMapHint: { flexDirection: "row", alignItems: "center", gap: 3, marginTop: 2 },
+	parkingMapText: { fontSize: 12, fontWeight: "600", color: "#1D4ED8" },
 	areaRemove: {
 		width: 32,
 		height: 32,

@@ -123,6 +123,7 @@ import { TransportServiceVehicleSelectScreen } from "../scenes/round-tour/transp
 import { VehicleSeatLayoutsListScreen } from "../scenes/auth/vehicle-seat-layout-list.component";
 import { TransportServiceVehicleSeatLayoutsListScreen } from "../scenes/auth/transport-service-vehicle-seat-layout-list.component";
 import { SeatLayoutVehiclesScreen } from "../scenes/auth/seat-layout-vehicles.component";
+import { ParkingLocationMapScreen } from "../scenes/auth/parking-location-map.component";
 const Stack = createNativeStackNavigator();
 
 export const AppNavigator = (): React.ReactElement => {
@@ -257,6 +258,7 @@ export const AppNavigator = (): React.ReactElement => {
 
 				<Stack.Screen name="VehicleSeatLayoutsList" component={VehicleSeatLayoutsListScreen} />
 				<Stack.Screen name="SeatLayoutVehicles" component={SeatLayoutVehiclesScreen} />
+				<Stack.Screen name="ParkingLocationMap" component={ParkingLocationMapScreen} />
 
 				<Stack.Screen name="TransportServiceVehicleSeatLayoutsList" component={TransportServiceVehicleSeatLayoutsListScreen} />
 				
