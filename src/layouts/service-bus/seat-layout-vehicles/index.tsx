@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Linking, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, Linking, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useRoute } from "@react-navigation/native";
 import { Image } from "expo-image";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
@@ -29,6 +29,13 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const call = (number: string) => Linking.openURL("tel:" + number.replace(/[^\d+]/g, "")).catch(() => {});
 
 const COMFORT_CLASSES = routeBusTypes.map((t) => t.name);
+// Suggestions show from this many characters typed.
+const MIN_SEARCH = 3;
+type SearchBy = "area" | "service";
+const norm = (text: string) => (text || "").trim().toLowerCase();
+// The places a vehicle can be found by: its own service areas and its transport service's.
+const placesOf = (v: Vehicle): string[] => [...(v.serviceAreas || []), ...(v.transportService.serviceAreas || [])]
+	.map((a) => (a.place || "").trim()).filter(Boolean);
 const MAX_PREFERRED_VEHICLES = 20;
 
 /**
@@ -47,6 +54,11 @@ const SeatLayoutVehicles = ({ navigation }): React.ReactElement => {
 	const [tourId] = useState<string>(tour.id);
 	const [comfortClass, setComfortClass] = useState<string>(scheduleClasses[0] || "");
 	const [saving, setSaving] = useState("");
+	// Search by a service area or a transport service name: the text typed, and the suggestion picked.
+	const [searchBy, setSearchBy] = useState<SearchBy>("area");
+	const [query, setQuery] = useState("");
+	const [picked, setPicked] = useState("");
+	const [searchFocused, setSearchFocused] = useState(false);
 
 	const [vehicles, setVehicles] = useState<Vehicle[]>([]);
 	const [loading, setLoading] = useState(true);
@@ -76,16 +88,62 @@ const SeatLayoutVehicles = ({ navigation }): React.ReactElement => {
 		setRefreshing(false);
 	};
 
+	// A picked suggestion matches exactly; typed text (MIN_SEARCH or more) matches part of a name.
+	const searching = !!picked || norm(query).length >= MIN_SEARCH;
+	const matches = (v: Vehicle): boolean => {
+		if (!searching) return true;
+		const names = searchBy === "area" ? placesOf(v) : [v.transportService.name || ""];
+		return picked ? names.some((n) => norm(n) === norm(picked)) : names.some((n) => norm(n).includes(norm(query)));
+	};
+	const shown = useMemo(() => vehicles.filter(matches), [vehicles, searchBy, query, picked]);
+
+	// The drop-down: names containing the text, with how many vehicles each has, most first.
+	const suggestions = useMemo(() => {
+		if (picked || norm(query).length < MIN_SEARCH) return [];
+		const counts = new Map<string, { name: string; count: number }>();
+		for (const v of vehicles) {
+			const names = searchBy === "area" ? placesOf(v) : [v.transportService.name || ""];
+			for (const name of new Set(names.map((n) => n.trim()).filter(Boolean))) {
+				if (!norm(name).includes(norm(query))) continue;
+				const key = norm(name);
+				const entry = counts.get(key) || { name, count: 0 };
+				entry.count += 1;
+				counts.set(key, entry);
+			}
+		}
+		return [...counts.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 8);
+	}, [vehicles, searchBy, query, picked]);
+
+	const onSearchByPress = (by: SearchBy) => {
+		if (by === searchBy) return;
+		setSearchBy(by);
+		setQuery("");
+		setPicked("");
+	};
+	const onQueryChange = (text: string) => {
+		setQuery(text);
+		setPicked("");
+	};
+	const onSuggestionPress = (name: string) => {
+		setQuery(name);
+		setPicked(name);
+		setSearchFocused(false);
+	};
+	const onClearSearch = () => {
+		setQuery("");
+		setPicked("");
+	};
+
 	// One card per transport service, in the order the backend sorted them.
 	const groups = useMemo(() => {
 		const byService = new Map<string, { service: Service; vehicles: Vehicle[] }>();
-		for (const v of vehicles) {
+		for (const v of shown) {
 			const key = v.transportService.id;
 			if (!byService.has(key)) byService.set(key, { service: v.transportService, vehicles: [] });
 			byService.get(key)!.vehicles.push(v);
 		}
 		return [...byService.values()];
-	}, [vehicles]);
+	}, [shown]);
 
 	const vehicleKey = (v: Vehicle) => `${v.transportService.id}_${v.id}`;
 	// The classes each vehicle is already preferred for.
@@ -190,7 +248,7 @@ const SeatLayoutVehicles = ({ navigation }): React.ReactElement => {
 	};
 
 	return (
-		<ScrollView style={styles.screen} contentContainerStyle={styles.content}
+		<ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
 			refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={PRIMARY} />}>
 			{forTour && (
 				<View style={styles.pickCard}>
@@ -237,8 +295,63 @@ const SeatLayoutVehicles = ({ navigation }): React.ReactElement => {
 			)}
 
 			{vehicles.length > 0 && (
+				<View style={styles.searchCard}>
+					<View style={styles.searchTabs}>
+						{([["area", "place", "Service area"], ["service", "business", "Transport service"]] as const).map(([by, icon, label]) => {
+							const on = searchBy === by;
+							return (
+								<TouchableOpacity key={by} style={[styles.searchTab, on && styles.searchTabOn]} onPress={() => onSearchByPress(by)}
+									accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`Search by ${label.toLowerCase()}`}>
+									<MaterialIcons name={icon} size={16} color={on ? "#FFFFFF" : PRIMARY} />
+									<Text style={[styles.searchTabText, on && { color: "#FFFFFF" }]}>{label}</Text>
+								</TouchableOpacity>
+							);
+						})}
+					</View>
+					<View style={[styles.searchBox, searchFocused && styles.searchBoxFocused]}>
+						<MaterialIcons name="search" size={20} color={searchFocused ? PRIMARY : "#9CA3AF"} />
+						<TextInput
+							style={styles.searchInput}
+							value={query}
+							onChangeText={onQueryChange}
+							onFocus={() => setSearchFocused(true)}
+							onBlur={() => setSearchFocused(false)}
+							placeholder={searchBy === "area" ? "Search a town or place" : "Search a transport service"}
+							placeholderTextColor="#9CA3AF"
+							autoCorrect={false}
+							returnKeyType="search"
+							selectionColor={PRIMARY}
+							accessibilityLabel={searchBy === "area" ? "Search by service area" : "Search by transport service name"} />
+						{!!query && (
+							<TouchableOpacity onPress={onClearSearch} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear the search">
+								<MaterialIcons name="cancel" size={18} color="#9CA3AF" />
+							</TouchableOpacity>
+						)}
+					</View>
+					{!!query && !picked && norm(query).length < MIN_SEARCH && (
+						<Text style={styles.searchHint}>Type at least {MIN_SEARCH} letters</Text>
+					)}
+					{suggestions.length > 0 && (
+						<View style={styles.dropdown}>
+							{suggestions.map((sg, i) => (
+								<TouchableOpacity key={sg.name} style={[styles.dropdownRow, i > 0 && styles.dropdownDivider]} onPress={() => onSuggestionPress(sg.name)}
+									accessibilityRole="button" accessibilityLabel={`${sg.name}, ${plural(sg.count, "vehicle", "vehicles")}`}>
+									<MaterialIcons name={searchBy === "area" ? "place" : "business"} size={16} color={searchBy === "area" ? "#047857" : PRIMARY} />
+									<Text style={styles.dropdownText} numberOfLines={1}>{sg.name}</Text>
+									<Text style={styles.dropdownCount}>{plural(sg.count, "vehicle", "vehicles")}</Text>
+								</TouchableOpacity>
+							))}
+						</View>
+					)}
+					{searching && suggestions.length === 0 && shown.length === 0 && (
+						<Text style={styles.searchHint}>No {searchBy === "area" ? "service area" : "transport service"} matches “{query.trim()}”.</Text>
+					)}
+				</View>
+			)}
+
+			{shown.length > 0 && (
 				<Text style={styles.summary}>
-					{plural(vehicles.length, "vehicle", "vehicles")} in {plural(groups.length, "transport service", "transport services")}
+					{searching ? `${plural(shown.length, "vehicle", "vehicles")} of ${vehicles.length}` : plural(vehicles.length, "vehicle", "vehicles")} in {plural(groups.length, "transport service", "transport services")}
 				</Text>
 			)}
 
@@ -338,6 +451,20 @@ const styles = StyleSheet.create({
 	addedButton: { backgroundColor: "#ECFDF5", borderWidth: 1, borderColor: "#A7F3D0" },
 	addText: { fontSize: 13, fontWeight: "800", color: "#FFFFFF" },
 	addedText: { color: "#047857" },
+	searchCard: { backgroundColor: "#FFFFFF", borderRadius: 18, padding: 12, marginBottom: 12, borderWidth: 1, borderColor: "#E0E7FF" },
+	searchTabs: { flexDirection: "row", gap: 8, marginBottom: 10 },
+	searchTab: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 8, borderRadius: 999, backgroundColor: "#EEF2FF" },
+	searchTabOn: { backgroundColor: PRIMARY },
+	searchTabText: { fontSize: 13, fontWeight: "800", color: PRIMARY },
+	searchBox: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1.5, borderColor: "#E5E7EB", backgroundColor: "#F9FAFB" },
+	searchBoxFocused: { borderColor: PRIMARY, backgroundColor: "#FFFFFF" },
+	searchInput: { flex: 1, paddingVertical: 10, fontSize: 15, color: "#111827" },
+	searchHint: { marginTop: 8, marginLeft: 4, fontSize: 12, color: "#6B7280" },
+	dropdown: { marginTop: 6, borderRadius: 12, borderWidth: 1, borderColor: "#E5E7EB", backgroundColor: "#FFFFFF", overflow: "hidden" },
+	dropdownRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 11, paddingHorizontal: 12 },
+	dropdownDivider: { borderTopWidth: 1, borderTopColor: "#F3F4F6" },
+	dropdownText: { flex: 1, fontSize: 14, fontWeight: "600", color: "#1F2937" },
+	dropdownCount: { fontSize: 12, color: "#6B7280" },
 	errorBox: { flexDirection: "row", alignItems: "center", gap: 8, padding: 12, borderRadius: 12, backgroundColor: "#FEF2F2", borderWidth: 1, borderColor: "#FECACA", marginBottom: 12 },
 	errorText: { flex: 1, fontSize: 13, color: "#991B1B" },
 	retry: { fontSize: 14, fontWeight: "800", color: PRIMARY },
