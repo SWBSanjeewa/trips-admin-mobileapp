@@ -13,12 +13,14 @@ import { routeBusTypes } from "../../../app/routes-common";
 import { getComfortClassStyle } from "../../../app/schedule-format";
 import type { PreferredVehicleData } from "../../../store/TourStore";
 import { savePreferredVehicles } from "../../../app/preferred-vehicles";
+import { ServiceAreasLine } from "../../../components/service-areas-line.component";
 
 const PRIMARY = "#4F46E5";
 
 type Owner = { name: string; mobileNumber: string };
-type Service = { id: string; name: string; address: string; officeNumber: string; themeColor: string; owners?: Owner[] };
-type Vehicle = { id: string; title: string; regNumber: string; vehicleType: string; photo: string; transportService: Service };
+type Area = { id: string; place: string; latitude: number; longitude: number };
+type Service = { id: string; name: string; address: string; officeNumber: string; themeColor: string; owners?: Owner[]; serviceAreas?: Area[] };
+type Vehicle = { id: string; title: string; regNumber: string; vehicleType: string; photo: string; serviceAreas?: Area[]; transportService: Service };
 
 const initials = (name: string): string =>
 	(name || "?").trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() || "").join("") || "?";
@@ -155,6 +157,7 @@ const SeatLayoutVehicles = ({ navigation }): React.ReactElement => {
 						)}
 						{!!v.vehicleType && <Text style={styles.metaText}>{v.vehicleType}</Text>}
 					</View>
+					<ServiceAreasLine areas={v.serviceAreas} label="Vehicle" emptyText={forTour ? "Vehicle: no service areas" : undefined} shown={3} />
 					{forTour && classesOf(v).length > 0 && (
 						<View style={styles.classChips}>
 							{classesOf(v).map((name) => {
@@ -257,6 +260,7 @@ const SeatLayoutVehicles = ({ navigation }): React.ReactElement => {
 										<Text style={styles.serviceLineText} numberOfLines={2}>{service.address}</Text>
 									</View>
 								)}
+								<ServiceAreasLine areas={service.serviceAreas} label="Service" emptyText={forTour ? "Service: no service areas" : undefined} shown={3} />
 							</View>
 							<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
 						</TouchableOpacity>

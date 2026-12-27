@@ -16,6 +16,7 @@ import { routeBusTypes, tourTags } from "../../../app/routes-common";
 import { getComfortClassStyle } from "../../../app/schedule-format";
 import type { PreferredVehicleData } from "../../../store/TourStore";
 import { BASE_URL } from "../../../config";
+import { ServiceAreasLine } from "../../../components/service-areas-line.component";
 
 const PRIMARY = "#4F46E5";
 const GOOGLE_PLACES_KEY = "AIzaSyDmFlx79dIq9lzTupQGttpE8m8eQ5ZS5yA";
@@ -66,6 +67,7 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 	const [pickingClass, setPickingClass] = useState("");
 	const [pickedService, setPickedService] = useState<any>(null);
 	const [serviceVehicles, setServiceVehicles] = useState<any[] | null>(null);
+	const [serviceAreas, setServiceAreas] = useState<any[]>([]);
 	const [vehiclesError, setVehiclesError] = useState("");
 	const [titleValue, setTitleValue] = useState("");
 	const [titleError, setTitleError] = useState("");
@@ -186,11 +188,13 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 	const onServicePick = async (service: any) => {
 		setPickedService(service);
 		setServiceVehicles(null);
+		setServiceAreas(service.preferredServiceAreas || []);
 		setVehiclesError("");
 		try {
 			const { data } = await client.get(`/transportServices/${service._id}/vehicles`, config());
 			if (!data || !Array.isArray(data.vehicles || [])) throw new Error("Unexpected vehicles response");
 			setServiceVehicles((data.vehicles || []).filter((v: any) => v.id));
+			setServiceAreas(data.preferredServiceAreas || []);
 		} catch (err) {
 			console.log(err);
 			setVehiclesError(errorMessage(err));
@@ -677,6 +681,7 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 								<Text style={[styles.sheetTitle, { flex: 1, marginLeft: 10, marginBottom: 0 }]} numberOfLines={1}>{pickedService.name || "Transport service"}</Text>
 								{states.vehicles === "saving" ? <ActivityIndicator color={PRIMARY} /> : null}
 							</View>
+							<ServiceAreasLine areas={serviceAreas} label="Service" emptyText="Service: no service areas" shown={4} style={{ marginLeft: 32, marginTop: 6 }} />
 							<ScrollView style={{ marginTop: 12 }} keyboardShouldPersistTaps="handled">
 								{[null, ...(serviceVehicles || [])].map((vehicle: any) => {
 									const added = preferred.some((v) => sameVehicle(v, { comfortClass: pickingClass, transportServiceId: String(pickedService._id), vehicleId: vehicle?.id || "" }));
@@ -689,6 +694,7 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 												<Text style={styles.rowLabel} numberOfLines={1}>
 													{vehicle ? [vehicle.regNumber || vehicle.regNo, vehicle.vehicleType].filter(Boolean).join(" · ") || " " : "Whichever vehicle the service sends"}
 												</Text>
+												{vehicle && <ServiceAreasLine areas={vehicle.serviceAreas} label="Vehicle" emptyText="Vehicle: no service areas" shown={3} />}
 											</View>
 											{added ? <Text style={styles.addedText}>Added</Text> : <MaterialIcons name="add-circle-outline" size={20} color={PRIMARY} />}
 										</TouchableOpacity>
@@ -728,6 +734,7 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 										<View style={styles.rowBody}>
 											<Text style={styles.prefTitle} numberOfLines={1}>{service.name || "Unnamed service"}</Text>
 											{service.address ? <Text style={styles.rowLabel} numberOfLines={1}>{service.address}</Text> : null}
+											<ServiceAreasLine areas={service.preferredServiceAreas} shown={3} />
 										</View>
 										<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
 									</TouchableOpacity>
