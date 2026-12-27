@@ -1,6 +1,7 @@
 import React,{useState,useEffect,useRef} from "react";
 import { StyleSheet, View, Modal, TextInput, ScrollView, ActivityIndicator, Text as RNText, TouchableOpacity, Alert, Linking } from "react-native";
 import AppStore from "../../../store/AppStore";
+import { ParkingLocationsCard, parkingProblem } from "../../../components/parking-locations-card.component";
 import { observer } from "mobx-react";
 import { useStore } from "mobx-store-provider";
 import { toJS } from "mobx";
@@ -40,6 +41,7 @@ const TransportService = ({ navigation }): React.ReactElement => {
 
 	const [nameErrorMessage, setNameErrorMessage] = React.useState<string>("");
 	const [ownersErrorMessage, setOwnersErrorMessage] = React.useState<string>("");
+	const [parkingError, setParkingError] = React.useState<string>("");
 
 	const client = axios.create({
 		baseURL: BASE_URL
@@ -64,6 +66,9 @@ const TransportService = ({ navigation }): React.ReactElement => {
 			setOwnersErrorMessage("Add at least one owner");
 			inputValid = false;
 		}
+		const parking = parkingProblem(appStore.transportService.parkingLocations);
+		setParkingError(parking);
+		if (parking) inputValid = false;
 		return inputValid;
 	};
 
@@ -89,9 +94,9 @@ const TransportService = ({ navigation }): React.ReactElement => {
 			} else {
 				navigation && navigation.navigate("TransportServiceList");
 			}
-		} catch(err) {
+		} catch(err: any) {
 			console.log(err);
-			Alert.alert("Could not save", "Please check your connection and try again.");
+			Alert.alert("Could not save", err?.response?.data?.message || "Please check your connection and try again.");
 		} finally {
 			setSaving(false);
 		}
@@ -183,47 +188,6 @@ const TransportService = ({ navigation }): React.ReactElement => {
 		});
 	};
 
-	// A parking location picked on the map page comes back in the params.
-	const pickedParking = route.params?.parkingLocation;
-	useEffect(() => {
-		if (!pickedParking?.at) return;
-		const added = appStore.transportService.addParkingLocation(pickedParking.location_name, Number(pickedParking.latitude), Number(pickedParking.longitude));
-		if (added) setDirty(true);
-		else Alert.alert("Already added", `${pickedParking.location_name || "That place"} is already a parking location.`);
-	}, [pickedParking?.at]);
-
-	const onAddParkingLocationPress = () => {
-		const locations = appStore.transportService.parkingLocations;
-		const last = locations.length ? locations[locations.length - 1] : undefined;
-		navigation.navigate("LocationAdd", {
-			id: "parking-location",
-			returnroute: "TransportService",
-			...(last ? { latitude: last.latitude, longitude: last.longitude } : {}),
-		});
-	};
-
-	// The map page, with all the parking locations, opened on this one. Unsaved ones show too.
-	const onParkingLocationPress = (location: { id: string }) => {
-		const service = appStore.transportService;
-		navigation.navigate("ParkingLocationMap", {
-			serviceName: service.name || "Parking Locations",
-			selectedId: location.id,
-			locations: service.parkingLocations.map((l) => ({ id: l.id, location_name: l.location_name, latitude: l.latitude, longitude: l.longitude, isDefault: l.isDefault })),
-		});
-	};
-
-	const onDefaultParkingLocationPress = (id: string) => {
-		const location = appStore.transportService.parkingLocations.find((l) => l.id === id);
-		if (!location || location.isDefault) return;
-		appStore.transportService.setDefaultParkingLocation(id);
-		setDirty(true);
-	};
-
-	const onRemoveParkingLocationPress = (id: string) => {
-		appStore.transportService.removeParkingLocation(id);
-		setDirty(true);
-	};
-
 	const onRemoveServiceAreaPress = (id: string) => {
 		appStore.transportService.removeServiceArea(id);
 		setDirty(true);
@@ -244,7 +208,6 @@ const TransportService = ({ navigation }): React.ReactElement => {
 	const driverCount = (service.drivers || []).length;
 	const vehicleCount = (service.vehicles || []).length;
 	const serviceAreas = service.preferredServiceAreas || [];
-	const parkingLocations = service.parkingLocations || [];
 	const hasChanges = dirty || (peopleBaseline.current !== null && peopleSignature() !== peopleBaseline.current);
 
 	const renderRow = (
@@ -410,60 +373,10 @@ const TransportService = ({ navigation }): React.ReactElement => {
 				</TouchableOpacity>
 			</View>
 
-			{/* Parking locations */}
-			<RNText style={styles.sectionTitle}>Parking Locations</RNText>
-			<View style={styles.card}>
-				{parkingLocations.length === 0 && (
-					<RNText style={styles.areaEmpty}>No parking locations yet. Add the places where this service keeps its vehicles.</RNText>
-				)}
-				{parkingLocations.map((location) => (
-					<View key={location.id} style={[styles.row, styles.rowDivider]}>
-						<TouchableOpacity style={styles.parkingOpen} onPress={() => onParkingLocationPress(location)} activeOpacity={0.75}
-							accessibilityRole="button" accessibilityLabel={`${location.location_name}. Show on the map.`}>
-							<View style={[styles.rowIcon, { backgroundColor: "#EFF6FF" }]}>
-								<MaterialIcons name="local-parking" size={19} color="#1D4ED8" />
-							</View>
-							<View style={{ flex: 1 }}>
-								<RNText style={styles.rowTitle} numberOfLines={2}>{location.location_name}</RNText>
-								{location.isDefault && (
-									<View style={styles.defaultBadge}>
-										<MaterialIcons name="star" size={11} color="#B45309" />
-										<RNText style={styles.defaultBadgeText}>DEFAULT</RNText>
-									</View>
-								)}
-								<View style={styles.parkingMapHint}>
-									<MaterialIcons name="map" size={13} color="#1D4ED8" />
-									<RNText style={styles.parkingMapText}>Show on map</RNText>
-								</View>
-							</View>
-						</TouchableOpacity>
-						<TouchableOpacity
-							style={[styles.areaRemove, location.isDefault && styles.defaultOn]}
-							onPress={() => onDefaultParkingLocationPress(location.id)}
-							hitSlop={8}
-							accessibilityRole="button"
-							accessibilityState={{ selected: location.isDefault }}
-							accessibilityLabel={location.isDefault ? `${location.location_name} is the default parking location` : `Make ${location.location_name} the default parking location`}>
-							<MaterialIcons name={location.isDefault ? "star" : "star-outline"} size={19} color={location.isDefault ? "#D97706" : "#9CA3AF"} />
-						</TouchableOpacity>
-						<TouchableOpacity
-							style={styles.areaRemove}
-							onPress={() => onRemoveParkingLocationPress(location.id)}
-							hitSlop={8}
-							accessibilityRole="button"
-							accessibilityLabel={`Remove ${location.location_name}`}>
-							<MaterialIcons name="close" size={18} color="#6B7280" />
-						</TouchableOpacity>
-					</View>
-				))}
-				<TouchableOpacity style={styles.row} onPress={onAddParkingLocationPress} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Add parking location">
-					<View style={[styles.rowIcon, { backgroundColor: "#EEF2FF" }]}>
-						<MaterialIcons name="add-location-alt" size={19} color={PRIMARY} />
-					</View>
-					<RNText style={[styles.rowTitle, { flex: 1, color: PRIMARY }]}>Add parking location</RNText>
-					<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
-				</TouchableOpacity>
-			</View>
+			{/* Parking locations: one of them is the default, needed to save */}
+			<RNText style={styles.sectionTitle}>Parking Locations <RNText style={{ color: "#DC2626" }}>*</RNText></RNText>
+			<ParkingLocationsCard returnRoute="TransportService" error={parkingError}
+				onChange={() => { setDirty(true); setParkingError(""); }} />
 
 			{/* Fleet */}
 			<RNText style={styles.sectionTitle}>Fleet</RNText>
@@ -740,12 +653,6 @@ const styles = StyleSheet.create({
 		paddingTop: 12,
 		paddingBottom: 4,
 	},
-	parkingOpen: { flex: 1, flexDirection: "row", alignItems: "center" },
-	parkingMapHint: { flexDirection: "row", alignItems: "center", gap: 3, marginTop: 2 },
-	parkingMapText: { fontSize: 12, fontWeight: "600", color: "#1D4ED8" },
-	defaultBadge: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 3, marginTop: 3, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, backgroundColor: "#FEF3C7" },
-	defaultBadgeText: { fontSize: 10, fontWeight: "800", color: "#B45309", letterSpacing: 0.4 },
-	defaultOn: { backgroundColor: "#FEF3C7" },
 	areaRemove: {
 		width: 32,
 		height: 32,

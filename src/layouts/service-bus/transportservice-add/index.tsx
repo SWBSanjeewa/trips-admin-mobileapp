@@ -2,6 +2,7 @@ import { useRoute } from "@react-navigation/native";
 import React,{useState} from "react";
 import { StyleSheet, View, Modal, TextInput, ScrollView, Text as RNText, TouchableOpacity, ActivityIndicator, Alert, KeyboardAvoidingView, Platform } from "react-native";
 import AppStore from "../../../store/AppStore";
+import { ParkingLocationsCard, parkingProblem } from "../../../components/parking-locations-card.component";
 import { observer } from "mobx-react";
 import { useStore } from "mobx-store-provider";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
@@ -29,6 +30,7 @@ const TransportServiceAdd = ({ navigation }): React.ReactElement => {
 	const [focused, setFocused] = useState<string>("");
 	const [nameErrorMessage, setNameErrorMessage] = useState<string>("");
 	const [ownerErrorMessage, setOwnerErrorMessage] = useState<string>("");
+	const [parkingError, setParkingError] = useState<string>("");
 	const [showModal, setShowModal] = useState(false);
 	const [submitting, setSubmitting] = useState(false);
 
@@ -51,6 +53,9 @@ const TransportServiceAdd = ({ navigation }): React.ReactElement => {
 			setOwnerErrorMessage("Add at least one owner");
 			inputValid = false;
 		}
+		const parking = parkingProblem(service.parkingLocations);
+		setParkingError(parking);
+		if (parking) inputValid = false;
 		return inputValid;
 	};
 
@@ -78,9 +83,9 @@ const TransportServiceAdd = ({ navigation }): React.ReactElement => {
 			} else {
 				navigation && navigation.navigate("TransportServiceList");
 			}
-		} catch(err) {
+		} catch(err: any) {
 			console.log(err);
-			Alert.alert("Could not create", "Please check your connection and try again.");
+			Alert.alert("Could not create", err?.response?.data?.message || "Please check your connection and try again.");
 		} finally {
 			setSubmitting(false);
 		}
@@ -233,6 +238,10 @@ const TransportServiceAdd = ({ navigation }): React.ReactElement => {
 				{renderRow("airport-shuttle", "#047857", "#ECFDF5", "Vehicles", "Optional, can be added later", vehicleCount,
 					() => navigation.navigate("TransportServiceVehicles"), { last: true })}
 			</View>
+
+			{/* Parking locations: one of them is the default, needed to create the service */}
+			<RNText style={styles.sectionTitle}>Parking locations<RNText style={styles.required}> *</RNText></RNText>
+			<ParkingLocationsCard returnRoute="TransportServiceAdd" error={parkingError} onChange={() => setParkingError("")} />
 		</ScrollView>
 
 		<View style={styles.footer}>
