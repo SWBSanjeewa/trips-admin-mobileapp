@@ -175,7 +175,7 @@ const TransportService = ({ navigation }): React.ReactElement => {
 		if (!pickedArea?.at) return;
 		const added = appStore.transportService.addServiceArea(pickedArea.place, Number(pickedArea.latitude), Number(pickedArea.longitude));
 		if (added) setDirty(true);
-		else Alert.alert("Already added", `${pickedArea.place || "That place"} is already a preferred service area.`);
+		else Alert.alert("Already added", `${pickedArea.place || "That place"} is already a service area.`);
 	}, [pickedArea?.at]);
 
 	const onAddServiceAreaPress = () => {
@@ -342,8 +342,8 @@ const TransportService = ({ navigation }): React.ReactElement => {
 				</TouchableOpacity>
 			</View>
 
-			{/* Preferred service area */}
-			<RNText style={styles.sectionTitle}>Preferred Service Area</RNText>
+			{/* Service areas (preferredServiceAreas) */}
+			<RNText style={styles.sectionTitle}>Service Areas</RNText>
 			<View style={styles.card}>
 				{serviceAreas.length === 0 && (
 					<RNText style={styles.areaEmpty}>No areas yet. Add the towns or places this service would rather work in.</RNText>
