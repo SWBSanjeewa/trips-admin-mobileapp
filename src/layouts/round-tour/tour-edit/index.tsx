@@ -681,7 +681,7 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 								<Text style={[styles.sheetTitle, { flex: 1, marginLeft: 10, marginBottom: 0 }]} numberOfLines={1}>{pickedService.name || "Transport service"}</Text>
 								{states.vehicles === "saving" ? <ActivityIndicator color={PRIMARY} /> : null}
 							</View>
-							<ServiceAreasLine areas={serviceAreas} label="Service" emptyText="Service: no service areas" shown={4} style={{ marginLeft: 32, marginTop: 6 }} />
+							<ServiceAreasLine areas={serviceAreas} label="Service" shown={4} style={{ marginLeft: 32, marginTop: 6 }} />
 							<ScrollView style={{ marginTop: 12 }} keyboardShouldPersistTaps="handled">
 								{[null, ...(serviceVehicles || [])].map((vehicle: any) => {
 									const added = preferred.some((v) => sameVehicle(v, { comfortClass: pickingClass, transportServiceId: String(pickedService._id), vehicleId: vehicle?.id || "" }));
@@ -694,7 +694,7 @@ const TourEdit = ({ navigation }): React.ReactElement => {
 												<Text style={styles.rowLabel} numberOfLines={1}>
 													{vehicle ? [vehicle.regNumber || vehicle.regNo, vehicle.vehicleType].filter(Boolean).join(" · ") || " " : "Whichever vehicle the service sends"}
 												</Text>
-												{vehicle && <ServiceAreasLine areas={vehicle.serviceAreas} label="Vehicle" emptyText="Vehicle: no service areas" shown={3} />}
+												{vehicle && <ServiceAreasLine areas={vehicle.serviceAreas} label="Vehicle" shown={3} />}
 											</View>
 											{added ? <Text style={styles.addedText}>Added</Text> : <MaterialIcons name="add-circle-outline" size={20} color={PRIMARY} />}
 										</TouchableOpacity>

@@ -157,7 +157,7 @@ const SeatLayoutVehicles = ({ navigation }): React.ReactElement => {
 						)}
 						{!!v.vehicleType && <Text style={styles.metaText}>{v.vehicleType}</Text>}
 					</View>
-					<ServiceAreasLine areas={v.serviceAreas} label="Vehicle" emptyText={forTour ? "Vehicle: no service areas" : undefined} shown={3} />
+					<ServiceAreasLine areas={v.serviceAreas} label="Vehicle" shown={3} />
 					{forTour && classesOf(v).length > 0 && (
 						<View style={styles.classChips}>
 							{classesOf(v).map((name) => {
@@ -260,7 +260,7 @@ const SeatLayoutVehicles = ({ navigation }): React.ReactElement => {
 										<Text style={styles.serviceLineText} numberOfLines={2}>{service.address}</Text>
 									</View>
 								)}
-								<ServiceAreasLine areas={service.serviceAreas} label="Service" emptyText={forTour ? "Service: no service areas" : undefined} shown={3} />
+								<ServiceAreasLine areas={service.serviceAreas} label="Service" shown={3} />
 							</View>
 							<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
 						</TouchableOpacity>
