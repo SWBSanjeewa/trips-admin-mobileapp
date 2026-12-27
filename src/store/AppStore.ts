@@ -907,6 +907,7 @@ const ParkingLocation = types.model({
   location_name: types.optional(types.string, ""),
   latitude: types.optional(types.number, 0),
   longitude: types.optional(types.number, 0),
+  isDefault: types.optional(types.boolean, false),   // the service's main parking place; at most one
 });
 
 const TransportService = types.model({
@@ -940,18 +941,31 @@ const TransportService = types.model({
     self.preferredServiceAreas = cast(readServiceAreaList(transportService.preferredServiceAreas));
     self.parkingLocations = cast((transportService.parkingLocations || [])
       .filter((l) => l && l.location_name && Number.isFinite(Number(l.latitude)) && Number.isFinite(Number(l.longitude)))
-      .map((l) => ({ id: String(l.id || ""), location_name: String(l.location_name), latitude: Number(l.latitude), longitude: Number(l.longitude) })));
+      .map((l) => ({ id: String(l.id || ""), location_name: String(l.location_name), latitude: Number(l.latitude), longitude: Number(l.longitude), isDefault: l.isDefault === true })));
+    // At most one default: the first one marked.
+    let seenDefault = false;
+    self.parkingLocations.forEach((l) => { if (l.isDefault) { if (seenDefault) l.isDefault = false; seenDefault = true; } });
   },
   // False when that place is already in the list: the same name, or within about 100 m.
   addParkingLocation(locationName: string, latitude: number, longitude: number): boolean {
     const name = (locationName || "").trim();
     if (!name || self.parkingLocations.some((l) => isSameArea({ place: l.location_name, latitude: l.latitude, longitude: l.longitude }, name, latitude, longitude))) return false;
-    self.parkingLocations.push({ id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, location_name: name, latitude, longitude });
+    // The first one added becomes the default.
+    const isDefault = !self.parkingLocations.some((l) => l.isDefault);
+    self.parkingLocations.push({ id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, location_name: name, latitude, longitude, isDefault });
     return true;
   },
+  // Removing the default makes the first one left the default.
   removeParkingLocation(id: string) {
     const location = self.parkingLocations.find((l) => l.id === id);
-    if (location) self.parkingLocations.remove(location);
+    if (!location) return;
+    const wasDefault = location.isDefault;
+    self.parkingLocations.remove(location);
+    if (wasDefault && self.parkingLocations.length) self.parkingLocations[0].isDefault = true;
+  },
+  setDefaultParkingLocation(id: string) {
+    if (!self.parkingLocations.some((l) => l.id === id)) return;
+    self.parkingLocations.forEach((l) => { l.isDefault = l.id === id; });
   },
   // False when that place is already in the list.
   addServiceArea(place: string, latitude: number, longitude: number): boolean {

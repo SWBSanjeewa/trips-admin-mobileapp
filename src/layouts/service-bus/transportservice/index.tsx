@@ -208,8 +208,15 @@ const TransportService = ({ navigation }): React.ReactElement => {
 		navigation.navigate("ParkingLocationMap", {
 			serviceName: service.name || "Parking Locations",
 			selectedId: location.id,
-			locations: service.parkingLocations.map((l) => ({ id: l.id, location_name: l.location_name, latitude: l.latitude, longitude: l.longitude })),
+			locations: service.parkingLocations.map((l) => ({ id: l.id, location_name: l.location_name, latitude: l.latitude, longitude: l.longitude, isDefault: l.isDefault })),
 		});
+	};
+
+	const onDefaultParkingLocationPress = (id: string) => {
+		const location = appStore.transportService.parkingLocations.find((l) => l.id === id);
+		if (!location || location.isDefault) return;
+		appStore.transportService.setDefaultParkingLocation(id);
+		setDirty(true);
 	};
 
 	const onRemoveParkingLocationPress = (id: string) => {
@@ -418,11 +425,26 @@ const TransportService = ({ navigation }): React.ReactElement => {
 							</View>
 							<View style={{ flex: 1 }}>
 								<RNText style={styles.rowTitle} numberOfLines={2}>{location.location_name}</RNText>
+								{location.isDefault && (
+									<View style={styles.defaultBadge}>
+										<MaterialIcons name="star" size={11} color="#B45309" />
+										<RNText style={styles.defaultBadgeText}>DEFAULT</RNText>
+									</View>
+								)}
 								<View style={styles.parkingMapHint}>
 									<MaterialIcons name="map" size={13} color="#1D4ED8" />
 									<RNText style={styles.parkingMapText}>Show on map</RNText>
 								</View>
 							</View>
+						</TouchableOpacity>
+						<TouchableOpacity
+							style={[styles.areaRemove, location.isDefault && styles.defaultOn]}
+							onPress={() => onDefaultParkingLocationPress(location.id)}
+							hitSlop={8}
+							accessibilityRole="button"
+							accessibilityState={{ selected: location.isDefault }}
+							accessibilityLabel={location.isDefault ? `${location.location_name} is the default parking location` : `Make ${location.location_name} the default parking location`}>
+							<MaterialIcons name={location.isDefault ? "star" : "star-outline"} size={19} color={location.isDefault ? "#D97706" : "#9CA3AF"} />
 						</TouchableOpacity>
 						<TouchableOpacity
 							style={styles.areaRemove}
@@ -721,6 +743,9 @@ const styles = StyleSheet.create({
 	parkingOpen: { flex: 1, flexDirection: "row", alignItems: "center" },
 	parkingMapHint: { flexDirection: "row", alignItems: "center", gap: 3, marginTop: 2 },
 	parkingMapText: { fontSize: 12, fontWeight: "600", color: "#1D4ED8" },
+	defaultBadge: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 3, marginTop: 3, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, backgroundColor: "#FEF3C7" },
+	defaultBadgeText: { fontSize: 10, fontWeight: "800", color: "#B45309", letterSpacing: 0.4 },
+	defaultOn: { backgroundColor: "#FEF3C7" },
 	areaRemove: {
 		width: 32,
 		height: 32,

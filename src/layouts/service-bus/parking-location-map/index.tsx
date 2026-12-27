@@ -9,7 +9,7 @@ const PRIMARY = "#4F46E5";
 const PARKING = "#1D4ED8";
 const ZOOM = { latitudeDelta: 0.01, longitudeDelta: 0.01 };
 
-type ParkingLocation = { id: string; location_name: string; latitude: number; longitude: number };
+type ParkingLocation = { id: string; location_name: string; latitude: number; longitude: number; isDefault: boolean };
 
 /**
  * A transport service's parking locations on the map, opened on one of them:
@@ -21,7 +21,7 @@ const ParkingLocationMap = (): React.ReactElement => {
 	const map = useRef<MapView>(null);
 	const locations: ParkingLocation[] = (params.locations || []).filter((l: any) =>
 		l && Number.isFinite(Number(l.latitude)) && Number.isFinite(Number(l.longitude)))
-		.map((l: any) => ({ id: String(l.id || ""), location_name: String(l.location_name || "Parking location"), latitude: Number(l.latitude), longitude: Number(l.longitude) }));
+		.map((l: any) => ({ id: String(l.id || ""), location_name: String(l.location_name || "Parking location"), latitude: Number(l.latitude), longitude: Number(l.longitude), isDefault: l.isDefault === true }));
 	const [selectedId, setSelectedId] = useState<string>(params.selectedId || locations[0]?.id || "");
 	const selected = locations.find((l) => l.id === selectedId) || locations[0];
 
@@ -71,6 +71,12 @@ const ParkingLocationMap = (): React.ReactElement => {
 					<View style={styles.cardIcon}><MaterialIcons name="local-parking" size={22} color={PARKING} /></View>
 					<View style={{ flex: 1 }}>
 						<Text style={styles.cardTitle} numberOfLines={2}>{selected.location_name}</Text>
+						{selected.isDefault && (
+							<View style={styles.defaultBadge}>
+								<MaterialIcons name="star" size={11} color="#B45309" />
+								<Text style={styles.defaultBadgeText}>DEFAULT PARKING</Text>
+							</View>
+						)}
 						{!!params.serviceName && <Text style={styles.cardText} numberOfLines={1}>{params.serviceName}</Text>}
 						<Text style={styles.cardCoords}>{selected.latitude.toFixed(5)}, {selected.longitude.toFixed(5)}</Text>
 					</View>
@@ -107,6 +113,8 @@ const styles = StyleSheet.create({
 	cardRow: { flexDirection: "row", alignItems: "center", gap: 12 },
 	cardIcon: { width: 42, height: 42, borderRadius: 12, backgroundColor: "#EFF6FF", alignItems: "center", justifyContent: "center" },
 	cardTitle: { fontSize: 16, fontWeight: "800", color: "#1E1B4B" },
+	defaultBadge: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 3, marginTop: 3, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, backgroundColor: "#FEF3C7" },
+	defaultBadgeText: { fontSize: 10, fontWeight: "800", color: "#B45309", letterSpacing: 0.4 },
 	cardText: { marginTop: 2, fontSize: 13, color: "#6B7280" },
 	cardCoords: { marginTop: 2, fontSize: 12, color: "#9CA3AF" },
 	actions: { flexDirection: "row", gap: 8, marginTop: 12 },
