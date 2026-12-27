@@ -70,6 +70,7 @@ const VehicleList = ({ navigation }): React.ReactElement => {
 	const [selectedIndex, setSelectedIndex] = useState<number>(-1);
 	const refActions = useRef<any>();
 	const refDeleteConfirm = useRef<any>();
+	const refForm = useRef<ScrollView>(null);
 
 	const client = axios.create({ baseURL: BASE_URL });
 	const config = (): AxiosRequestConfig => ({
@@ -205,7 +206,8 @@ const VehicleList = ({ navigation }): React.ReactElement => {
 		appStore.vehicle.reset();
 	};
 
-	const validate = (): boolean => {
+	// The problems found, also shown at their fields; empty when the form is fine.
+	const validate = (): string[] => {
 		const e: { title?: string; regNumber?: string } = {};
 		if (!form.title.trim()) e.title = "Give the vehicle a name";
 		if (!form.regNumber.trim()) {
@@ -214,11 +216,17 @@ const VehicleList = ({ navigation }): React.ReactElement => {
 			e.regNumber = "Another vehicle already has this number";
 		}
 		setErrors(e);
-		return !e.title && !e.regNumber;
+		return [e.title, e.regNumber].filter(Boolean) as string[];
 	};
 
 	const onSubmit = () => {
-		if (!validate()) return;
+		const problems = validate();
+		if (problems.length) {
+			// The fields are at the top, out of sight from the button.
+			refForm.current?.scrollTo({ y: 0, animated: true });
+			Alert.alert("Can't update the vehicle yet", problems.join("\n"));
+			return;
+		}
 		const details = {
 			title: form.title.trim(),
 			regNumber: form.regNumber.trim().toUpperCase(),
@@ -227,10 +235,16 @@ const VehicleList = ({ navigation }): React.ReactElement => {
 			serviceAreas: form.serviceAreas,
 			parkingLocationId: parkingOf(form.parkingLocationId)?.id || "",
 		};
-		if (formIndex === -1) {
-			service.addVehicleDetails({ id: newId(), ...details });
-		} else if (formIndex !== null) {
-			service.updateVehicleAt(formIndex, details);
+		try {
+			if (formIndex === -1) {
+				service.addVehicleDetails({ id: newId(), ...details });
+			} else if (formIndex !== null) {
+				service.updateVehicleAt(formIndex, details);
+			}
+		} catch (err: any) {
+			console.log(err);
+			Alert.alert("Couldn't update the vehicle", err?.message || "Please try again.");
+			return;
 		}
 		closeForm();
 	};
@@ -402,7 +416,7 @@ const VehicleList = ({ navigation }): React.ReactElement => {
 		const serverIndex = editing ? serverIndexOf(editing, formIndex as number) : -1;
 
 		return (
-			<ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+			<ScrollView ref={refForm} style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
 				<View style={styles.formHeader}>
 					<View style={{ flex: 1 }}>
 						<RNText style={styles.formTitle}>{isAdd ? "Add vehicle" : "Edit vehicle"}</RNText>
