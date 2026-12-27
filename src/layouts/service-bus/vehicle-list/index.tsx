@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect } from "react";
 import {
-	StyleSheet, View, ScrollView, Text as RNText, TouchableOpacity, TextInput, ActivityIndicator,
+	StyleSheet, View, ScrollView, Text as RNText, TouchableOpacity, TextInput, ActivityIndicator, Alert,
 } from "react-native";
 import { useRoute } from "@react-navigation/native";
 import { observer } from "mobx-react";
@@ -10,7 +10,7 @@ import RBSheet from "react-native-raw-bottom-sheet";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { Image } from "expo-image";
 import Galeria from "@nandorojo/galeria/build/GaleriaView";
-import AppStore from "../../../store/AppStore";
+import AppStore, { isSameArea } from "../../../store/AppStore";
 import { vehcileTypes, vehicleTypeIcon } from "../../../app/routes-common";
 import { getSeatLayoutCapacity } from "../../../app/seat-layout-capacity";
 import { SeatLayoutSelectDropdown } from "../../../components/seat-layout-select-dropdown.component";
@@ -41,8 +41,12 @@ type FormState = {
 	regNumber: string;
 	vehicleType: string;
 	vehicleSeatLayoutId: string;
+	serviceAreas: ServiceArea[];
 };
-const EMPTY_FORM: FormState = { title: "", regNumber: "", vehicleType: vehcileTypes[0].name, vehicleSeatLayoutId: "" };
+type ServiceArea = { id: string; place: string; latitude: number; longitude: number };
+const EMPTY_FORM: FormState = { title: "", regNumber: "", vehicleType: vehcileTypes[0].name, vehicleSeatLayoutId: "", serviceAreas: [] };
+const areasText = (areas: ServiceArea[]) =>
+	areas.length <= 2 ? areas.map((a) => a.place).join(", ") : `${areas.slice(0, 2).map((a) => a.place).join(", ")} +${areas.length - 2}`;
 
 const VehicleList = ({ navigation }): React.ReactElement => {
 
@@ -134,6 +138,32 @@ const VehicleList = ({ navigation }): React.ReactElement => {
 		if (route.params?.addRequest && !pickMode) openAdd();
 	}, [route.params?.addRequest]);
 
+	// A service area picked on the map page comes back in the params, for the open form.
+	const pickedArea = route.params?.vehicleServiceArea;
+	useEffect(() => {
+		if (!pickedArea?.at) return;
+		const place = String(pickedArea.place || "").trim();
+		const latitude = Number(pickedArea.latitude), longitude = Number(pickedArea.longitude);
+		if (!place || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+		if (form.serviceAreas.some((a) => isSameArea(a, place, latitude, longitude))) {
+			Alert.alert("Already added", `${place} is already a service area of this vehicle.`);
+			return;
+		}
+		setForm((f) => ({ ...f, serviceAreas: [...f.serviceAreas, { id: newId(), place, latitude, longitude }] }));
+	}, [pickedArea?.at]);
+
+	const onAddServiceAreaPress = () => {
+		const last = form.serviceAreas[form.serviceAreas.length - 1];
+		navigation.navigate("LocationAdd", {
+			id: "vehicle-service-area",
+			returnroute: "TransportServiceVehicles",
+			...(last ? { latitude: last.latitude, longitude: last.longitude } : {}),
+		});
+	};
+
+	const onRemoveServiceAreaPress = (id: string) =>
+		setForm((f) => ({ ...f, serviceAreas: f.serviceAreas.filter((a) => a.id !== id) }));
+
 	const findLayout = (id?: string) => (id ? layouts.find(l => layoutId(l) === id) : undefined);
 
 	// ---------- actions ----------
@@ -158,6 +188,7 @@ const VehicleList = ({ navigation }): React.ReactElement => {
 			regNumber: v.regNumber || "",
 			vehicleType: v.vehicleType || vehcileTypes[0].name,
 			vehicleSeatLayoutId: v.vehicleSeatLayoutId || "",
+			serviceAreas: (v.serviceAreas || []).map((a: any) => ({ id: a.id || newId(), place: a.place, latitude: a.latitude, longitude: a.longitude })),
 		});
 		setErrors({});
 		setFormIndex(index);
@@ -187,6 +218,7 @@ const VehicleList = ({ navigation }): React.ReactElement => {
 			regNumber: form.regNumber.trim().toUpperCase(),
 			vehicleType: form.vehicleType,
 			vehicleSeatLayoutId: form.vehicleSeatLayoutId,
+			serviceAreas: form.serviceAreas,
 		};
 		if (formIndex === -1) {
 			service.addVehicleDetails({ id: newId(), ...details });
@@ -311,6 +343,12 @@ const VehicleList = ({ navigation }): React.ReactElement => {
 						</RNText>
 						{pickMode && <MaterialIcons name="chevron-right" size={22} color="#9CA3AF" style={{ marginLeft: "auto" }} />}
 					</View>
+					{(v.serviceAreas || []).length > 0 && (
+						<View style={styles.layoutRow}>
+							<MaterialIcons name="place" size={14} color="#047857" />
+							<RNText style={styles.layoutText} numberOfLines={1}>{areasText(v.serviceAreas)}</RNText>
+						</View>
+					)}
 				</TouchableOpacity>
 			</View>
 		);
@@ -380,6 +418,32 @@ const VehicleList = ({ navigation }): React.ReactElement => {
 						layouts={layouts}
 						value={form.vehicleSeatLayoutId}
 						onChange={vehicleSeatLayoutId => setForm(f => ({ ...f, vehicleSeatLayoutId }))} />
+				</View>
+
+				<RNText style={styles.sectionTitle}>Service areas</RNText>
+				<View style={[styles.panel, { paddingVertical: 4 }]}>
+					{form.serviceAreas.length === 0 && (
+						<RNText style={styles.areaEmpty}>No areas yet. Add the towns or places this vehicle would rather work in.</RNText>
+					)}
+					{form.serviceAreas.map((area) => (
+						<View key={area.id} style={[styles.areaRow, styles.areaDivider]}>
+							<View style={[styles.areaIcon, { backgroundColor: "#ECFDF5" }]}>
+								<MaterialIcons name="place" size={18} color="#047857" />
+							</View>
+							<RNText style={styles.areaTitle} numberOfLines={2}>{area.place}</RNText>
+							<TouchableOpacity style={styles.areaRemove} onPress={() => onRemoveServiceAreaPress(area.id)} hitSlop={8}
+								accessibilityRole="button" accessibilityLabel={`Remove ${area.place}`}>
+								<MaterialIcons name="close" size={18} color="#6B7280" />
+							</TouchableOpacity>
+						</View>
+					))}
+					<TouchableOpacity style={styles.areaRow} onPress={onAddServiceAreaPress} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Add service area">
+						<View style={[styles.areaIcon, { backgroundColor: "#EEF2FF" }]}>
+							<MaterialIcons name="add-location-alt" size={18} color={PRIMARY} />
+						</View>
+						<RNText style={[styles.areaTitle, { color: PRIMARY }]}>Add service area</RNText>
+						<MaterialIcons name="chevron-right" size={22} color="#9CA3AF" />
+					</TouchableOpacity>
 				</View>
 
 				{!isAdd && (
@@ -636,6 +700,12 @@ const styles = StyleSheet.create({
 	input: { flex: 1, paddingVertical: 12, paddingHorizontal: 8, fontSize: 15, color: "#111827" },
 	errorText: { color: "#DC2626", fontSize: 12, marginTop: 4 },
 
+	areaEmpty: { paddingVertical: 10, color: "#6B7280", fontSize: 13 },
+	areaRow: { flexDirection: "row", alignItems: "center", paddingVertical: 10 },
+	areaDivider: { borderBottomWidth: 1, borderBottomColor: "#F3F4F6" },
+	areaIcon: { width: 34, height: 34, borderRadius: 10, alignItems: "center", justifyContent: "center", marginRight: 12 },
+	areaTitle: { flex: 1, fontSize: 15, fontWeight: "700", color: "#1F2937" },
+	areaRemove: { width: 30, height: 30, borderRadius: 15, backgroundColor: "#F3F4F6", alignItems: "center", justifyContent: "center", marginLeft: 8 },
 	inlineEmpty: { flexDirection: "row", alignItems: "center" },
 	inlineEmptyText: { flex: 1, marginLeft: 8, color: "#6B7280", fontSize: 13 },
 

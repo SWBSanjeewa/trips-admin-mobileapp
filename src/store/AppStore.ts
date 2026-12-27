@@ -144,6 +144,24 @@ const RouteBus = types.model({
 }))
 
 
+// A place on the map where the service would rather work, such as a town.
+const ServiceArea = types.model({
+  id: types.optional(types.string, ""),
+  place: types.optional(types.string, ""),
+  latitude: types.optional(types.number, 0),
+  longitude: types.optional(types.number, 0),
+});
+
+// The same place twice: the same name, or within about 100 m.
+export const isSameArea = (a: { place: string; latitude: number; longitude: number }, place: string, latitude: number, longitude: number) =>
+  a.place.trim().toLowerCase() === place.trim().toLowerCase()
+  || (Math.abs(a.latitude - latitude) < 0.001 && Math.abs(a.longitude - longitude) < 0.001);
+
+// Service areas as sent by the server, without broken entries.
+const readServiceAreaList = (list: any) => (Array.isArray(list) ? list : [])
+  .filter((a) => a && a.place && Number.isFinite(Number(a.latitude)) && Number.isFinite(Number(a.longitude)))
+  .map((a) => ({ id: String(a.id || ""), place: String(a.place), latitude: Number(a.latitude), longitude: Number(a.longitude) }));
+
 const Vehicle = types.model({
   vehicleType: types.optional(types.string, "Van"),
   id: types.optional(types.string, ""),
@@ -151,6 +169,7 @@ const Vehicle = types.model({
   title: types.optional(types.string, ""),
   regNumber: types.optional(types.string, ""),
   photos: types.array(types.string),
+  serviceAreas: types.array(ServiceArea),   // where this vehicle would rather work
   routeBus: types.optional(RouteBus,{}) 
 })
 .actions((self) => ({
@@ -882,19 +901,6 @@ const Bus = types
   })
 );
 
-// A place on the map where the service would rather work, such as a town.
-const ServiceArea = types.model({
-  id: types.optional(types.string, ""),
-  place: types.optional(types.string, ""),
-  latitude: types.optional(types.number, 0),
-  longitude: types.optional(types.number, 0),
-});
-
-// The same place twice: the same name, or within about 100 m.
-const isSameArea = (a: { place: string; latitude: number; longitude: number }, place: string, latitude: number, longitude: number) =>
-  a.place.trim().toLowerCase() === place.trim().toLowerCase()
-  || (Math.abs(a.latitude - latitude) < 0.001 && Math.abs(a.longitude - longitude) < 0.001);
-
 // Where the service keeps its vehicles, picked on the map.
 const ParkingLocation = types.model({
   id: types.optional(types.string, ""),
@@ -928,11 +934,10 @@ const TransportService = types.model({
     self.vehicles = (transportService.vehicles || []).map((v) => ({
       ...v,
       regNumber: v.regNumber || v.regNo || "",
+      serviceAreas: readServiceAreaList(v.serviceAreas),
     }));
     self.countryCode = transportService.countryCode;
-    self.preferredServiceAreas = cast((transportService.preferredServiceAreas || [])
-      .filter((a) => a && a.place && Number.isFinite(Number(a.latitude)) && Number.isFinite(Number(a.longitude)))
-      .map((a) => ({ id: String(a.id || ""), place: String(a.place), latitude: Number(a.latitude), longitude: Number(a.longitude) })));
+    self.preferredServiceAreas = cast(readServiceAreaList(transportService.preferredServiceAreas));
     self.parkingLocations = cast((transportService.parkingLocations || [])
       .filter((l) => l && l.location_name && Number.isFinite(Number(l.latitude)) && Number.isFinite(Number(l.longitude)))
       .map((l) => ({ id: String(l.id || ""), location_name: String(l.location_name), latitude: Number(l.latitude), longitude: Number(l.longitude) })));
@@ -1059,6 +1064,7 @@ const TransportService = types.model({
       regNumber: details.regNumber,
       vehicleType: details.vehicleType,
       vehicleSeatLayoutId: details.vehicleSeatLayoutId || "",
+      serviceAreas: (details.serviceAreas || []).map((a) => ({ ...a })),
     })
   },
   updateVehicleAt(index, details){
@@ -1068,6 +1074,7 @@ const TransportService = types.model({
     vehicle.regNumber = details.regNumber;
     vehicle.vehicleType = details.vehicleType;
     vehicle.vehicleSeatLayoutId = details.vehicleSeatLayoutId || "";
+    vehicle.serviceAreas.replace((details.serviceAreas || []).map((a) => ({ ...a })));
   },
   deleteVehicleAt(index){
     if(index >= 0 && index < self.vehicles.length) self.vehicles.splice(index, 1);
