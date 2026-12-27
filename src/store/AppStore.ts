@@ -170,6 +170,7 @@ const Vehicle = types.model({
   regNumber: types.optional(types.string, ""),
   photos: types.array(types.string),
   serviceAreas: types.array(ServiceArea),   // where this vehicle would rather work
+  parkingLocationId: types.optional(types.string, ""),   // one of the service's parking locations; "" = its default
   routeBus: types.optional(RouteBus,{}) 
 })
 .actions((self) => ({
@@ -936,6 +937,7 @@ const TransportService = types.model({
       ...v,
       regNumber: v.regNumber || v.regNo || "",
       serviceAreas: readServiceAreaList(v.serviceAreas),
+      parkingLocationId: typeof v.parkingLocationId === "string" ? v.parkingLocationId : "",
     }));
     self.countryCode = transportService.countryCode;
     self.preferredServiceAreas = cast(readServiceAreaList(transportService.preferredServiceAreas));
@@ -962,6 +964,9 @@ const TransportService = types.model({
     const wasDefault = location.isDefault;
     self.parkingLocations.remove(location);
     if (wasDefault && self.parkingLocations.length) self.parkingLocations[0].isDefault = true;
+    // Its vehicles move to the default.
+    const fallback = self.parkingLocations.find((l) => l.isDefault)?.id || "";
+    self.vehicles.forEach((v) => { if (v.parkingLocationId === id) v.parkingLocationId = fallback; });
   },
   setDefaultParkingLocation(id: string) {
     if (!self.parkingLocations.some((l) => l.id === id)) return;
@@ -1079,6 +1084,7 @@ const TransportService = types.model({
       vehicleType: details.vehicleType,
       vehicleSeatLayoutId: details.vehicleSeatLayoutId || "",
       serviceAreas: (details.serviceAreas || []).map((a) => ({ ...a })),
+      parkingLocationId: details.parkingLocationId || "",
     })
   },
   updateVehicleAt(index, details){
@@ -1089,6 +1095,7 @@ const TransportService = types.model({
     vehicle.vehicleType = details.vehicleType;
     vehicle.vehicleSeatLayoutId = details.vehicleSeatLayoutId || "";
     vehicle.serviceAreas.replace((details.serviceAreas || []).map((a) => ({ ...a })));
+    vehicle.parkingLocationId = details.parkingLocationId || "";
   },
   deleteVehicleAt(index){
     if(index >= 0 && index < self.vehicles.length) self.vehicles.splice(index, 1);

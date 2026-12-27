@@ -42,9 +42,10 @@ type FormState = {
 	vehicleType: string;
 	vehicleSeatLayoutId: string;
 	serviceAreas: ServiceArea[];
+	parkingLocationId: string;
 };
 type ServiceArea = { id: string; place: string; latitude: number; longitude: number };
-const EMPTY_FORM: FormState = { title: "", regNumber: "", vehicleType: vehcileTypes[0].name, vehicleSeatLayoutId: "", serviceAreas: [] };
+const EMPTY_FORM: FormState = { title: "", regNumber: "", vehicleType: vehcileTypes[0].name, vehicleSeatLayoutId: "", serviceAreas: [], parkingLocationId: "" };
 const areasText = (areas: ServiceArea[]) =>
 	areas.length <= 2 ? areas.map((a) => a.place).join(", ") : `${areas.slice(0, 2).map((a) => a.place).join(", ")} +${areas.length - 2}`;
 
@@ -164,13 +165,17 @@ const VehicleList = ({ navigation }): React.ReactElement => {
 	const onRemoveServiceAreaPress = (id: string) =>
 		setForm((f) => ({ ...f, serviceAreas: f.serviceAreas.filter((a) => a.id !== id) }));
 
+	// A vehicle parks at one of the service's parking locations: the one chosen, else the default.
+	const defaultParking = () => service.parkingLocations.find((l) => l.isDefault) || service.parkingLocations[0];
+	const parkingOf = (id?: string) => (id && service.parkingLocations.find((l) => l.id === id)) || defaultParking();
+
 	const findLayout = (id?: string) => (id ? layouts.find(l => layoutId(l) === id) : undefined);
 
 	// ---------- actions ----------
 
 	const openAdd = () => {
 		appStore.vehicle.reset();
-		setForm(EMPTY_FORM);
+		setForm({ ...EMPTY_FORM, parkingLocationId: defaultParking()?.id || "" });
 		setErrors({});
 		setFormIndex(-1);
 	};
@@ -189,6 +194,7 @@ const VehicleList = ({ navigation }): React.ReactElement => {
 			vehicleType: v.vehicleType || vehcileTypes[0].name,
 			vehicleSeatLayoutId: v.vehicleSeatLayoutId || "",
 			serviceAreas: (v.serviceAreas || []).map((a: any) => ({ id: a.id || newId(), place: a.place, latitude: a.latitude, longitude: a.longitude })),
+			parkingLocationId: parkingOf(v.parkingLocationId)?.id || "",
 		});
 		setErrors({});
 		setFormIndex(index);
@@ -219,6 +225,7 @@ const VehicleList = ({ navigation }): React.ReactElement => {
 			vehicleType: form.vehicleType,
 			vehicleSeatLayoutId: form.vehicleSeatLayoutId,
 			serviceAreas: form.serviceAreas,
+			parkingLocationId: parkingOf(form.parkingLocationId)?.id || "",
 		};
 		if (formIndex === -1) {
 			service.addVehicleDetails({ id: newId(), ...details });
@@ -343,6 +350,14 @@ const VehicleList = ({ navigation }): React.ReactElement => {
 						</RNText>
 						{pickMode && <MaterialIcons name="chevron-right" size={22} color="#9CA3AF" style={{ marginLeft: "auto" }} />}
 					</View>
+					{!pickMode && !!parkingOf(v.parkingLocationId) && (
+						<View style={styles.layoutRow}>
+							<MaterialIcons name="local-parking" size={14} color="#1D4ED8" />
+							<RNText style={styles.layoutText} numberOfLines={1}>
+								{parkingOf(v.parkingLocationId)!.location_name}{parkingOf(v.parkingLocationId)!.isDefault ? " (default)" : ""}
+							</RNText>
+						</View>
+					)}
 					{(v.serviceAreas || []).length > 0 && (
 						<View style={styles.layoutRow}>
 							<MaterialIcons name="place" size={14} color="#047857" />
@@ -418,6 +433,33 @@ const VehicleList = ({ navigation }): React.ReactElement => {
 						layouts={layouts}
 						value={form.vehicleSeatLayoutId}
 						onChange={vehicleSeatLayoutId => setForm(f => ({ ...f, vehicleSeatLayoutId }))} />
+				</View>
+
+				<RNText style={styles.sectionTitle}>Parking location</RNText>
+				<View style={[styles.panel, { paddingVertical: 4 }]}>
+					{service.parkingLocations.length === 0 ? (
+						<RNText style={styles.areaEmpty}>This transport service has no parking locations yet. Add them on the transport service page; the vehicle then parks at the default one.</RNText>
+					) : service.parkingLocations.map((l, i) => {
+						const on = parkingOf(form.parkingLocationId)?.id === l.id;
+						return (
+							<TouchableOpacity key={l.id} style={[styles.areaRow, i < service.parkingLocations.length - 1 && styles.areaDivider]}
+								onPress={() => setForm((f) => ({ ...f, parkingLocationId: l.id }))} activeOpacity={0.75}
+								accessibilityRole="radio" accessibilityState={{ selected: on }}
+								accessibilityLabel={`${l.location_name}${l.isDefault ? ", the service's default" : ""}`}>
+								<MaterialIcons name={on ? "radio-button-checked" : "radio-button-unchecked"} size={22} color={on ? PRIMARY : "#9CA3AF"} style={{ marginRight: 10 }} />
+								<View style={[styles.areaIcon, { backgroundColor: "#EFF6FF" }]}>
+									<MaterialIcons name="local-parking" size={18} color="#1D4ED8" />
+								</View>
+								<RNText style={styles.areaTitle} numberOfLines={2}>{l.location_name}</RNText>
+								{l.isDefault && (
+									<View style={styles.defaultTag}>
+										<MaterialIcons name="star" size={11} color="#B45309" />
+										<RNText style={styles.defaultTagText}>DEFAULT</RNText>
+									</View>
+								)}
+							</TouchableOpacity>
+						);
+					})}
 				</View>
 
 				<RNText style={styles.sectionTitle}>Service areas</RNText>
@@ -700,6 +742,8 @@ const styles = StyleSheet.create({
 	input: { flex: 1, paddingVertical: 12, paddingHorizontal: 8, fontSize: 15, color: "#111827" },
 	errorText: { color: "#DC2626", fontSize: 12, marginTop: 4 },
 
+	defaultTag: { flexDirection: "row", alignItems: "center", gap: 3, marginLeft: 8, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: "#FEF3C7" },
+	defaultTagText: { fontSize: 10, fontWeight: "800", color: "#B45309", letterSpacing: 0.4 },
 	areaEmpty: { paddingVertical: 10, color: "#6B7280", fontSize: 13 },
 	areaRow: { flexDirection: "row", alignItems: "center", paddingVertical: 10 },
 	areaDivider: { borderBottomWidth: 1, borderBottomColor: "#F3F4F6" },
