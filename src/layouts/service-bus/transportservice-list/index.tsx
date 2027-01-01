@@ -10,6 +10,7 @@ import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from
 import RBSheet from 'react-native-raw-bottom-sheet';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { BASE_URL } from '../../../config';
+import { ServiceAreasLine } from '../../../components/service-areas-line.component';
 
 const client = axios.create({
 	baseURL: BASE_URL
@@ -110,8 +111,11 @@ export default React.forwardRef(({ navigation, searchCallback, search }: any, re
 	}, [query]);
 
 	const q = query.trim().toLowerCase();
+	// Service areas whose place has what was typed.
+	const matchingAreas = (s: any): any[] => !q ? [] : (s.preferredServiceAreas || []).filter((a: any) => (a?.place || "").toLowerCase().includes(q));
+	// Narrows the loaded list at once while typing; the server's answer follows.
 	const shown = (q
-		? transportServices.filter(s => (s.name || "").toLowerCase().includes(q) || (s.address || "").toLowerCase().includes(q))
+		? transportServices.filter(s => (s.name || "").toLowerCase().includes(q) || (s.address || "").toLowerCase().includes(q) || matchingAreas(s).length > 0)
 		: transportServices
 	).slice().sort((a, b) =>
 		// Default service first.
@@ -180,6 +184,7 @@ export default React.forwardRef(({ navigation, searchCallback, search }: any, re
 	const renderItem = (item: any) => {
 		const color = item.themeColor || "#142169";
 		const isDefault = item._id === appStore.user.defaultTransportServiceId;
+		const areasFound = matchingAreas(item);
 		return (
 			<TouchableOpacity
 				key={item._id}
@@ -208,6 +213,7 @@ export default React.forwardRef(({ navigation, searchCallback, search }: any, re
 							<RNText style={styles.infoText} numberOfLines={1}>{item.address}</RNText>
 						</View>
 					)}
+					{areasFound.length > 0 && <ServiceAreasLine areas={areasFound} label="Serves" style={styles.infoRow} />}
 					{!!item.officeNumber && (
 						<TouchableOpacity style={styles.infoRow} onPress={() => onCallPress(item.officeNumber)} hitSlop={{ top: 4, bottom: 4 }} accessibilityRole="button" accessibilityLabel={`Call ${item.officeNumber}`}>
 							<MaterialIcons name="call" size={13} color="#047857" />
@@ -250,10 +256,10 @@ export default React.forwardRef(({ navigation, searchCallback, search }: any, re
 						style={styles.searchInput}
 						value={query}
 						onChangeText={setQuery}
-						placeholder="Search transport services"
+						placeholder="Search by name or service area"
 						placeholderTextColor="#9CA3AF"
 						autoCorrect={false}
-						accessibilityLabel="Search transport services"
+						accessibilityLabel="Search transport services by name or service area"
 					/>
 					{!!query && (
 						<TouchableOpacity onPress={() => setQuery("")} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityLabel="Clear search">
@@ -294,7 +300,7 @@ export default React.forwardRef(({ navigation, searchCallback, search }: any, re
 						</View>
 						<RNText style={styles.emptyTitle}>{q ? "No matches" : "No transport services yet"}</RNText>
 						<RNText style={styles.emptySubtitle}>
-							{q ? `Nothing matches “${query.trim()}”.` : "Tap the + button above to create your first transport service."}
+							{q ? `No name or service area matches “${query.trim()}”.` : "Tap the + button above to create your first transport service."}
 						</RNText>
 					</View>
 				}
