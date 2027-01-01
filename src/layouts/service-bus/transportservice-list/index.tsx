@@ -17,7 +17,7 @@ const client = axios.create({
 
 const PRIMARY = "#4F46E5";
 // Services loaded at a time; the next ones load when the list is scrolled to the bottom.
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 10;
 
 const initials = (name: string): string =>
 	(name || "?").trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() || "").join("") || "?";
@@ -37,6 +37,8 @@ export default React.forwardRef(({ navigation, searchCallback, search }: any, re
 	const [moreError, setMoreError] = useState(false);
 	// Only the latest request counts: a new search replaces a page still loading.
 	const requestNo = useRef(0);
+	// The list also reports reaching its end when it first draws; load more only after the user has scrolled.
+	const userScrolled = useRef(false);
 	const [query, setQuery] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [selected, setSelected] = useState<any>(null);
@@ -55,6 +57,8 @@ export default React.forwardRef(({ navigation, searchCallback, search }: any, re
 	const loadTransportServices = async(q: string = "", more = false) => {
 		const no = ++requestNo.current;
 		if (more) { setLoadingMore(true); setMoreError(false); }
+		// Each new page waits for another scroll.
+		userScrolled.current = false;
 		try {
 			const skip = more ? transportServices.length : 0;
 			const response: AxiosResponse = await client.get(`/transportServices/list`, {
@@ -81,8 +85,14 @@ export default React.forwardRef(({ navigation, searchCallback, search }: any, re
 	};
 
 	const onEndReached = () => {
-		if (!hasMore || loading || loadingMore || moreError) return;
+		if (!userScrolled.current || !hasMore || loading || loadingMore || moreError) return;
 		loadTransportServices(query.trim(), true);
+	};
+
+	// A scroll that starts at the end doesn't report reaching it again; check when the scroll settles.
+	const onEndReachedIfNear = (e: any) => {
+		const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
+		if (layoutMeasurement.height + contentOffset.y >= contentSize.height - layoutMeasurement.height * 0.4) onEndReached();
 	};
 
 	useFocusEffect(
@@ -240,6 +250,8 @@ export default React.forwardRef(({ navigation, searchCallback, search }: any, re
 				keyExtractor={(item) => String(item._id)}
 				renderItem={({ item }) => renderItem(item)}
 				onEndReached={onEndReached}
+				onScrollBeginDrag={() => { userScrolled.current = true; }}
+				onMomentumScrollEnd={onEndReachedIfNear}
 				onEndReachedThreshold={0.4}
 				ListHeaderComponent={
 					<>
@@ -294,6 +306,12 @@ export default React.forwardRef(({ navigation, searchCallback, search }: any, re
 						<TouchableOpacity style={styles.listFooter} onPress={() => loadTransportServices(query.trim(), true)} accessibilityRole="button">
 							<MaterialIcons name="refresh" size={18} color="#DC2626" />
 							<RNText style={[styles.listFooterText, { color: "#B91C1C" }]}>Couldn't load more. Tap to retry.</RNText>
+						</TouchableOpacity>
+					) : hasMore && !loading ? (
+						// For when the loaded services don't fill the screen, so it can't be scrolled.
+						<TouchableOpacity style={styles.listFooter} onPress={() => loadTransportServices(query.trim(), true)} accessibilityRole="button">
+							<MaterialIcons name="expand-more" size={20} color={PRIMARY} />
+							<RNText style={[styles.listFooterText, { color: PRIMARY }]}>Show more</RNText>
 						</TouchableOpacity>
 					) : null
 				}
