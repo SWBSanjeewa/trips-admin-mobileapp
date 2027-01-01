@@ -33,6 +33,7 @@ import * as Keychain from 'react-native-keychain';
 
 import { CacheManager } from '@georstat/react-native-image-cache';
 import { BASE_URL } from '../../../../config';
+import { loadHomeTown, saveHomeTown } from '../../../../app/home-town';
 
 
 
@@ -186,20 +187,9 @@ const UserProfileComponent = ({ navigation }): React.ReactElement => {
 
 	const [savingHomeTown, setSavingHomeTown] = useState(false);
 
-	const authConfig = (): AxiosRequestConfig => ({
-		headers: { 'Accept': 'application/json', 'token': appStore.user.accessToken } as RawAxiosRequestHeaders,
-	});
-
 	// The sign-in doesn't return the home town, so read it when the page opens.
 	useEffect(() => {
-		if (!appStore.user.mobileNumber || !appStore.user.accessToken) return;
-		let active = true;
-		client.get('/users/' + encodeURIComponent(appStore.user.mobileNumber) + '/home_town', authConfig())
-			.then((response) => {
-				if (active && response.data?.success == "true") appStore.user.setHomeTown(response.data.home_town || null);
-			})
-			.catch((err) => console.log(err));
-		return () => { active = false; };
+		loadHomeTown(appStore);
 	}, []);
 
 	// The map picker comes back here with the chosen place; save it straight away.
@@ -211,14 +201,9 @@ const UserProfileComponent = ({ navigation }): React.ReactElement => {
 		const save = async () => {
 			setSavingHomeTown(true);
 			try {
-				const response = await client.put('/users/' + encodeURIComponent(appStore.user.mobileNumber) + '/home_town', { home_town: town }, authConfig());
-				if (response.data?.success == "true") {
-					appStore.user.setHomeTown(response.data.home_town || town);
-				} else {
-					Alert.alert("Couldn't save home town", response.data?.message || "Please try again.");
-				}
+				await saveHomeTown(appStore, town);
 			} catch (err: any) {
-				Alert.alert("Couldn't save home town", err?.response?.data?.message || "Please check your connection and try again.");
+				Alert.alert("Couldn't save home town", err.message);
 			} finally {
 				setSavingHomeTown(false);
 			}

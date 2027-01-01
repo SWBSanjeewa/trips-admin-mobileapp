@@ -41,6 +41,7 @@ import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 
 import { toJS } from "mobx";
 import { BASE_URL } from "../../../config";
+import { loadHomeTown } from "../../../app/home-town";
 import { Anywhere, SearchResultsHeader, StopSearchPanel, runsBetween, suggestNames } from "../../../components/stop-search-panel.component";
 
 
@@ -217,7 +218,24 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 		  setLoading(false);
 	};
 
+	// Start with tours from the user's home town to anywhere, unless a search was started meanwhile.
+	const searchTouched = useRef(false);
+	useEffect(() => {
+		let active = true;
+		(async () => {
+			const town = appStore.user.homeTown || await loadHomeTown(appStore);
+			const place = town?.place?.trim();
+			if (!active || !place || searchTouched.current) return;
+			setFrom(place);
+			appStore.searchContext.setFrom(place);
+			setAnywhere({ from: false, to: true });
+			setSearched({ from: place, to: "" });
+		})();
+		return () => { active = false; };
+	}, []);
+
 	const clearSearch = (): void => {
+		searchTouched.current = true;
 		appStore.searchContext.reset();
 		setFrom("");
 		setTo("");
@@ -228,11 +246,13 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 		searchCallback(false);
 		clearSearch();
 	};
-	const onFromChange = (value: string) => { setFrom(value); appStore.searchContext.setFrom(value); };
-	const onToChange = (value: string) => { setTo(value); appStore.searchContext.setTo(value); };
+	const onFromChange = (value: string) => { searchTouched.current = true; setFrom(value); appStore.searchContext.setFrom(value); };
+	const onToChange = (value: string) => { searchTouched.current = true; setTo(value); appStore.searchContext.setTo(value); };
+	const onAnywhereChange = (value: Anywhere) => { searchTouched.current = true; setAnywhere(value); };
 	// Places of the loaded tours that contain what was typed.
 	const suggestPlaces = async (q: string): Promise<string[]> => suggestNames(appStore.tours.tours.flatMap(tourPlaces), q);
 	const onSearchPress = (): void => {
+		searchTouched.current = true;
 		setSearched({ from: anywhere.from ? "" : from.trim(), to: anywhere.to ? "" : to.trim() });
 	};
 
@@ -549,13 +569,13 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 				<View style={{ paddingHorizontal: 14, paddingTop: 10 }}>
 					<StopSearchPanel title="Find tours" from={from} to={to} onFromChange={onFromChange} onToChange={onToChange} suggest={suggestPlaces}
 						onSearch={onSearchPress} onClose={onSearchClosePress} buttonText="Search Tours" requireBoth={false}
-						anywhere={anywhere} onAnywhereChange={setAnywhere} />
+						anywhere={anywhere} onAnywhereChange={onAnywhereChange} />
 				</View>
 			)}
 
 			{!loading && searched ? (
 				<View style={{ paddingHorizontal: 14, paddingTop: search ? 0 : 10 }}>
-					<SearchResultsHeader count={shown.length} noun={["tour", "tours"]} searched={searchLabel} />
+					<SearchResultsHeader count={shown.length} noun={["tour", "tours"]} searched={searchLabel} onClear={clearSearch} />
 				</View>
 			) : null}
 
