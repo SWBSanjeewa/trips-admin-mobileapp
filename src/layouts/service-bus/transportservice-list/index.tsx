@@ -242,6 +242,30 @@ export default React.forwardRef(({ navigation, searchCallback, search }: any, re
 
 	return (
 		<View style={styles.screen}>
+			{/* Stays in place while the list scrolls under it. */}
+			<View style={styles.fixedTop}>
+				<View style={styles.searchBox}>
+					<MaterialIcons name="search" size={20} color="#9CA3AF" />
+					<TextInput
+						style={styles.searchInput}
+						value={query}
+						onChangeText={setQuery}
+						placeholder="Search transport services"
+						placeholderTextColor="#9CA3AF"
+						autoCorrect={false}
+						accessibilityLabel="Search transport services"
+					/>
+					{!!query && (
+						<TouchableOpacity onPress={() => setQuery("")} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityLabel="Clear search">
+							<MaterialIcons name="cancel" size={18} color="#9CA3AF" />
+						</TouchableOpacity>
+					)}
+				</View>
+
+				{shown.length > 0 && (
+					<RNText style={styles.countText}>{shown.length}{hasMore ? "+" : ""} {shown.length === 1 && !hasMore ? "service" : "services"}</RNText>
+				)}
+			</View>
 			<FlatList
 				style={styles.screen}
 				contentContainerStyle={styles.content}
@@ -260,28 +284,6 @@ export default React.forwardRef(({ navigation, searchCallback, search }: any, re
 								<MaterialIcons name="touch-app" size={18} color={PRIMARY} />
 								<RNText style={styles.pickBannerText}>Choose the transport service for this schedule.</RNText>
 							</View>
-						)}
-
-						<View style={styles.searchBox}>
-							<MaterialIcons name="search" size={20} color="#9CA3AF" />
-							<TextInput
-								style={styles.searchInput}
-								value={query}
-								onChangeText={setQuery}
-								placeholder="Search transport services"
-								placeholderTextColor="#9CA3AF"
-								autoCorrect={false}
-								accessibilityLabel="Search transport services"
-							/>
-							{!!query && (
-								<TouchableOpacity onPress={() => setQuery("")} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityLabel="Clear search">
-									<MaterialIcons name="cancel" size={18} color="#9CA3AF" />
-								</TouchableOpacity>
-							)}
-						</View>
-
-						{shown.length > 0 && (
-							<RNText style={styles.countText}>{shown.length}{hasMore ? "+" : ""} {shown.length === 1 && !hasMore ? "service" : "services"}</RNText>
 						)}
 					</>
 				}
@@ -390,8 +392,17 @@ const styles = StyleSheet.create({
 		backgroundColor: "#F5F7FF",
 	},
 	content: {
-		padding: 14,
+		paddingHorizontal: 14,
+		paddingTop: 4,
 		paddingBottom: 32,
+	},
+	fixedTop: {
+		paddingHorizontal: 14,
+		paddingTop: 14,
+		paddingBottom: 6,
+		backgroundColor: "#F5F7FF",
+		borderBottomWidth: 1,
+		borderBottomColor: "#E4E9F2",
 	},
 	loadingBox: {
 		flex: 1,
@@ -412,7 +423,7 @@ const styles = StyleSheet.create({
 		borderWidth: 1,
 		borderRadius: 14,
 		padding: 12,
-		marginBottom: 12,
+		marginTop: 8,
 	},
 	pickBannerText: {
 		flex: 1,
@@ -444,7 +455,7 @@ const styles = StyleSheet.create({
 		color: "#6B7280",
 		textTransform: "uppercase",
 		letterSpacing: 0.6,
-		marginTop: 16,
+		marginTop: 12,
 		marginLeft: 4,
 	},
 
