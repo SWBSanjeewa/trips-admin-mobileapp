@@ -211,6 +211,26 @@ const UserProfileComponent = ({ navigation }): React.ReactElement => {
 		save();
 	}, [pickedHomeTown?.at]);
 
+	const onHomeTownRemovePress = () => {
+		const town = appStore.user.homeTown;
+		if (!town) return;
+		Alert.alert("Remove home town", `Remove ${town.place} as your home town?`, [
+			{ text: "Cancel", style: "cancel" },
+			{
+				text: "Remove", style: "destructive", onPress: async () => {
+					setSavingHomeTown(true);
+					try {
+						await saveHomeTown(appStore, null);
+					} catch (err: any) {
+						Alert.alert("Couldn't remove home town", err.message);
+					} finally {
+						setSavingHomeTown(false);
+					}
+				},
+			},
+		]);
+	};
+
 	const onHomeTownPress = () => {
 		const town = appStore.user.homeTown;
 		navigation.navigate("LocationAdd", {
@@ -322,7 +342,7 @@ const UserProfileComponent = ({ navigation }): React.ReactElement => {
 		label: string,
 		value: string | null,
 		onPress?: () => void,
-		options: { color?: string; tint?: string; locked?: boolean; last?: boolean } = {}
+		options: { color?: string; tint?: string; locked?: boolean; last?: boolean; onRemove?: () => void; removeLabel?: string } = {}
 	) => {
 		const color = options.color ?? "#4F46E5";
 		const tint = options.tint ?? "#EEF2FF";
@@ -339,6 +359,17 @@ const UserProfileComponent = ({ navigation }): React.ReactElement => {
 					<RNText style={value !== null ? styles.rowLabelSmall : styles.rowLabel}>{label}</RNText>
 					{value !== null && <RNText style={styles.rowValue} numberOfLines={1}>{value || "Not set"}</RNText>}
 				</View>
+				{options.onRemove && (
+					<TouchableOpacity
+						style={styles.rowRemove}
+						onPress={options.onRemove}
+						hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+						accessibilityRole="button"
+						accessibilityLabel={options.removeLabel || "Remove"}
+					>
+						<MDIcon name="close" size={16} color="#DC2626" />
+					</TouchableOpacity>
+				)}
 				{options.locked ? (
 					<MDIcon name="lock-outline" size={16} color="#9CA3AF" />
 				) : onPress ? (
@@ -405,7 +436,11 @@ const UserProfileComponent = ({ navigation }): React.ReactElement => {
 				<View style={styles.card}>
 					{renderRow("person-outline", "Full name", name, () => refRBSheetNameEdit.current?.open())}
 					{renderRow("phone-iphone", "Mobile number", mobileNumber, undefined, { locked: true })}
-					{renderRow("home", "Home town", savingHomeTown ? "Saving…" : (appStore.user.homeTown?.place || ""), onHomeTownPress, { last: true })}
+					{renderRow("home", "Home town", savingHomeTown ? "Saving…" : (appStore.user.homeTown?.place || ""), onHomeTownPress, {
+						last: true,
+						onRemove: appStore.user.homeTown && !savingHomeTown ? onHomeTownRemovePress : undefined,
+						removeLabel: "Remove home town",
+					})}
 				</View>
 
 				{/* Management */}
@@ -639,6 +674,15 @@ const styles = StyleSheet.create({
 	rowLabelSmall: {
 		fontSize: 12,
 		color: "#6B7280",
+	},
+	rowRemove: {
+		width: 28,
+		height: 28,
+		borderRadius: 14,
+		backgroundColor: "#FEF2F2",
+		alignItems: "center",
+		justifyContent: "center",
+		marginRight: 6,
 	},
 	rowValue: {
 		fontSize: 15,

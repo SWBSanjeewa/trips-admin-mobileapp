@@ -24,8 +24,8 @@ export const loadHomeTown = async (appStore: any): Promise<HomeTown | null> => {
 	}
 };
 
-/** Saves the home town; throws with the server's message when it can't. */
-export const saveHomeTown = async (appStore: any, town: HomeTown): Promise<HomeTown> => {
+/** Saves the home town, or removes it with null; throws with the server's message when it can't. */
+export const saveHomeTown = async (appStore: any, town: HomeTown | null): Promise<HomeTown | null> => {
 	let response;
 	try {
 		response = await client.put(homeTownUrl(appStore.user.mobileNumber), { home_town: town }, headersFor(appStore.user.accessToken));
@@ -33,7 +33,7 @@ export const saveHomeTown = async (appStore: any, town: HomeTown): Promise<HomeT
 		throw new Error(err?.response?.data?.message || "Please check your connection and try again.");
 	}
 	if (response.data?.success != "true") throw new Error(response.data?.message || "Please try again.");
-	const saved: HomeTown = response.data.home_town || town;
+	const saved: HomeTown | null = town ? (response.data.home_town || town) : null;
 	appStore.user.setHomeTown(saved);
 	return saved;
 };
