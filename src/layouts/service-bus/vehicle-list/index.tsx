@@ -303,16 +303,21 @@ const VehicleList = ({ navigation }): React.ReactElement => {
 			<View key={v.id || "vehicle_" + index} style={styles.card}>
 				<View style={styles.photoWrap}>
 					{showPhoto ? (
-						<Galeria urls={photos}>
-							<Galeria.Image>
-								<Image
-									source={{ uri: photo }}
-									contentFit="cover"
-									style={styles.photo}
-									transition={150}
-									onError={() => setFailedPhotos(prev => prev.includes(photo) ? prev : [...prev, photo])} />
-							</Galeria.Image>
-						</Galeria>
+						<View style={styles.photo}>
+							{/* A blurred copy fills the frame so the whole photo can show without cropping. */}
+							<Image source={{ uri: photo }} contentFit="cover" blurRadius={24} style={StyleSheet.absoluteFill} />
+							<View style={[StyleSheet.absoluteFill, styles.photoBackdropShade]} pointerEvents="none" />
+							<Galeria urls={photos}>
+								<Galeria.Image>
+									<Image
+										source={{ uri: photo }}
+										contentFit="contain"
+										style={styles.photoFull}
+										transition={150}
+										onError={() => setFailedPhotos(prev => prev.includes(photo) ? prev : [...prev, photo])} />
+								</Galeria.Image>
+							</Galeria>
+						</View>
 					) : (
 						<TouchableOpacity style={[styles.photo, styles.photoPlaceholder]} {...cardPressProps}>
 							<MaterialIcons name={vehicleTypeIcon(v.vehicleType)} size={48} color="#C7D2FE" />
@@ -687,7 +692,9 @@ const styles = StyleSheet.create({
 
 	card: { backgroundColor: "#FFFFFF", borderRadius: 20, marginTop: 12, overflow: "hidden", ...shadow },
 	photoWrap: { position: "relative" },
-	photo: { width: "100%", height: 180, backgroundColor: "#EEF2FF" },
+	photo: { width: "100%", aspectRatio: 16 / 10, backgroundColor: "#EEF2FF", overflow: "hidden" },
+	photoFull: { width: "100%", height: "100%" },
+	photoBackdropShade: { backgroundColor: "rgba(17,24,39,0.18)" },
 	photoPlaceholder: { alignItems: "center", justifyContent: "center" },
 	photoPlaceholderText: { marginTop: 4, color: "#A5B4FC", fontSize: 12, fontWeight: "600" },
 	typeBadge: { position: "absolute", top: 12, left: 12, paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999 },
