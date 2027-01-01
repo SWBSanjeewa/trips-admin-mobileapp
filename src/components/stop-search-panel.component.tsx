@@ -34,9 +34,13 @@ export const suggestNames = (names: string[], q: string): string[] => {
 /** Stop names that match what was typed. */
 export type StopSuggester = (typed: string) => Promise<string[]>;
 
-/** A stop name, with matching stops offered under it as you type. */
-const StopField = ({ label, color, icon, example, value, onChange, suggest }: {
+/**
+ * A stop name, with matching stops offered under it as you type. With onAnywhereChange, an "Anywhere" button
+ * stands for any stop; while chosen, the field shows "Anywhere" and a tap on it goes back to typing.
+ */
+const StopField = ({ label, color, icon, example, value, onChange, suggest, anywhere = false, onAnywhereChange }: {
 	label: string; color: string; icon: any; example: string; value: string; onChange: (value: string) => void; suggest: StopSuggester;
+	anywhere?: boolean; onAnywhereChange?: (anywhere: boolean) => void;
 }) => {
 	const [focused, setFocused] = useState(false);
 	const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -46,7 +50,7 @@ const StopField = ({ label, color, icon, example, value, onChange, suggest }: {
 	// Asks a moment after typing stops; only the latest answer counts.
 	useEffect(() => {
 		const q = value.trim();
-		if (!focused || q.length < 2) {
+		if (!focused || anywhere || q.length < 2) {
 			asked.current = "";
 			setSuggestions([]);
 			setLooking(false);
@@ -68,7 +72,7 @@ const StopField = ({ label, color, icon, example, value, onChange, suggest }: {
 			}
 		}, 300);
 		return () => clearTimeout(timer);
-	}, [value, focused]);
+	}, [value, focused, anywhere]);
 
 	const pick = (name: string) => {
 		asked.current = "";
@@ -77,13 +81,42 @@ const StopField = ({ label, color, icon, example, value, onChange, suggest }: {
 		Keyboard.dismiss();
 	};
 
+	const chooseAnywhere = () => {
+		asked.current = "";
+		setSuggestions([]);
+		onChange("");
+		onAnywhereChange?.(true);
+		Keyboard.dismiss();
+	};
+
+	if (anywhere) {
+		return (
+			<View style={styles.stopRow}>
+				<View style={styles.stopMarker}>
+					<MaterialIcons name={icon} size={18} color={color} />
+				</View>
+				<TouchableOpacity style={[styles.stopInputBox, styles.anywhereBox]} onPress={() => onAnywhereChange?.(false)} activeOpacity={0.8}
+					accessibilityRole="button" accessibilityLabel={`${label}: anywhere. Tap to type a stop instead.`}>
+					<Text style={styles.stopLabel}>{label}</Text>
+					<View style={styles.anywhereValue}>
+						<MaterialIcons name="public" size={16} color={PRIMARY} />
+						<Text style={styles.anywhereText}>Anywhere</Text>
+					</View>
+				</TouchableOpacity>
+				<TouchableOpacity style={styles.stopAction} onPress={() => onAnywhereChange?.(false)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Type a ${label} stop instead`}>
+					<MaterialIcons name="edit" size={17} color={PRIMARY} />
+				</TouchableOpacity>
+			</View>
+		);
+	}
+
 	return (
 		<View>
 			<View style={styles.stopRow}>
 				<View style={styles.stopMarker}>
 					<MaterialIcons name={icon} size={18} color={color} />
 				</View>
-				<View style={[styles.stopInputBox, focused && styles.stopInputBoxFocused]}>
+				<View style={[styles.stopInputBox, focused && styles.stopInputBoxFocused, !!onAnywhereChange && styles.stopInputBoxWithChip]}>
 					<Text style={styles.stopLabel}>{label}</Text>
 					<TextInput
 						style={styles.stopInput}
@@ -104,6 +137,12 @@ const StopField = ({ label, color, icon, example, value, onChange, suggest }: {
 					<TouchableOpacity style={styles.stopAction} onPress={() => onChange("")} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Clear ${label}`}>
 						<MaterialIcons name="cancel" size={18} color="#9CA3AF" />
 					</TouchableOpacity>
+				) : onAnywhereChange ? (
+					<TouchableOpacity style={[styles.stopAction, styles.anywhereChip]} onPress={chooseAnywhere} hitSlop={6}
+						accessibilityRole="button" accessibilityLabel={`${label} anywhere`}>
+						<MaterialIcons name="public" size={13} color={PRIMARY} />
+						<Text style={styles.anywhereChipText}>Anywhere</Text>
+					</TouchableOpacity>
 				) : null}
 			</View>
 			{focused && suggestions.length > 0 ? (
@@ -120,17 +159,28 @@ const StopField = ({ label, color, icon, example, value, onChange, suggest }: {
 	);
 };
 
-/** From and To stops with a swap button and a Search button; `children` goes between the stops and the button. */
-export const StopSearchPanel = ({ title, from, to, onFromChange, onToChange, suggest, onSearch, onClose, busy, buttonText, requireBoth = true, children }: {
+/**
+ * From and To stops with a swap button and a Search button; `children` goes between the stops and the button.
+ * With `anywhere` (and its onChange), each stop can also be Anywhere: any stop; both Anywhere searches everything.
+ */
+export type Anywhere = { from: boolean; to: boolean };
+export const StopSearchPanel = ({ title, from, to, onFromChange, onToChange, suggest, onSearch, onClose, busy, buttonText, requireBoth = true, anywhere, onAnywhereChange, children }: {
 	title: string; from: string; to: string; onFromChange: (v: string) => void; onToChange: (v: string) => void; suggest: StopSuggester;
 	onSearch: () => void; onClose: () => void; busy?: boolean; buttonText: string;
 	// Both stops are needed, or one is enough.
-	requireBoth?: boolean; children?: React.ReactNode;
+	requireBoth?: boolean;
+	anywhere?: Anywhere; onAnywhereChange?: (anywhere: Anywhere) => void;
+	children?: React.ReactNode;
 }) => {
 	const f = from.trim(), t = to.trim();
+	const fromAny = !!anywhere?.from, toAny = !!anywhere?.to;
 	const same = !!f && !!t && f.toLowerCase() === t.toLowerCase();
-	const canSearch = !same && (requireBoth ? !!f && !!t : !!f || !!t);
-	const onSwap = () => { const old = from; onFromChange(to); onToChange(old); };
+	const fromSet = !!f || fromAny, toSet = !!t || toAny;
+	const canSearch = !same && (requireBoth ? fromSet && toSet : fromSet || toSet);
+	const onSwap = () => {
+		const old = from; onFromChange(to); onToChange(old);
+		if (onAnywhereChange && fromAny !== toAny) onAnywhereChange({ from: toAny, to: fromAny });
+	};
 	const search = () => { if (!canSearch) return; Keyboard.dismiss(); onSearch(); };
 
 	return (
@@ -143,11 +193,13 @@ export const StopSearchPanel = ({ title, from, to, onFromChange, onToChange, sug
 			</View>
 			<View style={styles.stops}>
 				<View style={{ flex: 1 }}>
-					<StopField label="From" color={FROM_COLOR} icon="trip-origin" example="Colombo" value={from} onChange={onFromChange} suggest={suggest} />
+					<StopField label="From" color={FROM_COLOR} icon="trip-origin" example="Colombo" value={from} onChange={onFromChange} suggest={suggest}
+						anywhere={fromAny} onAnywhereChange={onAnywhereChange ? (on) => onAnywhereChange({ from: on, to: toAny }) : undefined} />
 					<View style={styles.connector} />
-					<StopField label="To" color={TO_COLOR} icon="place" example="Kandy" value={to} onChange={onToChange} suggest={suggest} />
+					<StopField label="To" color={TO_COLOR} icon="place" example="Kandy" value={to} onChange={onToChange} suggest={suggest}
+						anywhere={toAny} onAnywhereChange={onAnywhereChange ? (on) => onAnywhereChange({ from: fromAny, to: on }) : undefined} />
 				</View>
-				<TouchableOpacity style={styles.swap} onPress={onSwap} disabled={!from && !to} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Swap From and To">
+				<TouchableOpacity style={styles.swap} onPress={onSwap} disabled={!fromSet && !toSet} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Swap From and To">
 					<MaterialIcons name="swap-vert" size={22} color={PRIMARY} />
 				</TouchableOpacity>
 			</View>
@@ -195,6 +247,12 @@ const styles = StyleSheet.create({
 	stopLabel: { fontSize: 11, fontWeight: "700", color: "#6B7280", letterSpacing: 0.4, textTransform: "uppercase" },
 	stopInput: { fontSize: 15, fontWeight: "600", color: "#111827", paddingVertical: 4, paddingHorizontal: 0, minHeight: 28 },
 	stopAction: { position: "absolute", right: 10, top: 0, bottom: 0, justifyContent: "center" },
+	stopInputBoxWithChip: { paddingRight: 96 },
+	anywhereChip: { top: 12, bottom: 12, flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 8, borderRadius: 999, backgroundColor: "#EEF2FF" },
+	anywhereChipText: { fontSize: 12, fontWeight: "700", color: PRIMARY },
+	anywhereBox: { borderColor: "#C7D2FE", backgroundColor: "#EEF2FF" },
+	anywhereValue: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 28, paddingVertical: 4 },
+	anywhereText: { fontSize: 15, fontWeight: "700", color: PRIMARY },
 	// The dotted line from the From marker down to the To marker.
 	connector: { width: 0, height: 14, marginLeft: 13, borderLeftWidth: 2, borderColor: "#D1D5DB", borderStyle: "dotted" },
 	suggestions: { marginLeft: 34, marginTop: 4, borderRadius: 12, borderWidth: 1, borderColor: "#EEF0F5", backgroundColor: "#FFFFFF", overflow: "hidden" },

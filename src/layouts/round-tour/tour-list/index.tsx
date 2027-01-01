@@ -41,7 +41,7 @@ import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 
 import { toJS } from "mobx";
 import { BASE_URL } from "../../../config";
-import { SearchResultsHeader, StopSearchPanel, runsBetween, suggestNames } from "../../../components/stop-search-panel.component";
+import { Anywhere, SearchResultsHeader, StopSearchPanel, runsBetween, suggestNames } from "../../../components/stop-search-panel.component";
 
 
 //export default ({ navigation , search}): React.ReactElement => {
@@ -181,6 +181,8 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 	// Search works on the tours already loaded.
 	const [from, setFrom] = useState("");
 	const [to, setTo] = useState("");
+	// From or To "Anywhere": any place; searched has "" for it.
+	const [anywhere, setAnywhere] = useState<Anywhere>({ from: false, to: false });
 	const [searched, setSearched] = useState<{ from: string; to: string } | null>(null);
 	const placeName = (p: any): string => (typeof p === "string" ? p : p?.place ? String(p.place) : "");
 	const tourPlaces = (tour: any): string[] => ((tour?.stoppingsPlaces ?? []) as any[]).map(placeName).filter(Boolean);
@@ -219,6 +221,7 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 		appStore.searchContext.reset();
 		setFrom("");
 		setTo("");
+		setAnywhere({ from: false, to: false });
 		setSearched(null);
 	};
 	const onSearchClosePress = (): void => {
@@ -230,7 +233,7 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 	// Places of the loaded tours that contain what was typed.
 	const suggestPlaces = async (q: string): Promise<string[]> => suggestNames(appStore.tours.tours.flatMap(tourPlaces), q);
 	const onSearchPress = (): void => {
-		setSearched({ from: from.trim(), to: to.trim() });
+		setSearched({ from: anywhere.from ? "" : from.trim(), to: anywhere.to ? "" : to.trim() });
 	};
 
 	const onItemPress = (info: ListRenderItemInfo<Bus>): void => {
@@ -527,8 +530,15 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 	
 	  const onOpenSuggestionsList = useCallback(isOpened => {}, [])
 
-	const shown = searched ? appStore.tours.tours.filter((t) => runsBetween([tourPlaces(t)], searched.from, searched.to)) : appStore.tours.tours.slice();
-	const searchLabel = searched ? (searched.from && searched.to ? `${searched.from} → ${searched.to}` : `Visits ${searched.from || searched.to}`) : "";
+	// Anywhere to anywhere is every tour.
+	const shown = searched && (searched.from || searched.to)
+		? appStore.tours.tours.filter((t) => runsBetween([tourPlaces(t)], searched.from, searched.to))
+		: appStore.tours.tours.slice();
+	const searchLabel = !searched ? ""
+		: searched.from && searched.to ? `${searched.from} → ${searched.to}`
+		: searched.from ? `${searched.from} → Anywhere`
+		: searched.to ? `Anywhere → ${searched.to}`
+		: "Anywhere → Anywhere";
 
 	return (
 		<SafeAreaLayout style={styles.parentContainer}>
@@ -538,7 +548,8 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 			{search && (
 				<View style={{ paddingHorizontal: 14, paddingTop: 10 }}>
 					<StopSearchPanel title="Find tours" from={from} to={to} onFromChange={onFromChange} onToChange={onToChange} suggest={suggestPlaces}
-						onSearch={onSearchPress} onClose={onSearchClosePress} buttonText="Search Tours" requireBoth={false} />
+						onSearch={onSearchPress} onClose={onSearchClosePress} buttonText="Search Tours" requireBoth={false}
+						anywhere={anywhere} onAnywhereChange={setAnywhere} />
 				</View>
 			)}
 
