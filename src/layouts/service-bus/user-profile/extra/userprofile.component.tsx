@@ -20,6 +20,7 @@ import axios, { AxiosResponse, AxiosRequestConfig, RawAxiosRequestHeaders } from
 
 
 import { observer} from "mobx-react";
+import { useRoute } from "@react-navigation/native";
 import { useStore } from "mobx-store-provider";
 import RBSheet from 'react-native-raw-bottom-sheet';
 import {
@@ -38,6 +39,7 @@ import { BASE_URL } from '../../../../config';
 const UserProfileComponent = ({ navigation }): React.ReactElement => {
 
 	const appStore = useStore(AppStore);
+	const route: any = useRoute();
 
 	const client = axios.create({
 		baseURL: BASE_URL,
@@ -181,6 +183,57 @@ const UserProfileComponent = ({ navigation }): React.ReactElement => {
 		setName(appStore.user.name);
 		setMobileNumber(appStore.user.mobileNumber);
 	}, []);
+
+	const [savingHomeTown, setSavingHomeTown] = useState(false);
+
+	const authConfig = (): AxiosRequestConfig => ({
+		headers: { 'Accept': 'application/json', 'token': appStore.user.accessToken } as RawAxiosRequestHeaders,
+	});
+
+	// The sign-in doesn't return the home town, so read it when the page opens.
+	useEffect(() => {
+		if (!appStore.user.mobileNumber || !appStore.user.accessToken) return;
+		let active = true;
+		client.get('/users/' + encodeURIComponent(appStore.user.mobileNumber) + '/home_town', authConfig())
+			.then((response) => {
+				if (active && response.data?.success == "true") appStore.user.setHomeTown(response.data.home_town || null);
+			})
+			.catch((err) => console.log(err));
+		return () => { active = false; };
+	}, []);
+
+	// The map picker comes back here with the chosen place; save it straight away.
+	const pickedHomeTown = route?.params?.homeTown;
+	useEffect(() => {
+		if (!pickedHomeTown?.at) return;
+		const town = { place: pickedHomeTown.place, latitude: pickedHomeTown.latitude, longitude: pickedHomeTown.longitude };
+		navigation.setParams({ homeTown: undefined });
+		const save = async () => {
+			setSavingHomeTown(true);
+			try {
+				const response = await client.put('/users/' + encodeURIComponent(appStore.user.mobileNumber) + '/home_town', { home_town: town }, authConfig());
+				if (response.data?.success == "true") {
+					appStore.user.setHomeTown(response.data.home_town || town);
+				} else {
+					Alert.alert("Couldn't save home town", response.data?.message || "Please try again.");
+				}
+			} catch (err: any) {
+				Alert.alert("Couldn't save home town", err?.response?.data?.message || "Please check your connection and try again.");
+			} finally {
+				setSavingHomeTown(false);
+			}
+		};
+		save();
+	}, [pickedHomeTown?.at]);
+
+	const onHomeTownPress = () => {
+		const town = appStore.user.homeTown;
+		navigation.navigate("LocationAdd", {
+			id: "home-town",
+			returnroute: "UserProfile",
+			...(town ? { latitude: town.latitude, longitude: town.longitude, placeName: town.place } : {}),
+		});
+	};
 
 
 	
@@ -366,7 +419,8 @@ const UserProfileComponent = ({ navigation }): React.ReactElement => {
 				<RNText style={styles.sectionTitle}>Personal information</RNText>
 				<View style={styles.card}>
 					{renderRow("person-outline", "Full name", name, () => refRBSheetNameEdit.current?.open())}
-					{renderRow("phone-iphone", "Mobile number", mobileNumber, undefined, { locked: true, last: true })}
+					{renderRow("phone-iphone", "Mobile number", mobileNumber, undefined, { locked: true })}
+					{renderRow("home", "Home town", savingHomeTown ? "Saving…" : (appStore.user.homeTown?.place || ""), onHomeTownPress, { last: true })}
 				</View>
 
 				{/* Management */}

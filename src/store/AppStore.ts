@@ -26,6 +26,7 @@ const User = types.model({
   countryCode: types.optional(types.string, ""),
   role: types.optional(types.string, ""),
   defaultTransportServiceId: types.optional(types.string, ""),
+  homeTown: types.maybeNull(types.frozen<{ place: string; latitude: number; longitude: number }>()),
 })
 .views((self) => ({
   get isAdmin(): boolean {
@@ -51,11 +52,15 @@ const User = types.model({
   setDefaultTransportServiceId(defaultTransportServiceId){
     self.defaultTransportServiceId=defaultTransportServiceId;
   }, 
+  setHomeTown(homeTown: { place: string; latitude: number; longitude: number } | null){
+    self.homeTown = homeTown;
+  },
   reset(){
     self.name="";
     self.mobileNumber="";
     self.role="";
-    self.countryCode=""
+    self.countryCode="";
+    self.homeTown=null;
   }, 
 }))
 

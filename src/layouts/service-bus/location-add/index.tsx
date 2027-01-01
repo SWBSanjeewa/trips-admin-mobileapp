@@ -181,6 +181,9 @@ const LocationAdd = ({ navigation }): React.ReactElement => {
 		} else if (p.id == "parking-location") {
 			// Back to the open transport service, which keeps its unsaved changes.
 			navigation.popTo(p.returnroute, { parkingLocation: { location_name: name, latitude: region.latitude, longitude: region.longitude, at: Date.now() } }, { merge: true });
+		} else if (p.id == "home-town") {
+			// Back to the open profile page, which saves it.
+			navigation.popTo(p.returnroute, { homeTown: { place: name, latitude: region.latitude, longitude: region.longitude, at: Date.now() } }, { merge: true });
 		} else if (p.id == "tour-plan-place") {
 			// Back to the open plan item, which keeps what was typed.
 			navigation.popTo(p.returnroute, { planPlace: { place: name, latitude: region.latitude, longitude: region.longitude, at: Date.now() } }, { merge: true });
