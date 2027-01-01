@@ -42,7 +42,8 @@ import { toJS } from "mobx";
 import { getSnapshot } from "mobx-state-tree";
 import { vehicleKey, seatLayoutPhotoUrl, busVehiclePhotoUrl } from "../../../components/vehicle-select-dropdown.component";
 import { BASE_URL } from "../../../config";
-import { SearchResultsHeader, StopSearchPanel, runsBetween, suggestNames } from "../../../components/stop-search-panel.component";
+import { Anywhere, SearchResultsHeader, StopSearchPanel, runsBetween, suggestNames } from "../../../components/stop-search-panel.component";
+import { loadHomeTown } from "../../../app/home-town";
 
 
 
@@ -94,7 +95,9 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 	// Search works on the buses already loaded, which are the ones this user may see.
 	const [from, setFrom] = useState("");
 	const [to, setTo] = useState("");
-	const [searched, setSearched] = useState<{ from: string; to: string } | null>(null);
+	// From or To "Anywhere": any stop; searched has "" for it.
+	const [anywhere, setAnywhere] = useState<Anywhere>({ from: false, to: false });
+	const [searched, setSearched] = useState<{ from: string; to: string; fromAny: boolean; toAny: boolean } | null>(null);
 	const [serviceFilter, setServiceFilter] = useState<{ id: string; name: string } | null>(null);
 	// Each loaded bus's stop names, journey and return journey in order, by bus id.
 	const stopsById = useRef<Record<string, string[][]>>({});
@@ -270,10 +273,28 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 		  setLoading(false);
 	};
 
+	// Start with buses from the user's home town to anywhere, unless a search was started meanwhile.
+	const searchTouched = useRef(false);
+	useEffect(() => {
+		let active = true;
+		(async () => {
+			const town = appStore.user.homeTown || await loadHomeTown(appStore);
+			const place = town?.place?.trim();
+			if (!active || !place || searchTouched.current) return;
+			setFrom(place);
+			appStore.searchContext.setFrom(place);
+			setAnywhere({ from: false, to: true });
+			setSearched({ from: place, to: "", fromAny: false, toAny: true });
+		})();
+		return () => { active = false; };
+	}, []);
+
 	const clearSearch = (): void => {
+		searchTouched.current = true;
 		appStore.searchContext.reset();
 		setFrom("");
 		setTo("");
+		setAnywhere({ from: false, to: false });
 		setSearched(null);
 		setServiceFilter(null);
 	};
@@ -281,14 +302,16 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 		searchCallback(false);
 		clearSearch();
 	};
-	const onFromChange = (value: string) => { setFrom(value); appStore.searchContext.setFrom(value); };
-	const onToChange = (value: string) => { setTo(value); appStore.searchContext.setTo(value); };
+	const onFromChange = (value: string) => { searchTouched.current = true; setFrom(value); appStore.searchContext.setFrom(value); };
+	const onToChange = (value: string) => { searchTouched.current = true; setTo(value); appStore.searchContext.setTo(value); };
+	const onAnywhereChange = (value: Anywhere) => { searchTouched.current = true; setAnywhere(value); };
 	// Stop names of the loaded buses that contain what was typed.
 	const suggestStops = async (q: string): Promise<string[]> => suggestNames(Object.values(stopsById.current).flat(2), q);
 
 
 	const onSearchPress = (): void => {
-		setSearched({ from: from.trim(), to: to.trim() });
+		searchTouched.current = true;
+		setSearched({ from: anywhere.from ? "" : from.trim(), to: anywhere.to ? "" : to.trim(), fromAny: anywhere.from, toAny: anywhere.to });
 		//loadBusses("/buses/search/routeType/"+appStore.searchContext.type+
 		//"/transportService/"+appStore.searchContext.transportServiceName+
 		//"/from/"+appStore.searchContext.from+
@@ -619,8 +642,13 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 	const allBuses: any[] = getSnapshot(appStore.busses.busses) as any[];
 	const shown = allBuses.filter((b) =>
 		(!serviceFilter || String(b.transportServiceId) === serviceFilter.id)
-		&& (!searched || runsBetween(stopsById.current[b.id] || [], searched.from, searched.to)));
-	const stopsLabel = searched ? (searched.from && searched.to ? `${searched.from} → ${searched.to}` : searched.from ? `Stops at ${searched.from}` : `Stops at ${searched.to}`) : "";
+		// Anywhere to anywhere is every bus.
+		&& (!searched || (!searched.from && !searched.to) || runsBetween(stopsById.current[b.id] || [], searched.from, searched.to)));
+	const stopsLabel = !searched ? ""
+		: searched.from && searched.to ? `${searched.from} → ${searched.to}`
+		: searched.from ? (searched.toAny ? `${searched.from} → Anywhere` : `Stops at ${searched.from}`)
+		: searched.to ? (searched.fromAny ? `Anywhere → ${searched.to}` : `Stops at ${searched.to}`)
+		: "Anywhere → Anywhere";
 	const searchLabel = [stopsLabel, serviceFilter?.name].filter(Boolean).join(" · ");
 
 	return (
@@ -631,7 +659,8 @@ export default React.forwardRef(({ navigation,searchCallback, search },ref) => {
 			{search && (
 				<View style={{ paddingHorizontal: 14, paddingTop: 10 }}>
 					<StopSearchPanel title="Find buses" from={from} to={to} onFromChange={onFromChange} onToChange={onToChange} suggest={suggestStops}
-						onSearch={onSearchPress} onClose={onSearchClosePress} buttonText="Search Buses" requireBoth={false} />
+						onSearch={onSearchPress} onClose={onSearchClosePress} buttonText="Search Buses" requireBoth={false}
+						anywhere={anywhere} onAnywhereChange={onAnywhereChange} />
 				</View>
 			)}
 
