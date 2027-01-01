@@ -14,6 +14,7 @@ import AppStore, { isSameArea } from "../../../store/AppStore";
 import { vehcileTypes, vehicleTypeIcon } from "../../../app/routes-common";
 import { getSeatLayoutCapacity } from "../../../app/seat-layout-capacity";
 import { SeatLayoutSelectDropdown } from "../../../components/seat-layout-select-dropdown.component";
+import { seatLayoutPhotoUrl } from "../../../components/vehicle-select-dropdown.component";
 import { VehicleTypeSelectDropdown } from "../../../components/vehicle-type-select-dropdown.component";
 import VehiclePhotosAddCard from "../vehicle-photos-add/extra/vehiclephotos-add-card.component";
 import { BASE_URL } from "../../../config";
@@ -280,13 +281,23 @@ const VehicleList = ({ navigation }): React.ReactElement => {
 
 	const renderVehicleCard = (v: any, index: number) => {
 		// Skip blank entries (server URL with no file) and photos that failed to load.
-		const photos: string[] = (v.photos || [])
+		const usable = (list: any[]): string[] => (list || [])
 			.map(photoUrl)
 			.filter((url: string) => !!url && !url.endsWith("/") && !failedPhotos.includes(url));
+		const layout = findLayout(v.vehicleSeatLayoutId);
+		const ownPhotos = usable(v.photos);
+		// No photo of its own: show its seat layout's photos, or the layout's first photo from the server.
+		const layoutPhotos = ownPhotos.length > 0 ? [] : (() => {
+			const listed = usable(layout?.photos);
+			if (listed.length > 0) return listed;
+			const first = seatLayoutPhotoUrl(v.vehicleSeatLayoutId);
+			return first && !failedPhotos.includes(first) ? [first] : [];
+		})();
+		const photos = ownPhotos.length > 0 ? ownPhotos : layoutPhotos;
+		const fromLayout = ownPhotos.length === 0 && photos.length > 0;
 		const photo = photos[0];
 		const showPhoto = !!photo;
 		const ts = typeStyle(v.vehicleType);
-		const layout = findLayout(v.vehicleSeatLayoutId);
 		const seats = layout ? getSeatLayoutCapacity(layout) : Number(v.noOfSeats) || 0;
 		const isNew = !pickMode && serverVehicles !== null && serverIndexOf(v, index) < 0;
 
@@ -327,6 +338,12 @@ const VehicleList = ({ navigation }): React.ReactElement => {
 					<View style={[styles.typeBadge, { backgroundColor: ts.tint }]} pointerEvents="none">
 						<RNText style={[styles.typeBadgeText, { color: ts.color }]}>{v.vehicleType || "Vehicle"}</RNText>
 					</View>
+					{fromLayout && (
+						<View style={styles.layoutPhotoTag} pointerEvents="none">
+							<MaterialIcons name="event-seat" size={12} color="#FFFFFF" />
+							<RNText style={styles.photoCountText}>Seat layout photo</RNText>
+						</View>
+					)}
 					{photos.length > 1 && (
 						<View style={styles.photoCount} pointerEvents="none">
 							<MaterialIcons name="photo-library" size={12} color="#FFFFFF" />
@@ -699,6 +716,10 @@ const styles = StyleSheet.create({
 	photoPlaceholderText: { marginTop: 4, color: "#A5B4FC", fontSize: 12, fontWeight: "600" },
 	typeBadge: { position: "absolute", top: 12, left: 12, paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999 },
 	typeBadgeText: { fontSize: 12, fontWeight: "800" },
+	layoutPhotoTag: {
+		position: "absolute", bottom: 10, right: 12, flexDirection: "row", alignItems: "center",
+		backgroundColor: "rgba(17,24,39,0.6)", paddingVertical: 3, paddingHorizontal: 8, borderRadius: 999,
+	},
 	photoCount: {
 		position: "absolute", bottom: 10, left: 12, flexDirection: "row", alignItems: "center",
 		backgroundColor: "rgba(17,24,39,0.6)", paddingVertical: 3, paddingHorizontal: 8, borderRadius: 999,
