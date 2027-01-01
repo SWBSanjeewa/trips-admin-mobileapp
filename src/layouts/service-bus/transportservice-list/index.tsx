@@ -1,6 +1,6 @@
 import React,{useState,useRef,useEffect} from "react";
 import { useFocusEffect, useRoute } from '@react-navigation/native';
-import { StyleSheet, View, TouchableOpacity, ActivityIndicator, ScrollView, Text as RNText, TextInput, Alert, Linking } from "react-native";
+import { StyleSheet, View, TouchableOpacity, ActivityIndicator, FlatList, Text as RNText, TextInput, Alert, Linking } from "react-native";
 
 import AppStore from "../../../store/AppStore";
 import { useStore } from "mobx-store-provider";
@@ -16,6 +16,8 @@ const client = axios.create({
 });
 
 const PRIMARY = "#4F46E5";
+// Services loaded at a time; the next ones load when the list is scrolled to the bottom.
+const PAGE_SIZE = 20;
 
 const initials = (name: string): string =>
 	(name || "?").trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() || "").join("") || "?";
@@ -30,6 +32,11 @@ export default React.forwardRef(({ navigation, searchCallback, search }: any, re
 
 	const [transportServices, setTransportServices] = useState<any[]>([]);
 	const [loading, setLoading] = useState(true);
+	const [loadingMore, setLoadingMore] = useState(false);
+	const [hasMore, setHasMore] = useState(false);
+	const [moreError, setMoreError] = useState(false);
+	// Only the latest request counts: a new search replaces a page still loading.
+	const requestNo = useRef(0);
 	const [query, setQuery] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [selected, setSelected] = useState<any>(null);
@@ -44,16 +51,38 @@ export default React.forwardRef(({ navigation, searchCallback, search }: any, re
 		} as RawAxiosRequestHeaders,
 	});
 
-	// Admins get a server-side name search (the plain list stops at 10); everyone else is filtered below.
-	const loadTransportServices = async(q: string = "") => {
+	// The first page for a search (names starting with q), or with `more` the next page after those loaded.
+	const loadTransportServices = async(q: string = "", more = false) => {
+		const no = ++requestNo.current;
+		if (more) { setLoadingMore(true); setMoreError(false); }
 		try {
-			const response: AxiosResponse = await client.get(`/transportServices/list`, { ...config(), params: q ? { q } : undefined });
-			setTransportServices(Array.isArray(response.data) ? response.data : []);
+			const skip = more ? transportServices.length : 0;
+			const response: AxiosResponse = await client.get(`/transportServices/list`, {
+				...config(), params: { ...(q ? { q } : {}), skip, limit: PAGE_SIZE },
+			});
+			if (no !== requestNo.current) return;
+			const page: any[] = Array.isArray(response.data) ? response.data : [];
+			// A service deleted meanwhile shifts the pages by one: keep each service once.
+			setTransportServices(prev => {
+				if (!more) return page;
+				const have = new Set(prev.map(s => s._id));
+				return [...prev, ...page.filter(s => !have.has(s._id))];
+			});
+			setHasMore(page.length === PAGE_SIZE);
 		} catch(err) {
 			console.log(err);
+			if (no === requestNo.current && more) setMoreError(true);
 		} finally {
-			setLoading(false);
+			if (no === requestNo.current) {
+				setLoading(false);
+				setLoadingMore(false);
+			}
 		}
+	};
+
+	const onEndReached = () => {
+		if (!hasMore || loading || loadingMore || moreError) return;
+		loadTransportServices(query.trim(), true);
 	};
 
 	useFocusEffect(
@@ -203,39 +232,48 @@ export default React.forwardRef(({ navigation, searchCallback, search }: any, re
 
 	return (
 		<View style={styles.screen}>
-			<ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-				{pickMode && (
-					<View style={styles.pickBanner}>
-						<MaterialIcons name="touch-app" size={18} color={PRIMARY} />
-						<RNText style={styles.pickBannerText}>Choose the transport service for this schedule.</RNText>
-					</View>
-				)}
+			<FlatList
+				style={styles.screen}
+				contentContainerStyle={styles.content}
+				keyboardShouldPersistTaps="handled"
+				data={shown}
+				keyExtractor={(item) => String(item._id)}
+				renderItem={({ item }) => renderItem(item)}
+				onEndReached={onEndReached}
+				onEndReachedThreshold={0.4}
+				ListHeaderComponent={
+					<>
+						{pickMode && (
+							<View style={styles.pickBanner}>
+								<MaterialIcons name="touch-app" size={18} color={PRIMARY} />
+								<RNText style={styles.pickBannerText}>Choose the transport service for this schedule.</RNText>
+							</View>
+						)}
 
-				<View style={styles.searchBox}>
-					<MaterialIcons name="search" size={20} color="#9CA3AF" />
-					<TextInput
-						style={styles.searchInput}
-						value={query}
-						onChangeText={setQuery}
-						placeholder="Search transport services"
-						placeholderTextColor="#9CA3AF"
-						autoCorrect={false}
-						accessibilityLabel="Search transport services"
-					/>
-					{!!query && (
-						<TouchableOpacity onPress={() => setQuery("")} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityLabel="Clear search">
-							<MaterialIcons name="cancel" size={18} color="#9CA3AF" />
-						</TouchableOpacity>
-					)}
-				</View>
+						<View style={styles.searchBox}>
+							<MaterialIcons name="search" size={20} color="#9CA3AF" />
+							<TextInput
+								style={styles.searchInput}
+								value={query}
+								onChangeText={setQuery}
+								placeholder="Search transport services"
+								placeholderTextColor="#9CA3AF"
+								autoCorrect={false}
+								accessibilityLabel="Search transport services"
+							/>
+							{!!query && (
+								<TouchableOpacity onPress={() => setQuery("")} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityLabel="Clear search">
+									<MaterialIcons name="cancel" size={18} color="#9CA3AF" />
+								</TouchableOpacity>
+							)}
+						</View>
 
-				{shown.length > 0 && (
-					<RNText style={styles.countText}>{shown.length} {shown.length === 1 ? "service" : "services"}</RNText>
-				)}
-
-				{shown.map(renderItem)}
-
-				{shown.length === 0 && (
+						{shown.length > 0 && (
+							<RNText style={styles.countText}>{shown.length}{hasMore ? "+" : ""} {shown.length === 1 && !hasMore ? "service" : "services"}</RNText>
+						)}
+					</>
+				}
+				ListEmptyComponent={
 					<View style={styles.emptyState}>
 						<View style={styles.emptyIcon}>
 							<MaterialIcons name={q ? "search-off" : "business"} size={40} color={PRIMARY} />
@@ -245,8 +283,21 @@ export default React.forwardRef(({ navigation, searchCallback, search }: any, re
 							{q ? `Nothing matches “${query.trim()}”.` : "Tap the + button above to create your first transport service."}
 						</RNText>
 					</View>
-				)}
-			</ScrollView>
+				}
+				ListFooterComponent={
+					loadingMore ? (
+						<View style={styles.listFooter}>
+							<ActivityIndicator color={PRIMARY} />
+							<RNText style={styles.listFooterText}>Loading more…</RNText>
+						</View>
+					) : moreError ? (
+						<TouchableOpacity style={styles.listFooter} onPress={() => loadTransportServices(query.trim(), true)} accessibilityRole="button">
+							<MaterialIcons name="refresh" size={18} color="#DC2626" />
+							<RNText style={[styles.listFooterText, { color: "#B91C1C" }]}>Couldn't load more. Tap to retry.</RNText>
+						</TouchableOpacity>
+					) : null
+				}
+			/>
 
 			{/* Actions for one service */}
 			<RBSheet ref={refRBSheetActions} draggable dragOnContent height={300} customStyles={{ container: styles.sheet }}>
@@ -314,6 +365,8 @@ export default React.forwardRef(({ navigation, searchCallback, search }: any, re
 });
 
 const styles = StyleSheet.create({
+	listFooter: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 16 },
+	listFooterText: { fontSize: 13, color: "#6B7280" },
 	screen: {
 		flex: 1,
 		backgroundColor: "#F5F7FF",
