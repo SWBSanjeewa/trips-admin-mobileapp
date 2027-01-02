@@ -448,6 +448,7 @@ const UserProfileComponent = ({ navigation }): React.ReactElement => {
 				<View style={styles.card}>
 					{appStore.user.isAdmin && renderRow("insights", "Dashboard", null, () => navigation.navigate("AdminDashboard"), { color: "#4F46E5", tint: "#EEF2FF" })}
 					{renderRow("business", "Transport Services", null, () => navigation.navigate("TransportServiceList"), { color: "#059669", tint: "#D1FAE5" })}
+					{renderRow("directions-bus", "Vehicles", null, () => navigation.navigate("AllVehicles"), { color: "#0369A1", tint: "#E0F2FE" })}
 					{renderRow("event-seat", "Vehicle Seat Layouts", null, () => navigation.navigate("VehicleSeatLayoutsList"), { color: "#D97706", tint: "#FEF3C7", last: !appStore.user.isAdmin })}
 					{appStore.user.isAdmin && renderRow("account-balance", "Bank Transfers", null, () => navigation.navigate("BankTransfers"), { color: "#047857", tint: "#D1FAE5", last: true })}
 				</View>
